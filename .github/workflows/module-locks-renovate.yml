@@ -50,18 +50,25 @@ jobs:
           WAIT_SECONDS: "1800"
         run: |
           deadline=$((SECONDS + WAIT_SECONDS))
-          while running=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '
-            def aggregator: split(" / ") | last | IN("checks", "verdict", "ubuntu");
-            .jobs[]
-            | select(.runner_name != env.RUNNER_NAME and .status == "in_progress" and (.name | aggregator | not))
-            | .name') && [ -n "$running" ]; do
+          while true; do
+            if ! running=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '
+              def aggregator: split(" / ") | last | IN("checks", "verdict", "ubuntu");
+              .jobs[]
+              | select(.runner_name != env.RUNNER_NAME and .status != "completed" and (.name | aggregator | not))
+              | .name'); then
+              echo "::warning::The jobs of the run could not be read; the lock commit may cancel the jobs that still run."
+              break
+            fi
+            if [ -z "$running" ]; then
+              break
+            fi
             if [ "$SECONDS" -ge "$deadline" ]; then
               while IFS= read -r name; do
                 echo "::notice::${name} still runs after ${WAIT_SECONDS} seconds; the lock commit cancels it."
               done <<< "$running"
               break
             fi
-            sleep 15
+            sleep 30
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

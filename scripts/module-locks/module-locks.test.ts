@@ -467,7 +467,7 @@ describe("module-locks-renovate.yml wait", () => {
 echo x >> "${calls}"
 status=in_progress
 [ "$(wc -l < "${calls}")" -lt "\${RUNNING_CALLS}" ] || status=completed
-jobs='{"jobs":[{"name":"module-locks / Commit the module locks","status":"in_progress","runner_name":"runner-1"},{"name":"verdict","status":"in_progress","runner_name":"runner-3"},{"name":"release","status":"queued","runner_name":""},{"name":"e2e (1)","status":"'$status'","runner_name":"runner-2"}]}'
+jobs='{"jobs":[{"name":"module-locks / Commit the module locks","status":"in_progress","runner_name":"runner-1"},{"name":"verdict","status":"in_progress","runner_name":"runner-3"},{"name":"release","status":"'$status'","runner_name":""},{"name":"e2e (1)","status":"'$status'","runner_name":"runner-2"},{"name":"ci / Node .nvmrc","status":"completed","runner_name":"runner-4"}]}'
 while [ "$#" -gt 0 ] && [ "$1" != --jq ]; do shift; done
 jq -r "$2" <<< "$jobs"
 `,
@@ -487,5 +487,11 @@ jq -r "$2" <<< "$jobs"
     const timedOut = wait(1000, "0");
     assert.equal(timedOut.status, 0, timedOut.stderr);
     assert.match(timedOut.stdout, /::notice::e2e \(1\) still runs/);
+    assert.match(timedOut.stdout, /::notice::release still runs/);
+
+    writeFileSync(join(bin, "gh"), "#!/usr/bin/env bash\nexit 1\n");
+    const unreadable = runStep(renovate, WAIT, root, { PATH: `${bin}:${process.env.PATH}`, GH_REPO: "AntelopeJS/example", GITHUB_RUN_ID: "41", RUNNER_NAME: "runner-1", WAIT_SECONDS: "1800" });
+    assert.equal(unreadable.status, 0, unreadable.stderr);
+    assert.match(unreadable.stdout, /::warning::The jobs of the run could not be read/);
   });
 });
