@@ -95,7 +95,7 @@ describe("runners", () => {
 
   test("a schedule run of a public caller, whose payload carries no repository, runs the ci-node jobs that wait for eligibility on GitHub's runners", () => {
     const waiting = jobs.filter((job) => job.readsEligibility).map((job) => job.job);
-    assert.deepEqual(waiting, ["node", "stress", "formal", "gate"]);
+    assert.deepEqual(waiting, ["node", "stress", "formal", "e2e", "e2e-report", "gate"]);
     for (const resolution of resolve({})) {
       if (!resolution.job.readsEligibility || resolution.visibility !== undefined || resolution.api !== "public") continue;
       assert.equal(resolution.label, isWindowsLeg(resolution) ? hosted.windows : hosted.linux, where(resolution));

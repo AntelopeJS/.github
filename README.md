@@ -748,6 +748,10 @@ It accepts these optional inputs:
 | `affected-tests` | `false` | In the `fast` tier, run only the tests the pull request can affect. In a pnpm workspace, that is the `test` script of each package changed since the diff base and of its dependents, or the root `test` script whole when a file outside the packages changes. In a single package whose `test` script is one `vitest` or `jest` command, that command runs with its changed-file option. Any other `test` script runs whole. The `queue`, `full` and `nightly` tiers always run the whole suite. |
 | `nightly` | `false` | On a `workflow_dispatch` run, run the `nightly` tier instead of `full`, with the Windows jobs and `Stress` whatever the day, so a fix to a nightly failure can be proven on a branch. A caller forwards the `nightly` input of its own `workflow_dispatch` trigger, as in [the verdict of a caller](#the-verdict-of-a-caller). Any other event ignores it. |
 | `formal-checks` | `""` | JSON array of the formal checks to run, each in a `Formal (<skill>, …)` job that the `gate` job needs. See [Formal checks](#formal-checks). Empty or `[]` runs none. |
+| `e2e-script` | `""` | The package script that runs the Playwright suite of the `@antelopejs/dms` e2e kit, such as `e2e`, in `E2E` jobs that the `gate` job needs. See [E2E suite](#e2e-suite). Empty runs none. |
+| `e2e-shards` | `3` | With `e2e-script`, the number of `E2E (<i>/<n>)` jobs that share a run of every test. |
+| `e2e-cache-paths` | `""` | Newline-separated paths the `E2E` jobs cache beside the Playwright browsers, such as the playground's modules and `~/.cache/mongodb-binaries`. |
+| `e2e-cache-key-files` | `pnpm-lock.yaml` | Newline-separated globs hashed into the key of that cache, next to the runner OS. |
 
 It declares one optional secret, `NOTION_TOKEN`, which is deprecated and
 ignored. The workflow no longer writes to Notion. The secret stays declared
@@ -758,8 +762,9 @@ The `gate` job, named `checks`, is the one reporting job of the run, the check
 `ci / checks` that every ruleset requires and the result the merge queue waits
 for. It needs every other job, runs with `if: ${{ !cancelled() }}` whatever
 they ended with, and fails, naming them, when any job failed or was cancelled,
-when `node` did not succeed, and in a `nightly` tier that runs `Stress` when
-`Stress` did not succeed. The leg that runs the checks on the first `node-versions` entry, on
+when `node` did not succeed, in a `nightly` tier that runs `Stress` when
+`Stress` did not succeed, when the e2e suite runs and an `E2E` job did not
+succeed, and when every e2e test runs and `E2E report` did not succeed. The leg that runs the checks on the first `node-versions` entry, on
 Linux, checks that a pull request's title uses Conventional Commits.
 
 Every job that a run can skip has a constant `name`: GitHub never evaluates the
@@ -801,7 +806,7 @@ GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 4 vCPU Ubuntu
 A `schedule` payload carries no repository, so in `ci-node.yml` the
 `Windows and Stress eligibility` job reads the visibility through the API on a
 schedule, and the jobs that wait for it (`node`, `stress`, `formal` and the
-gate) read its `visibility` output after the payload's. A job that finds no
+gate, and `E2E` and `E2E report`) read its `visibility` output after the payload's. A job that finds no
 visibility lands on Blacksmith. The caller's `RUNNER_CI` variable, when set,
 wins over both. Every job carries the same `runs-on`, with
 `(github.event.repository.visibility || needs.eligibility.outputs.visibility)`
@@ -861,6 +866,50 @@ jobs:
           {"skill": "formal-billing-lease", "paths": ["src/engine.ts", "src/transitions.ts", "src/records.ts"]},
           {"skill": "formal-module-lifecycle", "run": "node --test .agents/skills/formal-module-lifecycle/*.test.mjs\nnode .agents/skills/formal-module-lifecycle/check.mjs"}
         ]
+```
+
+### E2E suite
+
+The `e2e-script` input runs a repository's Playwright suite, written with the
+`@antelopejs/dms` e2e kit, through `pnpm run <e2e-script>`, in jobs that the
+`gate` job needs, so a failing e2e test fails `ci / checks` and blocks the
+merge. An `E2E suite` job picks what runs from the tier, the draft flag and the
+labels:
+
+| Run | Suite |
+| --- | ----- |
+| A draft pull request, the `none` tier | none |
+| A ready pull request, a push to a branch other than the default | the `@smoke` tests, in one `E2E` job, with `--grep @smoke` |
+| A pull request labelled `ci:full` or with `CI_SELECTION` `full`, the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
+
+Each `E2E` job installs with `pnpm install --frozen-lockfile`, runs
+`setup-commands`, restores `~/.cache/ms-playwright` and `e2e-cache-paths` under
+a key of `e2e-cache-key-files`, restores the kit's frontend builds in
+`~/.cache/dms-e2e/frontend` from the newest run and saves them under the commit,
+and installs Chromium. It sets `DMS_E2E_RUNS` to a folder of the runner's
+temporary folder, and points Playwright's blob and HTML reports there. A failed
+job uploads the HTML report, the `evidence` and `logs` folders of each kit run
+and the `test-results` folders as `ci-node-e2e-evidence-<index>`, for 7 days.
+In a run of every test, `E2E report` merges the blob reports of the shards with
+`playwright merge-reports` into one HTML and JSON report, uploaded as
+`ci-node-e2e-report` for 14 days, and runs after a failed shard too.
+
+A repository adopts it by passing its script in the input of its `ci` job, then
+deleting its own suite-picking, e2e and report jobs and dropping them from the
+`needs` of its own gate:
+
+```yaml
+jobs:
+  ci:
+    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
+    with:
+      e2e-script: e2e
+      e2e-cache-paths: |
+        ~/.cache/mongodb-binaries
+        e2e/playground/.antelope/cache
+      e2e-cache-key-files: |
+        pnpm-lock.yaml
+        e2e/playground/antelope.config.ts
 ```
 
 ### The verdict of a caller
