@@ -917,6 +917,9 @@ jobs:
       actions: write
       statuses: write
     uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
   verdict:
     needs: [ci, renovate-sync]
     if: ${{ !cancelled() }}
@@ -972,11 +975,13 @@ in its summary, so only a layout-only reformat lands without a human. On any
 other event the job is skipped.
 
 The workflow declares no permissions: it inherits the token permissions of the
-job that calls it, and its `GITHUB_TOKEN` only reads the repository. Call it
-from its own job, next to `ci-node.yml` with `renovate-sync: false`, so that
-only that job holds the write grants that `antelopejs-sync` writes, and only on
-Renovate pull requests. That job forwards `RELEASE_APP_ID` and
-`RELEASE_APP_PRIVATE_KEY`, as it does for `module-locks-renovate.yml`:
+job that calls it, and uses its `GITHUB_TOKEN` only to check out the head and
+download the patch. The caller's `actions: write` and `statuses: write` grants
+are unused, and stay until `antelopejs-sync` stops writing them. Call it from
+its own job, next to `ci-node.yml` with `renovate-sync: false`, so that only
+that job holds write grants, and only on Renovate pull requests. That job
+forwards `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, as it does for
+`module-locks-renovate.yml`:
 
 ```yaml
 name: ci

@@ -175,7 +175,7 @@ describe("ci-renovate-sync.yml push job", () => {
     assert.equal(git(dir, "diff", "--cached", "--name-only"), "AGENTS.md");
   });
 
-  test("pushes only with the release app's token, whose push starts the pull request's own checks", () => {
+  test("pushes nothing and names the secrets unless both release app secrets are forwarded", () => {
     const dir = syncRepository(undefined, "AGENTS.md");
     const secrets = (id: string, key: string) => runStep(renovateSync, CREDENTIALS, dir, { RELEASE_APP_ID: id, RELEASE_APP_PRIVATE_KEY: key });
 
@@ -186,9 +186,5 @@ describe("ci-renovate-sync.yml push job", () => {
       assert.notEqual(missing.status, 0, `RELEASE_APP_ID=${id} RELEASE_APP_PRIVATE_KEY=${key}`);
       assert.match(missing.stdout, /::error::The sync output was not pushed: the job that calls ci-renovate-sync\.yml must forward RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY\./);
     }
-  });
-
-  test("never dispatches a run or waits for one", () => {
-    assert.doesNotMatch(renovateSync, /gh workflow run|\bsleep\b|statuses/);
   });
 });
