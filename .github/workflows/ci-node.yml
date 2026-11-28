@@ -1104,5 +1104,5 @@ jobs:
         run: |
           jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"' <<< "$NEEDS"
           tier=$(jq -r '.node.outputs.tier // ""' <<< "$NEEDS")
-          echo "::error::Tier ${tier:-unknown}: node $(jq -r .node.result <<< "$NEEDS"), stress $(jq -r .stress.result <<< "$NEEDS"), e2e $(jq -r '.e2e.result' <<< "$NEEDS")."
+          echo "::error::Tier ${tier:-unknown}: node $(jq -r .node.result <<< "$NEEDS"), stress $(jq -r .stress.result <<< "$NEEDS")."
           exit 1
