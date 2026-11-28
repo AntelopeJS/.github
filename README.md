@@ -884,7 +884,7 @@ labels:
 
 Each `E2E` job installs with `pnpm install --frozen-lockfile`, runs
 `setup-commands`, restores `~/.cache/ms-playwright` and `e2e-cache-paths` under
-a key of `e2e-cache-key-files`, restores the kit's frontend builds in
+a key of `e2e-cache-key-files` with no fallback to another key, restores the kit's frontend builds in
 `~/.cache/dms-e2e/frontend` from the newest run and saves them under the commit,
 and installs Chromium. It sets `DMS_E2E_RUNS` to a folder of the runner's
 temporary folder, and points Playwright's blob and HTML reports there. A failed

@@ -987,8 +987,6 @@ jobs:
             ~/.cache/ms-playwright
             ${{ inputs.e2e-cache-paths }}
           key: ci-node-e2e-${{ runner.os }}-${{ hashFiles(inputs.e2e-cache-key-files) }}
-          restore-keys: |
-            ci-node-e2e-${{ runner.os }}-
 
       - name: Restore the frontend builds of the newest run
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1023,6 +1021,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-node-e2e-blob-report-${{ strategy.job-index }}
+          overwrite: true
           path: ${{ runner.temp }}/e2e/blob-report
           retention-days: 3
 
@@ -1031,6 +1030,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-node-e2e-evidence-${{ strategy.job-index }}
+          overwrite: true
           path: |
             ${{ runner.temp }}/e2e/playwright-report
             ${{ runner.temp }}/dms-runs/*/evidence
@@ -1083,6 +1083,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-node-e2e-report
+          overwrite: true
           path: ${{ runner.temp }}/e2e/playwright-report
           retention-days: 14
 
