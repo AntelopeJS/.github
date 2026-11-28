@@ -231,14 +231,12 @@ describe("ci-renovate-sync.yml keeps the release app away from repository code",
   test("the push job installs and runs nothing from the repository", () => {
     const steps = [...push.matchAll(/^ {6}- (.*)$/gm)].map(([, line]) => line);
     assert.deepEqual(steps, [
-      "name: Pick the push credentials",
+      "name: Require the release app secrets",
       "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
       "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
       "name: Apply the sync output",
       "name: Create the push token",
       "name: Commit the sync output and push it with the app token",
-      "name: Commit the sync output and start checks",
-      "name: Report the dispatched checks on the sync commit",
     ]);
     assert.deepEqual(push.match(/(^|[;&|(]|\$\()[ \t]*(pnpm|npm|npx|yarn|bun|node|corepack|make|bash|sh|source|\.)[ \t]|\.\/[\w.-]/gm), null);
     assert.equal([...push.matchAll(/git (-c core\.hooksPath=\/dev\/null )?commit/g)].every(([match]) => match.includes("hooksPath")), true);
