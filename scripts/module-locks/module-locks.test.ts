@@ -20,6 +20,7 @@ const PRUNE = "Delete the locks of the versions the bump replaces";
 const COPY = "Copy the recorded locks into the checkout";
 const COMMIT = "Commit the locks";
 const RUN = "Find whether every other job of the run passed";
+const WAIT = "Wait for the other jobs of the run that still run";
 const LOCK_COMMIT = "build(deps): record the module locks of the bumped modules";
 const BRANCH = "antelopejs/module-locks";
 const CHECK = "Check the refresh patch";
@@ -416,6 +417,8 @@ describe("module-locks-renovate.yml", () => {
       job("ci / checks", "completed", "failure", ["Fail when a job failed, was cancelled or did not run"]),
       job("verdict", "completed", "failure", ["Fail"]),
       job("ci / Extra shards", "completed", "skipped"),
+      job("renovate-sync / Renovate sync", "completed", "failure", ["Run antelopejs-sync and the format script"]),
+      job("renovate-sync / Push the Renovate sync", "completed", "failure", ["Apply the sync output"]),
       self,
     );
     assert.equal(passed.status, 0, passed.stderr);
@@ -439,6 +442,38 @@ describe("module-locks-renovate.yml", () => {
     const commit = runStep(renovate, COMMIT, dir, { AUTHOR: "41898282+github-actions[bot]@users.noreply.github.com", MESSAGE: LOCK_COMMIT, BASE_REF: "main", PASSED: trailer });
     assert.equal(commit.status, 0, commit.stderr);
     assert.equal(git(dir, "log", "-1", "--format=%s%n%(trailers:only)"), `${LOCK_COMMIT}\n${trailer}`);
+  });
+
+  test("waits for the jobs of the run that still run before it pushes, so the lock commit cancels none of them", () => {
+    const bin = join(root, `wait-bin-${nextRun()}`);
+    mkdirSync(bin);
+    const calls = join(bin, "calls");
+    writeFileSync(
+      join(bin, "gh"),
+      `#!/usr/bin/env bash
+echo x >> "${calls}"
+status=in_progress
+[ "$(wc -l < "${calls}")" -lt "\${RUNNING_CALLS}" ] || status=completed
+jobs='{"jobs":[{"name":"module-locks / Commit the module locks","status":"in_progress","runner_name":"runner-1"},{"name":"verdict","status":"in_progress","runner_name":"runner-3"},{"name":"release","status":"queued","runner_name":""},{"name":"e2e (1)","status":"'$status'","runner_name":"runner-2"}]}'
+while [ "$#" -gt 0 ] && [ "$1" != --jq ]; do shift; done
+jq -r "$2" <<< "$jobs"
+`,
+    );
+    writeFileSync(join(bin, "sleep"), "#!/usr/bin/env bash\n");
+    chmodSync(join(bin, "gh"), 0o755);
+    chmodSync(join(bin, "sleep"), 0o755);
+    const wait = (running: number, seconds: string): StepResult => {
+      writeFileSync(calls, "");
+      return runStep(renovate, WAIT, root, { PATH: `${bin}:${process.env.PATH}`, GH_REPO: "AntelopeJS/example", GITHUB_RUN_ID: "41", RUNNER_NAME: "runner-1", RUNNING_CALLS: String(running), WAIT_SECONDS: seconds });
+    };
+
+    const waited = wait(3, "1800");
+    assert.equal(waited.status, 0, waited.stderr);
+    assert.equal(readText(calls).split("\n").filter(Boolean).length, 3);
+
+    const timedOut = wait(1000, "0");
+    assert.equal(timedOut.status, 0, timedOut.stderr);
+    assert.match(timedOut.stdout, /::notice::e2e \(1\) still runs/);
   });
 
   test("leaves a lock no removed line names, such as the version a range resolved to", () => {
