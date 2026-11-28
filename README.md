@@ -958,35 +958,25 @@ dependencies, never holds the key or the token. A push made with the app token
 starts the pull request's checks on the new head, so no job waits for another
 run.
 
-A sync output that touches `.github/workflows/**` or `.github/actions/**` is
-always One-tap, with either token: nothing is pushed, the job fails, and its
-summary lists the paths. Neither token may push a workflow file.
+Without both secrets, the `push` job pushes nothing and fails, naming them. A
+push made with `GITHUB_TOKEN` starts no run whose checks the pull request's
+required status checks count, so a job would have to hold a runner while it
+waits for a dispatched run and copies its result.
 
-Without the secrets, the `push` job pushes with `GITHUB_TOKEN`. A push made with
-`GITHUB_TOKEN` starts no workflow run, so the job then
-dispatches the caller workflow on the branch (`gh workflow run`), which runs
-`checks` on the new head. A check from a `workflow_dispatch` run does not count
-for the pull request's required status checks, so the job waits for that run and
-reports, for each status check the base branch's rulesets require from GitHub
-Actions or from any source, the result of the run's job of that name on the new
-head as a commit status of the same name, which the ruleset counts. A required
-check the run has no single job for fails the job. When the sync output touches `.github/workflows/**`
-or `.github/actions/**`, nothing is pushed and the job fails with that reason in
-its summary: the pull request stays One-tap. When the `format` script changes
+A sync output that touches `.github/workflows/**` or `.github/actions/**` is
+always One-tap: nothing is pushed, the job fails, and its summary lists the
+paths. The app token may not push a workflow file. When the `format` script changes
 more than whitespace and line breaks (a lint fix, a quote or comma rewrite, or
 a file it adds, deletes or changes the mode of), nothing is pushed and the job fails with the paths
 in its summary, so only a layout-only reformat lands without a human. On any
 other event the job is skipped.
 
 The workflow declares no permissions: it inherits the token permissions of the
-job that calls it, so a caller that grants less keeps working and only a bump
-whose sync output must be pushed fails, with the missing permission named in the
-log. Call it from its own job, next to `ci-node.yml` with
-`renovate-sync: false`, so that only that job holds `contents: write`,
-`actions: write` and `statuses: write`, and only on Renovate pull requests. A
-caller that forwards the app secrets adds `secrets: RELEASE_APP_ID` and
-`RELEASE_APP_PRIVATE_KEY` to that job, as it does for `module-locks-renovate.yml`.
-A caller without them must declare the `workflow_dispatch` trigger:
+job that calls it, and its `GITHUB_TOKEN` only reads the repository. Call it
+from its own job, next to `ci-node.yml` with `renovate-sync: false`, so that
+only that job holds the write grants that `antelopejs-sync` writes, and only on
+Renovate pull requests. That job forwards `RELEASE_APP_ID` and
+`RELEASE_APP_PRIVATE_KEY`, as it does for `module-locks-renovate.yml`:
 
 ```yaml
 name: ci
@@ -1021,13 +1011,14 @@ jobs:
       actions: write
       statuses: write
     uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 ```
 
 A sync failure then shows on `renovate-sync / Renovate sync` rather than on
 `ci / checks`. The bump stays gated: `pnpm run checks` runs `sync:check`, so a
-head whose sync output was not applied fails `ci / checks`, and a pushed head
-whose dispatched result was not reported has no `ci / checks` the ruleset
-counts.
+head whose sync output was not applied fails `ci / checks`.
 
 The status check context of `ci-node.yml`'s reporting job is `ci / checks`
 when the caller job id is `ci`.

@@ -11,6 +11,7 @@ const renovateSync = repoFile(".github/workflows/ci-renovate-sync.yml");
 const DETECT = "Detect a dependency bump";
 const SYNC = "Run antelopejs-sync and the format script";
 const APPLY = "Apply the sync output";
+const CREDENTIALS = "Require the release app secrets";
 
 const renovateBranch = (dir: string, files: Record<string, string>): void => {
   git(dir, "checkout", "-qb", "renovate/bump");
@@ -154,27 +155,40 @@ describe("ci-renovate-sync.yml push job", () => {
     return { dir, patch };
   };
 
-  test("refuses every workflow or action change, with or without the app token, so the pull request stays One-tap", () => {
+  test("refuses every workflow or action change, so the pull request stays One-tap", () => {
     for (const path of [".github/workflows/ci.yml", ".github/actions/setup/action.yml"]) {
-      for (const token of ["true", ""]) {
-        const { dir, patch } = pushCheckout({ [path]: "name: x\n" });
+      const { dir, patch } = pushCheckout({ [path]: "name: x\n" });
 
-        const apply = runStep(renovateSync, APPLY, dir, { APP_TOKEN: token, PATCH: patch });
+      const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch });
 
-        assert.notEqual(apply.status, 0);
-        assert.match(apply.stdout, /::error::The sync output changes workflow paths; nothing pushed, this pull request stays One-tap\./);
-      }
+      assert.notEqual(apply.status, 0);
+      assert.match(apply.stdout, /::error::The sync output changes workflow paths; nothing pushed, this pull request stays One-tap\./);
     }
   });
 
-  test("applies a sync output outside workflow paths with either token", () => {
-    for (const token of ["true", ""]) {
-      const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n" });
+  test("applies a sync output outside workflow paths", () => {
+    const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n" });
 
-      const apply = runStep(renovateSync, APPLY, dir, { APP_TOKEN: token, PATCH: patch });
+    const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch });
 
-      assert.equal(apply.status, 0, apply.stdout);
-      assert.equal(git(dir, "diff", "--cached", "--name-only"), "AGENTS.md");
+    assert.equal(apply.status, 0, apply.stdout);
+    assert.equal(git(dir, "diff", "--cached", "--name-only"), "AGENTS.md");
+  });
+
+  test("pushes only with the release app's token, whose push starts the pull request's own checks", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    const secrets = (id: string, key: string) => runStep(renovateSync, CREDENTIALS, dir, { RELEASE_APP_ID: id, RELEASE_APP_PRIVATE_KEY: key });
+
+    assert.equal(secrets("1", "key").status, 0);
+    for (const [id, key] of [["", ""], ["1", ""], ["", "key"]]) {
+      const missing = secrets(id, key);
+
+      assert.notEqual(missing.status, 0, `RELEASE_APP_ID=${id} RELEASE_APP_PRIVATE_KEY=${key}`);
+      assert.match(missing.stdout, /::error::The sync output was not pushed: the job that calls ci-renovate-sync\.yml must forward RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY\./);
     }
+  });
+
+  test("never dispatches a run or waits for one", () => {
+    assert.doesNotMatch(renovateSync, /gh workflow run|\bsleep\b|statuses/);
   });
 });
