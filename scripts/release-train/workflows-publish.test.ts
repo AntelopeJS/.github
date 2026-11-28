@@ -18,6 +18,13 @@ writeFileSync(
   `#!/bin/sh\nif [ "$1" = publish ]; then printf '%s\\n' "$PWD" "$@" > "$NPM_PUBLISH_LOG"; exit 0; fi\nexec '${realNpm}' "$@"\n`,
 );
 chmodSync(join(recordingNpm, "npm"), 0o755);
+const sleeper = join(root, "sleeper");
+mkdirSync(sleeper);
+writeFileSync(
+  join(sleeper, "sleep"),
+  `#!/bin/sh\necho "$@" >> "$FAKE_SLEEPS"\nif [ "$(wc -l < "$FAKE_SLEEPS")" -eq "\${FAKE_PUBLISHED_AFTER:-0}" ]; then printf '%s\\n' "$FAKE_PUBLISHED" >> "$FAKE_VIEWS"; fi\n`,
+);
+chmodSync(join(sleeper, "sleep"), 0o755);
 const ghOnly = join(root, "gh-only");
 mkdirSync(ghOnly);
 symlinkSync(join(fakeNpm, "gh"), join(ghOnly, "gh"));
@@ -30,11 +37,15 @@ interface Publication {
 }
 
 let previews = 0;
-function publishPreview(text: string, cwd: string, version: string, env: Record<string, string> = {}): StepResult & { publication: Publication | null } {
+function publishPreview(text: string, cwd: string, version: string, env: Record<string, string> = {}): StepResult & { publication: Publication | null; sleeps: string } {
   previews += 1;
   const log = join(root, `npm-publish-${previews}.log`);
+  const sleeps = join(root, `sleeps-${previews}.log`);
+  writeFileSync(sleeps, "");
   assert.equal(runStep(text, "Write the publish script", cwd).status, 0);
-  const result = runStep(text, "Publish preview", cwd, { PATH: `${recordingNpm}:${process.env.PATH ?? ""}`, VERSION: version, TAG: "next", NPM_PUBLISH_LOG: log, ...hermeticGit, ...env });
+  const { PATH = `${recordingNpm}:${process.env.PATH ?? ""}`, ...rest } = env;
+  const ran = runStep(text, "Publish preview", cwd, { VERSION: version, TAG: "next", NPM_PUBLISH_LOG: log, ...hermeticGit, ...rest, PATH: `${sleeper}:${PATH}`, FAKE_SLEEPS: sleeps });
+  const result = { ...ran, sleeps: readText(sleeps) };
   if (!existsSync(log)) return { ...result, publication: null };
   const [directory = "", ...args] = readText(log).trimEnd().split("\n");
   const tarball = args.find((arg) => arg.endsWith(".tgz"));
@@ -243,7 +254,7 @@ describe("release-npm.yml", () => {
 });
 
 describe("release-npm.yml", () => {
-  test("a preview pins the preview of a workspace sibling whose packed declarations changed since its latest release, from its commit or its unreleased next, and gives every other sibling its stable range", () => {
+  test("a preview pins the preview of a workspace sibling whose packed declarations changed since its latest release, from its commit or its unreleased next, waiting up to 5 minutes for npm to show that preview, and gives every other sibling its stable range", () => {
     const manifest = (name: string, version: string, dependencies: Record<string, string> = {}) => `${JSON.stringify({ name, version, dependencies })}\n`;
     const { directory, sha: first } = repository(`release-siblings`, {
       "package.json": JSON.stringify({ name: "workspace", private: true }),
@@ -337,14 +348,14 @@ describe("release-npm.yml", () => {
     const publish = (pinned: JsonObject, env: Record<string, string> = {}) =>
       publishPreview(text, join(directory, "packages", "x"), `0.12.2-${suffix}`, { PATH: `${packing}:${recordingNpm}:${process.env.PATH ?? ""}`, PINS: JSON.stringify(pinned), FAKE_VIEWS: views, ...env });
     const missing = publish(pins);
-    assert.deepEqual([missing.status, missing.publication], [1, null]);
+    assert.deepEqual([missing.status, missing.publication, missing.sleeps], [1, null, "10\n".repeat(30)]);
     assert.match(missing.stderr, new RegExp(`@antelopejs/interface-x@0\\.10\\.1-${suffix} is not on the registry\\. Dispatch the preview of packages/interface-x first`));
     const unreachable = publish(pins, { FAKE_DOWN: `@antelopejs/interface-x@0.10.1-${suffix} version` });
-    assert.deepEqual([unreachable.status, unreachable.publication, /Dispatch/.test(unreachable.stderr)], [1, null, false]);
+    assert.deepEqual([unreachable.status, unreachable.publication, /Dispatch/.test(unreachable.stderr), unreachable.sleeps], [1, null, false, ""]);
     assert.match(unreachable.stderr, new RegExp(`^npm view @antelopejs/interface-x@0\\.10\\.1-${suffix} version failed: npm error code E500$`, "m"));
-    writeFileSync(views, `${readText(views)}@antelopejs/interface-x@0.10.1-${suffix} version\t0.10.1-${suffix}\n`);
-    const preview = publish(pins);
+    const preview = publish(pins, { FAKE_PUBLISHED_AFTER: "3", FAKE_PUBLISHED: `@antelopejs/interface-x@0.10.1-${suffix} version\t0.10.1-${suffix}` });
     assert.equal(preview.status, 0, preview.stderr);
+    assert.equal(preview.sleeps, "10\n".repeat(3));
     assert.deepEqual(preview.publication?.manifest, {
       name: "@antelopejs/x",
       version: `0.12.2-${suffix}`,
