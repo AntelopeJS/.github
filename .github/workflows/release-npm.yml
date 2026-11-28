@@ -832,14 +832,18 @@ jobs:
               const { preview, latest, directory } = pins[name]
               const unchanged = latest !== '' && isDeepStrictEqual(declarations(packed('pnpm', ['pack'], path.join(top, directory))), declarations(packed('npm', ['pack', `${name}@${latest}`], '.')))
               if (!unchanged) {
-                const view = spawnSync('npm', ['view', `${name}@${preview}`, 'version'], { encoding: 'utf8' })
-                if (view.status !== 0 && !/\bE404\b/.test(view.stderr ?? '')) {
-                  console.error(`npm view ${name}@${preview} version failed: ${(view.stderr ?? '').trim()}`)
-                  process.exit(1)
-                }
-                if (view.stdout?.trim() !== preview) {
-                  console.error(`${name}@${preview} is not on the registry. Dispatch the preview of ${directory} first, then run this one again.`)
-                  process.exit(1)
+                for (let waits = 0; ; waits += 1) {
+                  const view = spawnSync('npm', ['view', `${name}@${preview}`, 'version'], { encoding: 'utf8' })
+                  if (view.status !== 0 && !/\bE404\b/.test(view.stderr ?? '')) {
+                    console.error(`npm view ${name}@${preview} version failed: ${(view.stderr ?? '').trim()}`)
+                    process.exit(1)
+                  }
+                  if (view.stdout?.trim() === preview) break
+                  if (waits === 30) {
+                    console.error(`${name}@${preview} is not on the registry. Dispatch the preview of ${directory} first, then run this one again.`)
+                    process.exit(1)
+                  }
+                  execFileSync('sleep', ['10'])
                 }
               }
               specs.set(name, unchanged ? `^${latest}` : preview)
