@@ -444,6 +444,19 @@ describe("module-locks-renovate.yml", () => {
     assert.equal(git(dir, "log", "-1", "--format=%s%n%(trailers:only)"), `${LOCK_COMMIT}\n${trailer}`);
   });
 
+  test("leaves a lock no removed line names, such as the version a range resolved to", () => {
+    const { dir, prune } = bump(
+      { "antelope.config.ts": 'package: "@antelopejs/api",\n  version: "^1.0.0",\n', ...lock("antelope-lock", "@antelopejs/api@1.0.3") },
+      { "antelope.config.ts": 'package: "@antelopejs/api",\n  version: "^1.1.0",\n' },
+      lock("antelope-lock", "@antelopejs/api@1.1.2"),
+    );
+
+    assert.equal(prune.status, 0, prune.stderr);
+    assert.equal(git(dir, "status", "--porcelain", "--untracked-files=all"), "?? antelope-lock/@antelopejs/api@1.1.2/pnpm-lock.yaml");
+  });
+});
+
+describe("module-locks-renovate.yml wait", () => {
   test("waits for the jobs of the run that still run before it pushes, so the lock commit cancels none of them", () => {
     const bin = join(root, `wait-bin-${nextRun()}`);
     mkdirSync(bin);
@@ -474,16 +487,5 @@ jq -r "$2" <<< "$jobs"
     const timedOut = wait(1000, "0");
     assert.equal(timedOut.status, 0, timedOut.stderr);
     assert.match(timedOut.stdout, /::notice::e2e \(1\) still runs/);
-  });
-
-  test("leaves a lock no removed line names, such as the version a range resolved to", () => {
-    const { dir, prune } = bump(
-      { "antelope.config.ts": 'package: "@antelopejs/api",\n  version: "^1.0.0",\n', ...lock("antelope-lock", "@antelopejs/api@1.0.3") },
-      { "antelope.config.ts": 'package: "@antelopejs/api",\n  version: "^1.1.0",\n' },
-      lock("antelope-lock", "@antelopejs/api@1.1.2"),
-    );
-
-    assert.equal(prune.status, 0, prune.stderr);
-    assert.equal(git(dir, "status", "--porcelain", "--untracked-files=all"), "?? antelope-lock/@antelopejs/api@1.1.2/pnpm-lock.yaml");
   });
 });

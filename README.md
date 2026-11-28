@@ -1175,7 +1175,10 @@ Mend's hosted Renovate cannot run `ajs`, so a Renovate bump of a module arrives
 without its lock, and the checks record it. The reusable
 `module-locks-renovate.yml` workflow runs after those checks, on a pull request
 from a `renovate/*` branch of the same repository. When the run uploaded
-`module-locks-*` artifacts, it downloads them into a scratch folder. The job
+`module-locks-*` artifacts, it first waits up to 30 minutes for every other job
+of the run that still runs, the aggregator jobs (`checks`, `verdict`, `ubuntu`)
+aside, so its push cancels none of them, such as an `e2e` job that `needs` does
+not name. It then downloads the artifacts into a scratch folder. The job
 that uploaded them ran the bumped dependencies, so it copies into the pull
 request's head only regular files at `antelope-lock/<package>@<version>/<file>`
 paths, and fails on anything else. In the folder of each new lock, it deletes
@@ -1186,10 +1189,12 @@ Only then does it mint an installation token of the same app and push, so the
 checks run on the new head. The jobs that recorded the locks fail, so the pull
 request cannot enter the merge queue before the lock commit lands. When no job
 of the run failed but on its `module-locks-committed` step, the aggregator jobs
-(`checks`, `verdict`, `ubuntu`) aside, the commit carries a
-`Checks-Passed: <run URL>` trailer, and the [`ci-tier` action](#node-ci) picks the `none` tier on it,
-since it changes nothing but the locks: the bump runs its checks once. When a
-job failed for another reason or still runs, the commit has no trailer and the checks run again in
+and the [Renovate sync](#renovate-sync) jobs aside, the commit carries a
+`Checks-Passed: <run URL>` trailer, and the [`ci-tier` action](#node-ci) picks
+the `none` tier on it, since it changes nothing but the locks: the bump runs its
+checks once. A failed Renovate sync still keeps the pull request red, since it
+runs again on the lock commit. When a job failed for another reason or still
+runs after the wait, the commit has no trailer and the checks run again in
 full. A branch that already holds two of these
 commits gets no third: the job fails and names the locks to commit by hand. The
 lock of a version a range resolved to stays until the next refresh deletes it.

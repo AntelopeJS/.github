@@ -18,7 +18,7 @@ jobs:
       && startsWith(github.head_ref, 'renovate/')
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404') }}
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -42,6 +42,27 @@ jobs:
           if grep -q '^module-locks-' <<< "$names"; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Wait for the other jobs of the run that still run
+        if: steps.recorded.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_SECONDS: "1800"
+        run: |
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while running=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '
+            def aggregator: split(" / ") | last | IN("checks", "verdict", "ubuntu");
+            .jobs[]
+            | select(.runner_name != env.RUNNER_NAME and .status == "in_progress" and (.name | aggregator | not))
+            | .name') && [ -n "$running" ]; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              while IFS= read -r name; do
+                echo "::notice::${name} still runs after ${WAIT_SECONDS} seconds; the lock commit cancels it."
+              done <<< "$running"
+              break
+            fi
+            sleep 15
+          done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.recorded.outputs.found == 'true'
@@ -116,8 +137,9 @@ jobs:
           others=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '
             def lock: IN("Check that the module locks are committed", "Run AntelopeJS/.github/.github/actions/module-locks-committed@v2");
             def aggregator: split(" / ") | last | IN("checks", "verdict", "ubuntu");
+            def sync: split(" / ") | last | IN("Renovate sync", "Push the Renovate sync");
             .jobs[]
-            | select(.runner_name != env.RUNNER_NAME and (.name | aggregator | not))
+            | select(.runner_name != env.RUNNER_NAME and (.name | aggregator or sync | not))
             | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not))
             | select((.conclusion == "failure" and ([.steps[] | select(.conclusion == "failure") | .name] | length > 0 and all(lock))) | not)
             | "\(.name): \(.conclusion // .status)"')
