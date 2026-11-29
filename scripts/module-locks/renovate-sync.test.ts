@@ -6,12 +6,14 @@ import { runInNewContext } from "node:vm";
 import { readText } from "./helpers/read.ts";
 import { SYNC_PATH, syncRepository } from "./helpers/sync.ts";
 import { git, repoFile, root, runStep, write } from "./helpers/workflow.ts";
+import { nestedWorkspace, WORKSPACE_LOCK, workspacePnpm } from "./helpers/workspaces.ts";
 
 const renovateSync = repoFile(".github/workflows/ci-renovate-sync.yml");
 const DETECT = "Detect a dependency bump";
 const SYNC = "Run antelopejs-sync and the format script";
 const APPLY = "Apply the sync output";
 const CREDENTIALS = "Require the release app secrets";
+const INSTALL = "Install dependencies, and each nested workspace the root install leaves without node_modules";
 
 const renovateBranch = (dir: string, files: Record<string, string>): void => {
   git(dir, "checkout", "-qb", "renovate/bump");
@@ -138,6 +140,55 @@ describe("ci-renovate-sync.yml", () => {
     assert.equal(sync.status, 0, sync.stdout);
     assert.equal(sync.outputs.changed, "true");
     assert.match(readText(join(sync.temp, "renovate-sync.patch")), /\+\+\+ b\/\.github\/workflows\/release\.yml/);
+  });
+});
+
+describe("ci-renovate-sync.yml nested workspaces", () => {
+  test("installs each nested workspace the root install leaves without node_modules, so cloud's format script finds the prettier of frontend-vue", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    write(dir, { ...nestedWorkspace("frontend-vue"), ...nestedWorkspace("packages/app"), "antelope-lock/@antelopejs/api@1.0.0/pnpm-lock.yaml": "lockfileVersion: '9.0'\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "nested workspaces");
+    write(dir, { "packages/app/node_modules/.modules.yaml": "{}\n" });
+    const pnpm = workspacePnpm();
+
+    const install = runStep(renovateSync, INSTALL, dir, pnpm.env);
+
+    assert.equal(install.status, 0, install.stdout + install.stderr);
+    assert.deepEqual(pnpm.calls(), [". install --frozen-lockfile --reporter=silent", "frontend-vue install --frozen-lockfile --reporter=silent"]);
+  });
+
+  test("warns and goes on when a nested workspace fails to install, since the format script may never run in it", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    write(dir, nestedWorkspace("playground"));
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "nested workspace");
+    write(dir, { "playground/broken": "" });
+
+    const install = runStep(renovateSync, INSTALL, dir, workspacePnpm().env);
+
+    assert.equal(install.status, 0, install.stdout + install.stderr);
+    assert.match(install.stdout, /^::warning::pnpm install --frozen-lockfile failed in playground: a format script that runs there fails\.$/m);
+  });
+
+  test("locks again a nested workspace whose lockfile the root install rewrote, so dms-marketing keeps the importers its pnpm-workspace.yaml lists", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    write(dir, {
+      ...nestedWorkspace("packages/dms-marketing", WORKSPACE_LOCK),
+      ...nestedWorkspace("packages/dms-marketing/playground"),
+      "package.json": `${JSON.stringify({ name: "app", scripts: { sync: "printf 'importers: [.]\\n' > packages/dms-marketing/pnpm-lock.yaml" } })}\n`,
+    });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "nested workspaces");
+    const pnpm = workspacePnpm();
+
+    const sync = runStep(renovateSync, SYNC, dir, pnpm.env);
+
+    assert.equal(sync.status, 0, sync.stdout + sync.stderr);
+    assert.equal(readText(join(dir, "packages/dms-marketing/pnpm-lock.yaml")), WORKSPACE_LOCK);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.ok(pnpm.calls().includes("packages/dms-marketing install --lockfile-only --reporter=silent"));
+    assert.ok(!pnpm.calls().some((call) => call.startsWith("packages/dms-marketing/playground ")));
   });
 });
 
