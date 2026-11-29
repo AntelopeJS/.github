@@ -34,6 +34,7 @@ interface Preset extends Config {
 }
 interface Upgrade {
   repository: string;
+  baseBranch?: string;
   manager: string;
   depName: string;
   currentVersion: string;
@@ -238,12 +239,24 @@ test("a 0.x minor of an AntelopeJS package or of the tooling configs group merge
   assert.deepEqual(await rules(docsAction), { enabled: true, groupName: "AntelopeJS tooling configs", automerge: true, minimumReleaseAge: undefined });
 });
 
-test("a repository without a merge queue never merges on its own", async () => {
-  for (const repository of ["AntelopeJS/cloud", "AntelopeJS/k8s-gitops-infra", "AntelopeJS/antelope-hardening", "AntelopeJS/antelope-compliance"]) {
-    assert.equal((await rules({ ...testStack, repository, updateType: "patch", packageFile: "antelope.config.ts" })).automerge, false, repository);
-    assert.equal((await rules({ repository, manager: "npm", depName: "vue", currentVersion: "3.4.0", updateType: "minor", packageFile: "package.json" })).automerge, false, repository);
-    assert.equal((await rules({ repository, manager: "npm", depName: "vue", currentVersion: "3.4.0", updateType: "major", packageFile: "package.json" })).automerge, false, repository);
+async function automerges(repository: string, baseBranch: string): Promise<boolean[]> {
+  const vue = { repository, baseBranch, manager: "npm", depName: "vue", currentVersion: "3.4.0", packageFile: "package.json" };
+  return [
+    (await rules({ ...testStack, repository, baseBranch, updateType: "patch", packageFile: "antelope.config.ts" })).automerge,
+    (await rules({ ...vue, updateType: "minor" })).automerge,
+    (await rules({ ...vue, updateType: "major" })).automerge,
+  ];
+}
+
+test("a person merges in k8s-gitops-infra, antelope-hardening and antelope-compliance, and in cloud outside develop", async () => {
+  for (const repository of ["AntelopeJS/k8s-gitops-infra", "AntelopeJS/antelope-hardening", "AntelopeJS/antelope-compliance"]) {
+    for (const baseBranch of ["main", "develop"]) assert.deepEqual(await automerges(repository, baseBranch), [false, false, false], `${repository} ${baseBranch}`);
   }
+  assert.deepEqual(await automerges("AntelopeJS/cloud", "main"), [false, false, false]);
+});
+
+test("cloud's updates into develop merge on green", async () => {
+  assert.deepEqual(await automerges("AntelopeJS/cloud", "develop"), [true, true, true]);
 });
 
 test("a third-party release waits three days before it can merge on its own, a major included", async () => {

@@ -25,6 +25,7 @@ const LOCK_COMMIT = "build(deps): record the module locks of the bumped modules"
 const BRANCH = "antelopejs/module-locks";
 const CHECK = "Check the refresh patch";
 const PUBLISH = "Open, update or close the pull request, and turn on its auto-merge";
+const BASE = "Choose the branch the pull request targets";
 const REFRESH_SYNC = "Run the repository's sync script, so the files antelopejs-sync writes follow the refreshed ranges";
 
 const lock = (folder: string, module: string, content = "lockfileVersion: '9.0'\n") => ({
@@ -111,7 +112,7 @@ function pullRequestPublishing(): void {
   const QUEUED = { mergeQueue: { id: "MQ_1" }, pullRequest: { autoMergeRequest: null, isInMergeQueue: false } };
   const OPEN = JSON.stringify([{ number: 5, isCrossRepository: false }]);
 
-  function publish(env: { repository?: string; state?: string; open?: string; repo?: object; refs?: string }): string[] {
+  function publish(env: { repository?: string; base?: string; state?: string; open?: string; repo?: object; refs?: string }): string[] {
     const temp = mkdtempSync(join(root, "publish-"));
     write(join(temp, "module-locks"), { "body.md": "body\n" });
     const log = join(temp, "gh.log");
@@ -119,7 +120,7 @@ function pullRequestPublishing(): void {
       RUNNER_TEMP: temp,
       GH_LOG: log,
       GITHUB_REPOSITORY: env.repository ?? "AntelopeJS/api",
-      BASE: "main",
+      BASE: env.base ?? "main",
       BRANCH,
       TITLE: "build(deps): update the AntelopeJS module locks",
       RUN_URL: "https://example.com/run",
@@ -153,11 +154,21 @@ function pullRequestPublishing(): void {
   });
 
   test("never turns on auto-merge in the repositories the Renovate preset leaves to a person, even with a merge queue", () => {
-    const manual = [...repoFile("renovate.json5").matchAll(/'!(AntelopeJS\/[\w.-]+)'/g)].map((match) => match[1]);
-    assert.equal(manual.length, 4);
-    for (const repository of manual) {
+    for (const repository of ["AntelopeJS/k8s-gitops-infra", "AntelopeJS/antelope-hardening", "AntelopeJS/antelope-compliance"]) {
       assert.deepEqual(merges(publish({ repository })), [], repository);
     }
+  });
+
+  test("turns on auto-merge on cloud's pull request into develop, whose merge queue merges it", () => {
+    const calls = publish({ repository: "AntelopeJS/cloud", base: "develop" });
+    assert.ok(calls.some((call) => call.startsWith("gh pr create -R AntelopeJS/cloud --base develop")));
+    assert.deepEqual(merges(calls), ["gh pr merge -R AntelopeJS/cloud 7 --squash --auto"]);
+  });
+
+  test("opens cloud's pull request into develop, and every other repository's into its default branch", () => {
+    const base = (repository: string): string | undefined => runStep(refresh, BASE, root, { GITHUB_REPOSITORY: repository, DEFAULT_BRANCH: "main" }).outputs.base;
+    assert.equal(base("AntelopeJS/cloud"), "develop");
+    for (const repository of ["AntelopeJS/api", "AntelopeJS/k8s-gitops-infra", "AntelopeJS/cloud-legacy"]) assert.equal(base(repository), "main", repository);
   });
 
   test("closes the pull request when nothing changed, and turns on no auto-merge", () => {

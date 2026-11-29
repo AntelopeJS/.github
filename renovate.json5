@@ -95,8 +95,14 @@
       enabled: false,
     },
     {
-      description: "Every update merges on green. GitHub's auto-merge puts a green pull request in the merge queue; these repositories have no merge queue, so a person merges there",
+      description: "Every update merges on green. GitHub's auto-merge puts a green pull request in the merge queue; a person merges in these repositories, and in cloud outside develop",
       matchRepositories: ['!AntelopeJS/cloud', '!AntelopeJS/k8s-gitops-infra', '!AntelopeJS/antelope-hardening', '!AntelopeJS/antelope-compliance'],
+      automerge: true,
+    },
+    {
+      description: "cloud's Renovate targets develop, an integration branch whose merge queue merges a green pull request, so its updates merge on green there; main stays with a person. matchBaseBranches needs baseBranchPatterns in this preset, so the rule reads baseBranch instead",
+      matchRepositories: ['AntelopeJS/cloud'],
+      matchJsonata: ["baseBranch = 'develop'"],
       automerge: true,
     },
     {
