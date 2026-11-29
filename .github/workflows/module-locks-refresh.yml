@@ -117,6 +117,67 @@ jobs:
           done <<< "$PROJECTS"
           pnpm install --no-frozen-lockfile --reporter=silent >&2
 
+      - name: Raise each range the refresh moved in every other package.json that declares it, so the repository keeps one range per package
+        run: |
+          node --input-type=module - <<'JS' > "$RUNNER_TEMP/raised"
+          import { execFileSync } from "node:child_process";
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+          const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+          const parse = (text) => {
+            try {
+              return JSON.parse(text);
+            } catch {
+              return undefined;
+            }
+          };
+          const committed = (path) => {
+            try {
+              return parse(git("show", `HEAD:${path}`));
+            } catch {
+              return undefined;
+            }
+          };
+          const ranges = (manifest, section) => {
+            const declared = manifest?.[section];
+            return declared !== null && typeof declared === "object" ? Object.entries(declared).filter(([, spec]) => typeof spec === "string") : [];
+          };
+          const paths = git("ls-files", "-z", "--", ":(glob)**/package.json").split("\0").filter((path) => path !== "" && !path.split("/").includes("antelope-lock"));
+
+          const raised = new Map();
+          for (const path of paths) {
+            const before = committed(path);
+            const after = parse(readFileSync(path, "utf8"));
+            for (const section of SECTIONS) {
+              for (const [name, to] of ranges(after, section)) {
+                const from = before?.[section]?.[name];
+                if (typeof from === "string" && from !== to) raised.set(`${name}\0${from}`, to);
+              }
+            }
+          }
+
+          for (const path of paths) {
+            const text = readFileSync(path, "utf8");
+            const manifest = parse(text);
+            let moved = false;
+            for (const section of SECTIONS) {
+              for (const [name, spec] of ranges(manifest, section)) {
+                const to = raised.get(`${name}\0${spec}`);
+                if (to === undefined) continue;
+                manifest[section][name] = to;
+                moved = true;
+              }
+            }
+            if (!moved) continue;
+            writeFileSync(path, `${JSON.stringify(manifest, null, /^[ \t]+/m.exec(text)?.[0] ?? 2)}\n`);
+            console.log(path);
+          }
+          JS
+          if [ -s "$RUNNER_TEMP/raised" ]; then
+            pnpm install --lockfile-only --reporter=silent >&2
+          fi
+
       - name: Run the commands after the refresh
         if: inputs.commands != ''
         env:
@@ -129,6 +190,15 @@ jobs:
           if ! git diff --quiet -- package.json; then
             pnpm install --lockfile-only --reporter=silent >&2
           fi
+
+      - name: Lock each nested workspace whose lockfile the root install moved again, so the importers its pnpm-workspace.yaml lists stay
+        run: |
+          git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
+            folder=$(dirname "$workspace")
+            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml"; then
+              pnpm --dir "$folder" install --lockfile-only --reporter=silent >&2
+            fi
+          done
 
       - name: Describe the refresh
         id: describe
