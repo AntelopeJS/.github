@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import { nextRun, repoFile, repository, root, runStep, runs, git, write, type StepResult } from "./helpers/workflow.ts";
 import { SYNC_PATH, syncRepository } from "./helpers/sync.ts";
+import { nestedWorkspace, WORKSPACE_LOCK, workspacePnpm } from "./helpers/workspaces.ts";
 
 const refresh = repoFile(".github/workflows/module-locks-refresh.yml");
 const renovate = repoFile(".github/workflows/module-locks-renovate.yml");
@@ -27,6 +28,8 @@ const CHECK = "Check the refresh patch";
 const PUBLISH = "Open, update or close the pull request, and turn on its auto-merge";
 const BASE = "Choose the branch the pull request targets";
 const REFRESH_SYNC = "Run the repository's sync script, so the files antelopejs-sync writes follow the refreshed ranges";
+const RAISE = "Raise each range the refresh moved in every other package.json that declares it, so the repository keeps one range per package";
+const RELOCK = "Lock each nested workspace whose lockfile the root install moved again, so the importers its pnpm-workspace.yaml lists stay";
 
 const lock = (folder: string, module: string, content = "lockfileVersion: '9.0'\n") => ({
   [`${folder}/${module}/pnpm-lock.yaml`]: content,
@@ -291,6 +294,74 @@ describe("module-locks-refresh.yml", () => {
 
     assert.notEqual(update.status, 0);
     assert.match(update.stdout, /::error::No node_modules\/\.bin\/ajs in playground or a folder above it/);
+  });
+});
+
+describe("module-locks-refresh.yml ranges and nested workspaces", () => {
+  test("raises a range the update moved in every other package.json that declares it, as dms#1297 needed for interface-dms", () => {
+    const OLD = ">=0.4.3 <0.5.0";
+    const NEW = ">=0.4.5 <0.5.0";
+    const manifest = (sections: Record<string, Record<string, string>>): string => `${JSON.stringify({ name: "x", ...sections }, null, 2)}\n`;
+    const dir = repository({
+      "packages/dms/package.json": manifest({ dependencies: { "@antelopejs/interface-database": OLD, zod: "^4.5.0" } }),
+      "packages/dms/playground/antelope.config.ts": "export default {};\n",
+      "packages/interface-dms/package.json": manifest({ peerDependencies: { "@antelopejs/interface-database": OLD }, devDependencies: { "@antelopejs/interface-database": OLD, zod: "^4.0.0" } }),
+      "packages/legacy/package.json": manifest({ dependencies: { "@antelopejs/interface-database": "^0.4.0" } }),
+    });
+    installAjs(dir, `sed -i 's/${OLD}/${NEW}/' packages/dms/package.json`);
+    const pnpm = workspacePnpm();
+
+    assert.equal(runStep(refresh, UPDATE, dir, { PROJECTS: "packages/dms/playground" }).status, 0);
+    const raise = runStep(refresh, RAISE, dir, pnpm.env);
+
+    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
+    assert.equal(readText(join(dir, "packages/interface-dms/package.json")), manifest({ peerDependencies: { "@antelopejs/interface-database": NEW }, devDependencies: { "@antelopejs/interface-database": NEW, zod: "^4.0.0" } }));
+    assert.equal(git(dir, "status", "--porcelain"), "M packages/dms/package.json\n M packages/interface-dms/package.json");
+    assert.deepEqual(pnpm.calls(), [". install --lockfile-only --reporter=silent"]);
+  });
+
+  test("raises a sibling to the range the update chose, and never moves a range the update already moved", () => {
+    const manifest = (range: string): string => `${JSON.stringify({ name: "x", dependencies: { "@antelopejs/interface-core": range } }, null, 2)}\n`;
+    const dir = repository({ "a/package.json": manifest("1.0.0"), "b/package.json": manifest("2.0.0"), "c/package.json": manifest("1.0.0") });
+    installAjs(dir, "sed -i 's/1.0.0/2.0.0/' a/package.json\nsed -i 's/2.0.0/3.0.0/' b/package.json");
+
+    assert.equal(runStep(refresh, UPDATE, dir, { PROJECTS: "." }).status, 0);
+    const raise = runStep(refresh, RAISE, dir, workspacePnpm().env);
+
+    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
+    assert.deepEqual(["a", "b", "c"].map((folder) => readText(join(dir, folder, "package.json"))), [manifest("2.0.0"), manifest("3.0.0"), manifest("2.0.0")]);
+  });
+
+  test("leaves every manifest and the lockfile alone when the update moved no range", () => {
+    const dir = repository({ "package.json": '{"name":"app","dependencies":{"@antelopejs/interface-core":">=0.5.2 <0.6.0"}}\n', "packages/a/package.json": "not json\n" });
+    const pnpm = workspacePnpm();
+
+    const raise = runStep(refresh, RAISE, dir, pnpm.env);
+
+    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.deepEqual(pnpm.calls(), []);
+  });
+
+  test("locks again a nested workspace whose lockfile the root install rewrote, and no other, as dms-marketing#222 needed", () => {
+    const dir = repository({ ...nestedWorkspace("packages/dms-marketing", WORKSPACE_LOCK), ...nestedWorkspace("packages/dms-marketing/playground") });
+    write(dir, { "packages/dms-marketing/pnpm-lock.yaml": "importers: [.]\n" });
+    const pnpm = workspacePnpm();
+
+    const relock = runStep(refresh, RELOCK, dir, pnpm.env);
+
+    assert.equal(relock.status, 0, relock.stdout + relock.stderr);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.deepEqual(pnpm.calls(), ["packages/dms-marketing install --lockfile-only --reporter=silent"]);
+  });
+
+  test("locks again a nested workspace whose package.json moved, even when the root install left its lockfile alone", () => {
+    const dir = repository(nestedWorkspace("packages/interface"));
+    write(dir, { "packages/interface/package.json": '{"name":"nested","version":"1"}\n' });
+    const pnpm = workspacePnpm();
+
+    assert.equal(runStep(refresh, RELOCK, dir, pnpm.env).status, 0);
+    assert.deepEqual(pnpm.calls(), ["packages/interface install --lockfile-only --reporter=silent"]);
   });
 });
 

@@ -55,9 +55,17 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - name: Install dependencies
+      - name: Install dependencies, and each nested workspace the root install leaves without node_modules
         if: steps.bump.outputs.bumped == 'true'
-        run: pnpm install --frozen-lockfile --reporter=silent
+        run: |
+          pnpm install --frozen-lockfile --reporter=silent
+          git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
+            folder=$(dirname "$workspace")
+            if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ] && [ ! -d "$folder/node_modules" ] &&
+              ! pnpm --dir "$folder" install --frozen-lockfile --reporter=silent < /dev/null; then
+              echo "::warning::pnpm install --frozen-lockfile failed in ${folder}: a format script that runs there fails."
+            fi
+          done
 
       - name: Run antelopejs-sync and the format script
         id: sync
@@ -70,6 +78,12 @@ jobs:
           if ! git diff --quiet -- package.json; then
             pnpm install --lockfile-only --reporter=silent
           fi
+          git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
+            folder=$(dirname "$workspace")
+            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml" ":(glob)${folder}/**/package.json"; then
+              pnpm --dir "$folder" install --lockfile-only --reporter=silent
+            fi
+          done
           git add -A
           if ! out=$(pnpm run --silent --if-present format 2>&1); then
             echo "$out"
