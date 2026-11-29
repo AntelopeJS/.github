@@ -284,6 +284,20 @@ describe("module-locks-refresh.yml", () => {
     assert.match(readText(join(root, `runner-${runs}`, "module-locks", "refresh.patch")), /^\+synced $/m);
   });
 
+  describe("checks the refresh patch before it pushes", refreshPatchChecks);
+  describe("opens the pull request and turns on its auto-merge", pullRequestPublishing);
+
+  test("fails with the fix when no folder holds node_modules/.bin/ajs", () => {
+    const dir = repository({ "playground/antelope.config.ts": "export default {};\n" });
+
+    const update = runStep(refresh, UPDATE, dir, { PROJECTS: "playground" });
+
+    assert.notEqual(update.status, 0);
+    assert.match(update.stdout, /::error::No node_modules\/\.bin\/ajs in playground or a folder above it/);
+  });
+});
+
+describe("module-locks-refresh.yml ranges and nested workspaces", () => {
   test("raises a range the update moved in every other package.json that declares it, as dms#1297 needed for interface-dms", () => {
     const OLD = ">=0.4.3 <0.5.0";
     const NEW = ">=0.4.5 <0.5.0";
@@ -304,6 +318,18 @@ describe("module-locks-refresh.yml", () => {
     assert.equal(readText(join(dir, "packages/interface-dms/package.json")), manifest({ peerDependencies: { "@antelopejs/interface-database": NEW }, devDependencies: { "@antelopejs/interface-database": NEW, zod: "^4.0.0" } }));
     assert.equal(git(dir, "status", "--porcelain"), "M packages/dms/package.json\n M packages/interface-dms/package.json");
     assert.deepEqual(pnpm.calls(), [". install --lockfile-only --reporter=silent"]);
+  });
+
+  test("raises a sibling to the range the update chose, and never moves a range the update already moved", () => {
+    const manifest = (range: string): string => `${JSON.stringify({ name: "x", dependencies: { "@antelopejs/interface-core": range } }, null, 2)}\n`;
+    const dir = repository({ "a/package.json": manifest("1.0.0"), "b/package.json": manifest("2.0.0"), "c/package.json": manifest("1.0.0") });
+    installAjs(dir, "sed -i 's/1.0.0/2.0.0/' a/package.json\nsed -i 's/2.0.0/3.0.0/' b/package.json");
+
+    assert.equal(runStep(refresh, UPDATE, dir, { PROJECTS: "." }).status, 0);
+    const raise = runStep(refresh, RAISE, dir, workspacePnpm().env);
+
+    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
+    assert.deepEqual(["a", "b", "c"].map((folder) => readText(join(dir, folder, "package.json"))), [manifest("2.0.0"), manifest("3.0.0"), manifest("2.0.0")]);
   });
 
   test("leaves every manifest and the lockfile alone when the update moved no range", () => {
@@ -329,16 +355,13 @@ describe("module-locks-refresh.yml", () => {
     assert.deepEqual(pnpm.calls(), ["packages/dms-marketing install --lockfile-only --reporter=silent"]);
   });
 
-  describe("checks the refresh patch before it pushes", refreshPatchChecks);
-  describe("opens the pull request and turns on its auto-merge", pullRequestPublishing);
+  test("locks again a nested workspace whose package.json moved, even when the root install left its lockfile alone", () => {
+    const dir = repository(nestedWorkspace("packages/interface"));
+    write(dir, { "packages/interface/package.json": '{"name":"nested","version":"1"}\n' });
+    const pnpm = workspacePnpm();
 
-  test("fails with the fix when no folder holds node_modules/.bin/ajs", () => {
-    const dir = repository({ "playground/antelope.config.ts": "export default {};\n" });
-
-    const update = runStep(refresh, UPDATE, dir, { PROJECTS: "playground" });
-
-    assert.notEqual(update.status, 0);
-    assert.match(update.stdout, /::error::No node_modules\/\.bin\/ajs in playground or a folder above it/);
+    assert.equal(runStep(refresh, RELOCK, dir, pnpm.env).status, 0);
+    assert.deepEqual(pnpm.calls(), ["packages/interface install --lockfile-only --reporter=silent"]);
   });
 });
 

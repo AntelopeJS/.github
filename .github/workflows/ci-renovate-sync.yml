@@ -62,7 +62,7 @@ jobs:
           git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
             folder=$(dirname "$workspace")
             if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ] && [ ! -d "$folder/node_modules" ] &&
-              ! pnpm --dir "$folder" install --frozen-lockfile --reporter=silent; then
+              ! pnpm --dir "$folder" install --frozen-lockfile --reporter=silent < /dev/null; then
               echo "::warning::pnpm install --frozen-lockfile failed in ${folder}: a format script that runs there fails."
             fi
           done
@@ -80,7 +80,7 @@ jobs:
           fi
           git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
             folder=$(dirname "$workspace")
-            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml"; then
+            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml" ":(glob)${folder}/**/package.json"; then
               pnpm --dir "$folder" install --lockfile-only --reporter=silent
             fi
           done

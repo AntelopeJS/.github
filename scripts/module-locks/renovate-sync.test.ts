@@ -160,14 +160,16 @@ describe("ci-renovate-sync.yml nested workspaces", () => {
 
   test("warns and goes on when a nested workspace fails to install, since the format script may never run in it", () => {
     const dir = syncRepository(undefined, "AGENTS.md");
-    write(dir, nestedWorkspace("playground"));
+    write(dir, { ...nestedWorkspace("playground"), ...nestedWorkspace("web") });
     git(dir, "add", "-A");
-    git(dir, "commit", "-qm", "nested workspace");
+    git(dir, "commit", "-qm", "nested workspaces");
     write(dir, { "playground/broken": "" });
+    const pnpm = workspacePnpm();
 
-    const install = runStep(renovateSync, INSTALL, dir, workspacePnpm().env);
+    const install = runStep(renovateSync, INSTALL, dir, pnpm.env);
 
     assert.equal(install.status, 0, install.stdout + install.stderr);
+    assert.ok(pnpm.calls().includes("web install --frozen-lockfile --reporter=silent"));
     assert.match(install.stdout, /^::warning::pnpm install --frozen-lockfile failed in playground: a format script that runs there fails\.$/m);
   });
 

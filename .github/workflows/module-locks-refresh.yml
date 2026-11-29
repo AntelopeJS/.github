@@ -121,7 +121,7 @@ jobs:
         run: |
           node --input-type=module - <<'JS' > "$RUNNER_TEMP/raised"
           import { execFileSync } from "node:child_process";
-          import { readFileSync, writeFileSync } from "node:fs";
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
           const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
           const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -143,7 +143,7 @@ jobs:
             const declared = manifest?.[section];
             return declared !== null && typeof declared === "object" ? Object.entries(declared).filter(([, spec]) => typeof spec === "string") : [];
           };
-          const paths = git("ls-files", "-z", "--", ":(glob)**/package.json").split("\0").filter((path) => path !== "" && !path.split("/").includes("antelope-lock"));
+          const paths = git("ls-files", "-z", "--", ":(glob)**/package.json").split("\0").filter((path) => path !== "" && !path.split("/").includes("antelope-lock") && existsSync(path));
 
           const raised = new Map();
           for (const path of paths) {
@@ -152,7 +152,9 @@ jobs:
             for (const section of SECTIONS) {
               for (const [name, to] of ranges(after, section)) {
                 const from = before?.[section]?.[name];
-                if (typeof from === "string" && from !== to) raised.set(`${name}\0${from}`, to);
+                const key = `${name}\0${from}`;
+                if (typeof from !== "string" || from === to) continue;
+                raised.set(key, raised.has(key) && raised.get(key) !== to ? null : to);
               }
             }
           }
@@ -160,11 +162,12 @@ jobs:
           for (const path of paths) {
             const text = readFileSync(path, "utf8");
             const manifest = parse(text);
+            const before = committed(path);
             let moved = false;
             for (const section of SECTIONS) {
               for (const [name, spec] of ranges(manifest, section)) {
                 const to = raised.get(`${name}\0${spec}`);
-                if (to === undefined) continue;
+                if (to === undefined || to === null || before?.[section]?.[name] !== spec) continue;
                 manifest[section][name] = to;
                 moved = true;
               }
@@ -195,7 +198,7 @@ jobs:
         run: |
           git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
             folder=$(dirname "$workspace")
-            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml"; then
+            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml" ":(glob)${folder}/**/package.json"; then
               pnpm --dir "$folder" install --lockfile-only --reporter=silent >&2
             fi
           done
