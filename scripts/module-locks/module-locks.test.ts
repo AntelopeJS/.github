@@ -363,6 +363,20 @@ describe("module-locks-refresh.yml ranges and nested workspaces", () => {
     assert.equal(runStep(refresh, RELOCK, dir, pnpm.env).status, 0);
     assert.deepEqual(pnpm.calls(), ["packages/interface install --lockfile-only --reporter=silent"]);
   });
+
+  test("skips a nested workspace that tracks no pnpm-lock.yaml, and reads a folder named with glob characters literally", () => {
+    const dir = repository({
+      "packages/bare/package.json": '{"name":"nested"}\n',
+      "packages/bare/pnpm-workspace.yaml": "packages:\n  - .\n",
+      ...nestedWorkspace("packages/a[1]"),
+    });
+    write(dir, { "packages/bare/package.json": '{"name":"nested","version":"1"}\n', "packages/a[1]/package.json": '{"name":"nested","version":"1"}\n' });
+    const pnpm = workspacePnpm();
+
+    assert.equal(runStep(refresh, RELOCK, dir, pnpm.env).status, 0);
+    assert.deepEqual(pnpm.calls(), ["packages/a[1] install --lockfile-only --reporter=silent"]);
+    assert.ok(!existsSync(join(dir, "packages/bare/pnpm-lock.yaml")));
+  });
 });
 
 describe("module-locks-committed action", () => {

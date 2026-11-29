@@ -1,12 +1,20 @@
 import { isBoolean, isList, isNumber, isObject, isText, textOf, type Json } from "../ci-metrics/json.ts";
 
-/** Repositories whose default branch only Antony merges into: the sweep never arms auto-merge there. */
+/** Repositories whose default branch only Antony merges into: the sweep never arms auto-merge there, except on a branch of `QUEUED_BRANCHES`. */
 export const HELD_REPOSITORIES: ReadonlySet<string> = new Set([
   "AntelopeJS/cloud",
   "AntelopeJS/k8s-gitops-infra",
   "AntelopeJS/antelope-hardening",
   "AntelopeJS/antelope-compliance",
 ]);
+
+/** The branch of a held repository that has a merge queue its Renovate updates automerge into. */
+const QUEUED_BRANCHES: ReadonlyMap<string, string> = new Map([["AntelopeJS/cloud", "develop"]]);
+
+/** A pull request of a held repository is held unless its base is the repository's queued branch. */
+function isHeld(repo: string, baseRef: string): boolean {
+  return HELD_REPOSITORIES.has(repo) && QUEUED_BRANCHES.get(repo) !== baseRef;
+}
 
 /** The authors whose commits Renovate rebases away without losing anyone's work: itself and the Renovate sync. */
 const BOT_AUTHORS: ReadonlySet<string> = new Set([
@@ -141,7 +149,7 @@ export function parsePull(raw: Json): RenovatePull | null {
     headSha: head.sha,
     headBuiltAt: head.committedAt === null ? null : Date.parse(head.committedAt),
     major: MAJOR_ROW.test(body.split("\n---\n")[0] ?? ""),
-    queuedBase: repository.defaultBranch === raw.baseRefName && repository.mergeQueue,
+    queuedBase: QUEUED_BRANCHES.get(repository.repo) === raw.baseRefName || (repository.defaultBranch === raw.baseRefName && repository.mergeQueue),
     draft: isBoolean(raw.isDraft) && raw.isDraft,
     checks: head.checks,
     autoMergeArmed: isObject(raw.autoMergeRequest),
@@ -164,7 +172,7 @@ export function parsePull(raw: Json): RenovatePull | null {
  * until someone migrates it, so a rebase only spends a CI run.
  */
 export function moveOf(pull: RenovatePull, behind: () => boolean, now: number): Move {
-  if (pull.draft || pull.inQueue || HELD_REPOSITORIES.has(pull.repo)) return "none";
+  if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef)) return "none";
   if (pull.checks === "green") {
     const rearm = pull.queuedBase && pull.retryAfterRemoval && !pull.autoMergeArmed && !pull.conflicting;
     return rearm ? "rearm" : "none";

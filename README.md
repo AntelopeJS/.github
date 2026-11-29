@@ -1274,12 +1274,13 @@ A repository's own `renovate.json` keeps only what is specific to it.
 `renovate-sweep.yml` runs every hour at minute 29 in this repository. It runs
 `scripts/module-locks/renovate-sweep-main.ts` with the release app's token over
 every open Renovate pull request of the organization, from a `renovate/*`
-branch of its own repository, outside `cloud`, `k8s-gitops-infra`,
-`antelope-hardening` and `antelope-compliance`:
+branch of its own repository, outside `k8s-gitops-infra`,
+`antelope-hardening` and `antelope-compliance`, and outside `cloud` except its
+pull requests into `develop`, whose merge queue merges them:
 
 - a green one whose last merge-queue or auto-merge event is its removal by the
   queue gets auto-merge armed again, when its base is the default branch and
-  has a merge queue and it does not conflict. A removal turns auto-merge off.
+  has a merge queue (for `cloud`, `develop`) and it does not conflict. A removal turns auto-merge off.
   The sweep re-arms a head once: when the queue removes the same head again,
   the pull request stays as it is until its head changes. A pull request a
   person dequeued, or whose auto-merge a person turned off, stays as it is;
