@@ -6,7 +6,7 @@ import { isJsonObject, isString, readJson } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 import { evaluate, workflowText } from "./workflows-helpers.ts";
 
-const blacksmith = { linux: "blacksmith-4vcpu-ubuntu-2404", windows: "blacksmith-4vcpu-windows-2025" };
+const blacksmith = { linux: "blacksmith-2vcpu-ubuntu-2404", windows: "blacksmith-2vcpu-windows-2025" };
 const hosted = { linux: "ubuntu-latest", windows: "windows-latest" };
 const payload = "github.event.repository.visibility";
 /** A schedule payload carries no repository, so a ci-node job that waits for eligibility also reads the visibility that job read through the API. */

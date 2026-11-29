@@ -709,7 +709,7 @@ caller's own tier job are skipped too:
 ```yaml
 jobs:
   tier:
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:
       contents: read
     outputs:
@@ -803,8 +803,8 @@ waits for.
 
 Every job picks its runner from the calling repository's visibility, which a
 reusable workflow reads from the caller's event as `github.event.repository.visibility`:
-GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 4 vCPU Ubuntu
-24.04 runner, `blacksmith-4vcpu-ubuntu-2404`, for a private or internal one.
+GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 2 vCPU Ubuntu
+24.04 runner, `blacksmith-2vcpu-ubuntu-2404`, for a private or internal one.
 A `schedule` payload carries no repository, so in `ci-node.yml` the
 `Windows and Stress eligibility` job reads the visibility through the API on a
 schedule, and the jobs that wait for it (`node`, `stress`, `formal` and the
@@ -815,7 +815,7 @@ wins over both. Every job carries the same `runs-on`, with
 in place of the payload in the jobs that wait for eligibility:
 
 ```yaml
-runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404') }}
+runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
 ```
 
 The Windows legs run only for a public repository, on `windows-latest`, unless
@@ -974,7 +974,7 @@ jobs:
   verdict:
     needs: [ci, renovate-sync]
     if: ${{ !cancelled() }}
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-4vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 5
     permissions: {}
     steps:

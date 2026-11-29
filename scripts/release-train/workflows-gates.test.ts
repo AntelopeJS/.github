@@ -114,8 +114,8 @@ describe("release-npm.yml", () => {
     const runner = (visibility: string, vars: JsonObject) => evaluate(runsOn, { github: { event: { repository: { visibility } } }, vars });
     assert.equal(runner("private", { RUNNER_CI: "antelope-ci" }), "antelope-ci");
     assert.equal(runner("internal", { RUNNER_CI: "antelope-ci" }), "antelope-ci");
-    assert.equal(runner("private", {}), "blacksmith-4vcpu-ubuntu-2404");
-    assert.equal(runner("private", { RUNNER_CI: "" }), "blacksmith-4vcpu-ubuntu-2404");
+    assert.equal(runner("private", {}), "blacksmith-2vcpu-ubuntu-2404");
+    assert.equal(runner("private", { RUNNER_CI: "" }), "blacksmith-2vcpu-ubuntu-2404");
     assert.equal(runner("public", { RUNNER_CI: "antelope-ci" }), "ubuntu-latest");
     assert.equal(runner("public", {}), "ubuntu-latest");
   });
