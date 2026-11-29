@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -191,6 +191,26 @@ describe("ci-renovate-sync.yml nested workspaces", () => {
     assert.equal(git(dir, "status", "--porcelain"), "");
     assert.ok(pnpm.calls().includes("packages/dms-marketing install --lockfile-only --reporter=silent"));
     assert.ok(!pnpm.calls().some((call) => call.startsWith("packages/dms-marketing/playground ")));
+  });
+
+  test("locks no nested workspace without a pnpm-lock.yaml, and reads a folder named with glob characters literally", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    write(dir, {
+      "packages/bare/package.json": '{"name":"nested"}\n',
+      "packages/bare/pnpm-workspace.yaml": "packages:\n  - .\n",
+      ...nestedWorkspace("packages/a[1]"),
+    });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "nested workspaces");
+    write(dir, { "packages/bare/package.json": '{"name":"nested","version":"1"}\n', "packages/a[1]/package.json": '{"name":"nested","version":"1"}\n' });
+    const pnpm = workspacePnpm();
+
+    const sync = runStep(renovateSync, SYNC, dir, pnpm.env);
+
+    assert.equal(sync.status, 0, sync.stdout + sync.stderr);
+    assert.ok(pnpm.calls().includes("packages/a[1] install --lockfile-only --reporter=silent"));
+    assert.ok(!pnpm.calls().some((call) => call.startsWith("packages/bare ")));
+    assert.ok(!existsSync(join(dir, "packages/bare/pnpm-lock.yaml")));
   });
 });
 

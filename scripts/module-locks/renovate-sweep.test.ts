@@ -19,6 +19,7 @@ interface Node {
   last?: string | null;
   body?: string;
   mergeQueue?: boolean;
+  base?: string;
   draft?: boolean;
   head?: string;
   fork?: boolean;
@@ -39,7 +40,7 @@ function node(scene: Node = {}): Json {
     number: 49,
     isDraft: scene.draft ?? false,
     headRefName: scene.head ?? "renovate/antelopejs-tooling-configs",
-    baseRefName: "main",
+    baseRefName: scene.base ?? "main",
     isCrossRepository: scene.fork ?? false,
     isInMergeQueue: scene.inQueue ?? false,
     mergeable: scene.mergeable ?? "MERGEABLE",
@@ -98,8 +99,14 @@ describe("renovate-sweep", () => {
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {
     assert.equal(moveOf(pull({ mergeQueue: false }), current, NOW), "none");
     assert.equal(moveOf(pull({ repo: "AntelopeJS/cloud" }), current, NOW), "none");
+    assert.equal(moveOf(pull({ repo: "AntelopeJS/k8s-gitops-infra", base: "develop" }), current, NOW), "none");
     assert.equal(moveOf(pull({ mergeable: "CONFLICTING" }), current, NOW), "none");
     assert.equal(moveOf(pull({ draft: true }), current, NOW), "none");
+  });
+
+  test("re-arms a green cloud pull request on develop, whose merge queue merges its Renovate updates, and none on main", () => {
+    assert.equal(moveOf(pull({ repo: "AntelopeJS/cloud", base: "develop" }), current, NOW), "rearm");
+    assert.equal(moveOf(pull({ repo: "AntelopeJS/cloud", base: "main" }), current, NOW), "none");
   });
 
   test("asks Renovate to rebase a red pull request once its base moved past its head", () => {

@@ -198,7 +198,8 @@ jobs:
         run: |
           git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
             folder=$(dirname "$workspace")
-            if [ "$folder" != . ] && ! git diff --quiet -- "$folder/pnpm-lock.yaml" ":(glob)${folder}/**/package.json"; then
+            escaped=$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')
+            if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ] && ! git diff --quiet -- ":(literal)$folder/pnpm-lock.yaml" ":(glob)${escaped}/**/package.json"; then
               pnpm --dir "$folder" install --lockfile-only --reporter=silent >&2
             fi
           done
