@@ -1103,14 +1103,14 @@ fails without pushing when the change touches `.github/` or `.gitmodules`, adds 
 symlink or a submodule, or holds a path `git apply` refuses, such as one under
 `.git` or outside the checkout. When a file changed, it pushes the result to `antelopejs/module-locks` with an installation
 token of the `antelopejs-release` GitHub App and opens a pull request into the
-default branch, or
-updates the one already open. The pull request body lists the module versions
+default branch, or into `develop` in `cloud`, whose Renovate targets it, or
+updates the one already open. It refreshes the locks of that branch. The pull request body lists the module versions
 that moved, the locks resolved again at the same version, the ranges that moved
 in `antelope.config.ts` and `package.json`, and the other files that changed.
-When the default branch has a merge queue, it turns on squash auto-merge on
+When that branch has a merge queue, it turns on squash auto-merge on
 that pull request, unless auto-merge is already on or the pull request is
 already in the queue, so the queue merges it once its checks pass. It never
-does so in `cloud`, `k8s-gitops-infra`, `antelope-hardening` and
+does so in `k8s-gitops-infra`, `antelope-hardening` and
 `antelope-compliance`, the repositories the Renovate preset leaves to a person.
 A pull request whose checks fail stays open. When nothing changed, it closes
 that pull request and deletes `antelopejs/module-locks`, or deletes the branch
@@ -1240,8 +1240,9 @@ The preset:
 - opens no Dependency Dashboard issue;
 - enables GitHub's auto-merge on every update, majors and 0.x minors
   included, so a green one enters the merge queue. Every update in
-  `cloud`, `k8s-gitops-infra`, `antelope-hardening` and
-  `antelope-compliance` stays manual, since they have no merge queue. A
+  `k8s-gitops-infra`, `antelope-hardening` and `antelope-compliance` stays
+  manual, and so does one in `cloud` outside `develop`, whose merge queue
+  merges a green update. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in
