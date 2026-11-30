@@ -18,7 +18,7 @@ const required = (...contexts: string[]): RequiredCheck[] => contexts.map((conte
 function stepRun(workflow: string, id: string, name: string): string {
   const parsed = parseYaml(workflow);
   const jobs = isObject(parsed) ? parsed.jobs : undefined;
-  const job = isObject(jobs) ? jobs[id] : undefined;
+  const job = isObject(jobs) && Object.hasOwn(jobs, id) ? jobs[id] : undefined;
   const steps = isObject(job) && isList(job.steps) ? job.steps : [];
   const step = steps.find((candidate) => isObject(candidate) && candidate.name === name);
   const run = isObject(step) ? step.run : undefined;

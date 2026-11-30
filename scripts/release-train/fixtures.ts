@@ -140,14 +140,14 @@ export function fakeSystem(conclusions: Record<string, string> = {}, gh: Fakes =
   const distTag = (name: string): RunResult => {
     const version = latest.get(name) ?? own(gh.latest, name);
     const spec = `${name}@${version}`;
-    const lag = lags[spec] ?? 0;
+    const lag = own(lags, spec) ?? 0;
     if (lag > 0) lags[spec] = lag - 1;
     if (version === undefined || lag > 0) return answer("previous\n");
     return answer(`${version}\n`);
   };
   const npmView = (spec: string): RunResult => {
     const version = spec.slice(spec.lastIndexOf("@") + 1);
-    const lag = lags[spec] ?? 0;
+    const lag = own(lags, spec) ?? 0;
     if (released.has(version) && lag > 0) lags[spec] = lag - 1;
     const held = own(gh.npm, spec) ?? (released.has(version) && lag === 0 ? version : undefined);
     if (held === undefined) return { status: 1, stdout: "", stderr: "npm error code E404" };
