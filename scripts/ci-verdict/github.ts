@@ -29,7 +29,7 @@ export interface Page {
 }
 
 const listOf = (value: Json | undefined): Json[] => (isList(value) ? value : []);
-const field = (value: Json | undefined, key: string): Json | undefined => (isObject(value) ? value[key] : undefined);
+const field = (value: Json | undefined, key: string): Json | undefined => (isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined);
 
 function rulesetOf(rule: Json): string {
   const ruleset = field(rule, "repositoryRuleset");
