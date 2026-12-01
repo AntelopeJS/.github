@@ -709,7 +709,7 @@ caller's own tier job are skipped too:
 ```yaml
 jobs:
   tier:
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:
       contents: read
     outputs:
@@ -804,24 +804,29 @@ waits for.
 Every job picks its runner from the calling repository's visibility, which a
 reusable workflow reads from the caller's event as `github.event.repository.visibility`:
 GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 2 vCPU Ubuntu
-24.04 runner, `blacksmith-2vcpu-ubuntu-2404`, for a private or internal one.
+24.04 runner for a private or internal one. The organization variable
+`RUNNER_CI_PRIVATE` names that private Linux label, and the literal
+`blacksmith-2vcpu-ubuntu-2404` is the fallback when it is unset, so a change of
+runner is a change of the variable, not of any caller.
 A `schedule` payload carries no repository, so in `ci-node.yml` the
 `Windows and Stress eligibility` job reads the visibility through the API on a
 schedule, and the jobs that wait for it (`node`, `stress`, `formal` and the
 gate, and `E2E` and `E2E report`) read its `visibility` output after the payload's. A job that finds no
-visibility lands on Blacksmith. The caller's `RUNNER_CI` variable, when set,
-wins over both. Every job carries the same `runs-on`, with
+visibility lands on the private label. The caller's `RUNNER_CI` variable, when
+set, wins over `RUNNER_CI_PRIVATE` and over the visibility. Every job carries the same `runs-on`, with
 `(github.event.repository.visibility || needs.eligibility.outputs.visibility)`
 in place of the payload in the jobs that wait for eligibility:
 
 ```yaml
-runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
+runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
 ```
 
 The Windows legs run only for a public repository, on `windows-latest`, unless
 `RUNNER_CI_WINDOWS` names another label. The npm release workflows keep a public repository's
 release on `ubuntu-latest` whatever `RUNNER_CI` says, because npm trusted
-publishing and provenance refuse self-hosted runners, Blacksmith's included.
+publishing and provenance refuse self-hosted runners, Blacksmith's included. A
+private repository's release runs on `RUNNER_CI`, else `RUNNER_CI_PRIVATE`, else
+Blacksmith.
 `workflows-runners.test.ts` fails on any `runs-on` that differs from these.
 
 Services start with `docker compose up -d --wait` in the `Test` and `Extra`
@@ -920,11 +925,26 @@ The merge queue waits only for the checks the rulesets of the default branch
 require. A job of the caller's own `ci.yml`, beside the `ci-node.yml` call, is
 one more result the queue would merge past. Such a caller adds a job named
 `verdict` that needs every job of the file, runs with `if: ${{ !cancelled() }}`,
-and fails when any of them failed or was cancelled, and its rulesets require `verdict`
-alone. A caller whose `ci.yml` is the `ci-node.yml` call alone needs no job of
-its own: its rulesets require `ci / checks`. The
+and calls the reusable `ci-verdict.yml`, which fails when any of them failed or
+was cancelled. The job reports the check `verdict / verdict`, and the rulesets
+require that check alone. A caller whose `ci.yml` is the `ci-node.yml` call
+alone needs no job of its own: its rulesets require `ci / checks`. The
 [verdict conformance](#verdict-conformance) workflow lists every repository that
 does neither.
+
+A caller that still carries the inline `verdict` job, with its own `runs-on` and
+its own step, keeps conforming while repositories migrate. Its check is
+`verdict`, and its rulesets require `verdict`.
+
+`ci-verdict.yml` has one job, `verdict`, with no `name`, on the runner that the
+other workflows use. It takes one input and no secrets, and it asks for no
+permission. The verdict, the runner label and the step live in this repository,
+so a change to any of them reaches a caller by moving the `v2` tag, not by an
+edit of its `ci.yml`.
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `needs` | required | The caller's `${{ toJSON(needs) }}`: the result of every job the verdict gates. The `Fail when a job failed or was cancelled` step lists `<job>: <result>` for each one that failed or was cancelled and fails. A skipped job passes. |
 
 The caller also forwards the `nightly` input of its `workflow_dispatch` trigger,
 so `gh workflow run ci.yml --ref <branch> -f nightly=true` runs the `nightly`
@@ -974,19 +994,10 @@ jobs:
   verdict:
     needs: [ci, renovate-sync]
     if: ${{ !cancelled() }}
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
-    timeout-minutes: 5
     permissions: {}
-    steps:
-      - name: Fail when a job failed or was cancelled
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"' <<< "$NEEDS")
-          if [ -n "$failed" ]; then
-            echo "$failed"
-            exit 1
-          fi
+    uses: AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2
+    with:
+      needs: ${{ toJSON(needs) }}
 ```
 
 ### Renovate sync
@@ -1499,8 +1510,12 @@ job summary, when the merge queue of its default branch does not wait on
 - its `verdict` job does not need a job of the file, or runs with anything but
   `if: ${{ !cancelled() }}`: without a status function a failed job skips it,
   and with `always()` a cancelled run waits for a runner only to fail it;
+- its `verdict` job calls `ci-verdict.yml` and forwards anything but
+  `needs: ${{ toJSON(needs) }}`: the workflow then reads no result of the jobs
+  it gates;
 - a ruleset of the default branch requires a check other than the verdict, or
-  none requires the verdict.
+  none requires the verdict. The verdict is `verdict / verdict` for a job that
+  calls `ci-verdict.yml`, and `verdict` for an inline job.
 
 On a pull request the list does not fail the run, since it reads the
 organization as it is, not the change.

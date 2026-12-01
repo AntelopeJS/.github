@@ -1,0 +1,27 @@
+name: CI verdict
+
+on:
+  workflow_call:
+    inputs:
+      needs:
+        description: The caller's toJSON(needs), the result of every job the verdict gates
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  verdict:
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when a job failed or was cancelled
+        env:
+          NEEDS: ${{ inputs.needs }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "$failed"
+            exit 1
+          fi

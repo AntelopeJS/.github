@@ -11,7 +11,7 @@ const hosted = { linux: "ubuntu-latest", windows: "windows-latest" };
 const payload = "github.event.repository.visibility";
 /** A schedule payload carries no repository, so a ci-node job that waits for eligibility also reads the visibility that job read through the API. */
 const payloadOrApi = `(${payload} || needs.eligibility.outputs.visibility)`;
-const linux = (visibility: string): string => `vars.RUNNER_CI || (${visibility} == 'public' && '${hosted.linux}' || '${blacksmith.linux}')`;
+const linux = (visibility: string): string => `vars.RUNNER_CI || (${visibility} == 'public' && '${hosted.linux}' || vars.RUNNER_CI_PRIVATE || '${blacksmith.linux}')`;
 const windows = (visibility: string): string => `vars.RUNNER_CI_WINDOWS || (${visibility} == 'public' && '${hosted.windows}' || '${blacksmith.windows}')`;
 
 /** One job of one workflow. */
@@ -26,7 +26,7 @@ interface Job {
 function pinned({ file, job, readsEligibility }: Job): string {
   const visibility = readsEligibility ? payloadOrApi : payload;
   if (file === "ci-node.yml" && job === "node") return `\${{ matrix.os == '${hosted.windows}' && (${windows(visibility)}) || (${linux(visibility)}) }}`;
-  if (file === "release-npm.yml" && job === "release") return `\${{ ${payload} != 'public' && (vars.RUNNER_CI || '${blacksmith.linux}') || '${hosted.linux}' }}`;
+  if (file === "release-npm.yml" && job === "release") return `\${{ ${payload} != 'public' && (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || '${blacksmith.linux}') || '${hosted.linux}' }}`;
   return `\${{ ${linux(visibility)} }}`;
 }
 
@@ -76,7 +76,7 @@ const where = ({ job, visibility, api, os }: Resolution): string => `${job.file}
 const isWindowsLeg = ({ job, os }: Resolution): boolean => job.file === "ci-node.yml" && job.job === "node" && os === hosted.windows;
 const isRelease = ({ job }: Resolution): boolean => job.file === "release-npm.yml" && job.job === "release";
 
-const unset: JsonObject[] = [{}, { RUNNER_CI: "", RUNNER_CI_WINDOWS: "" }];
+const unset: JsonObject[] = [{}, { RUNNER_CI: "", RUNNER_CI_PRIVATE: "", RUNNER_CI_WINDOWS: "" }];
 
 describe("runners", () => {
   test("every runs-on of every workflow is the one pinned expression", () => {
@@ -102,12 +102,27 @@ describe("runners", () => {
     }
   });
 
-  test("a set RUNNER_CI moves every Linux job and RUNNER_CI_WINDOWS the Windows legs, whatever the visibility, but a public npm release", () => {
-    const vars = { RUNNER_CI: "other", RUNNER_CI_WINDOWS: "other-windows" };
+  test("a set RUNNER_CI moves every Linux job, over RUNNER_CI_PRIVATE, and RUNNER_CI_WINDOWS the Windows legs, whatever the visibility, but a public npm release", () => {
+    const vars = { RUNNER_CI: "other", RUNNER_CI_PRIVATE: "antelope-private", RUNNER_CI_WINDOWS: "other-windows" };
     for (const resolution of resolve(vars)) {
       if (isRelease(resolution) && resolution.visibility === "public") assert.equal(resolution.label, hosted.linux, `${where(resolution)}: npm trusted publishing refuses self-hosted runners`);
       else assert.equal(resolution.label, isWindowsLeg(resolution) ? vars.RUNNER_CI_WINDOWS : vars.RUNNER_CI, where(resolution));
     }
+  });
+
+  test("a set RUNNER_CI_PRIVATE moves every Linux job of a private, internal or visibility-less caller, and the private npm release, off Blacksmith, and leaves public callers and the Windows legs alone", () => {
+    const vars = { RUNNER_CI_PRIVATE: "antelope-private" };
+    const baseline = resolve({});
+    const resolved = resolve(vars);
+    resolved.forEach((resolution, index) => {
+      const base = baseline[index];
+      const moved = !isWindowsLeg(resolution) && base.label === blacksmith.linux;
+      assert.equal(resolution.label, moved ? vars.RUNNER_CI_PRIVATE : base.label, where(resolution));
+    });
+    const movedWhere = (matches: (resolution: Resolution) => boolean): boolean => resolved.some((resolution) => matches(resolution) && resolution.label === vars.RUNNER_CI_PRIVATE);
+    assert.ok(movedWhere(({ visibility }) => visibility === "private"), "some private job moved");
+    assert.ok(movedWhere(({ visibility }) => visibility === undefined), "some visibility-less job moved");
+    assert.ok(movedWhere((resolution) => isRelease(resolution) && resolution.visibility === "private"), "the private npm release moved");
   });
 
   test("every job that runs repository code exports the UTF-8 locale and a TERM that is not dumb, as GitHub's hosted runners do, but on Windows", () => {

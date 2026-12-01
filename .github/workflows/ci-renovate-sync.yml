@@ -19,7 +19,7 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository
     # GitHub's ubuntu-latest for a public CALLING repository, Blacksmith's 2 vCPU Ubuntu 24.04 runner for any
     # other or when the event carries no visibility, unless the caller's variable RUNNER_CI names another label.
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 60
     concurrency:
       group: ci-renovate-sync-${{ github.event.pull_request.number }}
@@ -130,7 +130,7 @@ jobs:
     name: Push the Renovate sync
     needs: renovate-sync
     if: needs.renovate-sync.outputs.changed == 'true'
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 15
     concurrency:
       group: ci-renovate-sync-push-${{ github.event.pull_request.number }}

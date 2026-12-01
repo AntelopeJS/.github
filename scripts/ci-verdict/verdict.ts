@@ -7,6 +7,8 @@ export interface Job {
   /** The name GitHub gives the job's check: its `name`, else its id. */
   readonly check: string;
   readonly uses: string | undefined;
+  /** The `with.needs` input of a call, which ci-verdict.yml reads. */
+  readonly forwarded: string | undefined;
   readonly needs: readonly string[];
   readonly condition: string | undefined;
 }
@@ -31,6 +33,10 @@ export interface Verdict {
 }
 
 const SHARED_CI = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@/;
+const SHARED_VERDICT = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-verdict\.yml@/;
+
+/** What a call of ci-verdict.yml forwards in its `needs` input: the results of every job it needs. */
+const FORWARDED_NEEDS = "${{ toJSON(needs) }}";
 
 /** The value of a YAML text. */
 export function parseYaml(text: string): Json {
@@ -51,7 +57,8 @@ export function jobsOf(workflow: string): Job[] {
   const jobs = isObject(parsed) && isObject(parsed.jobs) ? parsed.jobs : {};
   return Object.entries(jobs).map(([id, raw]) => {
     const job = isObject(raw) ? raw : {};
-    return { id, check: textOf(job.name) ?? id, uses: textOf(job.uses), needs: needsOf(job.needs), condition: textOf(job.if) };
+    const forwarded = isObject(job.with) ? textOf(job.with.needs) : undefined;
+    return { id, check: textOf(job.name) ?? id, uses: textOf(job.uses), forwarded, needs: needsOf(job.needs), condition: textOf(job.if) };
   });
 }
 
@@ -62,7 +69,8 @@ const NOT_CANCELLED = /^(\$\{\{\s*)?!\s*cancelled\(\)(\s*\}\})?$/;
 export const SHARED_CI_VERDICT_JOB = "checks";
 
 /**
- * The verdict of a workflow: its `verdict` job, or the `checks` of ci-node.yml when the workflow is one
+ * The verdict of a workflow: its `verdict` job, which is either inline or a call of ci-verdict.yml that reports
+ * `verdict / verdict` and forwards `${{ toJSON(needs) }}`, or the `checks` of ci-node.yml when the workflow is one
  * ci-node.yml call (ci-node.yml itself has no `verdict` job: `checks` is its one reporting check, so a run
  * pays at most one queue hop for it, not two). Any other job needs a `verdict` job of the workflow's own that needs it and
  * runs with `if: ${{ !cancelled() }}`: a failed need skips a job without a status function, and a skipped required
@@ -82,13 +90,17 @@ export function verdictOf(jobs: readonly Job[]): Verdict {
   }
   const missing = jobs.filter((job) => job !== verdict && !verdict.needs.includes(job.id)).map((job) => job.id);
   const problems = missing.length === 0 ? [] : [`its ${id} job does not need ${missing.join(", ")}`];
+  const shared = SHARED_VERDICT.test(verdict.uses ?? "");
+  if (shared && verdict.forwarded?.trim() !== FORWARDED_NEEDS) {
+    problems.push(`its ${id} job does not forward with: needs: ${FORWARDED_NEEDS}, so ci-verdict.yml cannot read the results of the jobs it gates`);
+  }
   const condition = (verdict.condition ?? "").trim();
   if (/\balways\(\)/.test(condition)) {
     problems.push(`its ${id} job runs with if: always(), so a cancelled run still waits for a runner to fail it; use if: \${{ !cancelled() }}`);
   } else if (!NOT_CANCELLED.test(condition)) {
     problems.push(`its ${id} job does not run with if: \${{ !cancelled() }}, so a failed job skips it and the skipped check passes`);
   }
-  return { check: verdict.check, problems };
+  return { check: shared ? `${verdict.check} / ${id}` : verdict.check, problems };
 }
 
 /** What keeps the merge queue of a repository from waiting on its verdict alone. */
