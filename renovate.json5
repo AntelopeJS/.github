@@ -119,6 +119,11 @@
       automerge: true,
     },
     {
+      description: "Renovate's own automerge check runs on each of its runs and puts a green pull request back in the merge queue each time the queue removed it, 24 times on one head of dms#1374. A schedule that never comes turns that check off. Renovate still arms GitHub's auto-merge when it opens a pull request and after each push to it, and the Renovate sweep re-arms a head the queue removed fewer than three times. antelopejs-cloud-analyse and dms-mockup-testing have neither a merge queue nor GitHub's auto-merge, so Renovate's check still merges their updates",
+      matchRepositories: ['!AntelopeJS/antelopejs-cloud-analyse', '!AntelopeJS/dms-mockup-testing'],
+      automergeSchedule: ['before 12am'],
+    },
+    {
       description: 'A third-party release waits three days before it can auto-merge, so a compromised version is found and pulled first; a pin or a digest has no release date, so it does not wait',
       matchUpdateTypes: ['patch', 'minor', 'major'],
       matchPackageNames: ['!@antelopejs/**', '!AntelopeJS/**'],
