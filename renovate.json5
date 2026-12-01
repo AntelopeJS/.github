@@ -76,6 +76,12 @@
       schedule: ['* 0-3 * * *'],
     },
     {
+      description: "The dependency:ranges check of tooling-configs rejects an @antelopejs range that spans two minors, and Renovate writes a compound range such as '>=1.24.6 <1.25.0' as '>=1.24.6 <1.26.0' under every rangeStrategy, so the merge queue ejects the pull request; the module-locks workflows move those ranges to the next minor instead",
+      matchPackageNames: ['@antelopejs/**'],
+      matchCurrentValue: '/[<>]/',
+      enabled: false,
+    },
+    {
       // The npm package and docs action share a release tag; keep them together.
       // The pack pins oxfmt and oxlint as peers and runs on @oxlint/plugins, so they move with it.
       matchPackageNames: ['@antelopejs/tooling-configs', 'AntelopeJS/tooling-configs', 'oxfmt', 'oxlint', '@oxlint/plugins'],
