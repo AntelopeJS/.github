@@ -393,7 +393,7 @@ jobs:
 
       - name: Check documentation
         if: steps.leg.outputs.work == 'true' && inputs.docs-files != '' && (matrix.part == 'all' || matrix.part == 'checks')
-        uses: AntelopeJS/tooling-configs/actions/docs@f738cd479cc5ab15b608259db7a824243b01195a # v0.10.18 + #556
+        uses: AntelopeJS/tooling-configs/actions/docs@f2fb781fdec4767c8ea393dd2859ca1bf4c781eb # v0.10.19 + #556
         with:
           files: ${{ inputs.docs-files }}
           typescript-project: ${{ inputs.docs-typescript-project }}
