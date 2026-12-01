@@ -7,11 +7,15 @@ import { read } from "./helpers/read.ts";
 import { SHARED_CI_VERDICT_JOB, jobsOf, parseYaml, problemsOf, verdictOf, type RequiredCheck } from "./verdict.ts";
 
 const ciNode = read(".github/workflows/ci-node.yml");
+const ciVerdict = read(".github/workflows/ci-verdict.yml");
 
 const CALL = "  ci:\n    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2\n";
 const RENOVATE = "  renovate-sync:\n    uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2\n";
 const workflow = (...jobs: string[]): string => `on: pull_request\njobs:\n${jobs.join("")}`;
 const verdictJob = (needs: string, condition = "${{ !cancelled() }}"): string => `  verdict:\n    needs: ${needs}\n    if: ${condition}\n    runs-on: ubuntu-latest\n`;
+const SHARED_VERDICT = "AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2";
+const sharedVerdictJob = (needs: string, forwarded = "${{ toJSON(needs) }}"): string =>
+  `  verdict:\n    needs: ${needs}\n    if: \${{ !cancelled() }}\n    permissions: {}\n    uses: ${SHARED_VERDICT}\n    with:\n      needs: ${forwarded}\n`;
 const required = (...contexts: string[]): RequiredCheck[] => contexts.map((context) => ({ context, ruleset: `the ruleset "R" (1)` }));
 
 /** The script of the step named `name` of the job `id` of `workflow`. */
@@ -40,6 +44,26 @@ const results = (entries: Record<string, string>, tier = "fast"): Record<string,
       return [job, { result, outputs }];
     }),
   );
+
+/** The inline `verdict` job that tooling-configs wrote into each caller's ci.yml before ci-verdict.yml. */
+const legacy = `jobs:
+  verdict:
+    needs: [ci, renovate-sync]
+    if: \${{ !cancelled() }}
+    runs-on: \${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when a job failed or was cancelled
+        env:
+          NEEDS: \${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\\(.key): \\(.value.result)"' <<< "$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "$failed"
+            exit 1
+          fi
+`;
 
 /** The caller example of the README's "The verdict of a caller". */
 function readmeExample(): string {
@@ -71,7 +95,7 @@ describe("the verdict of ci-node.yml", () => {
 });
 
 describe("the verdict of a caller", () => {
-  const run = stepRun(readmeExample(), "verdict", "Fail when a job failed or was cancelled");
+  const run = stepRun(ciVerdict, "verdict", "Fail when a job failed or was cancelled");
   const verdict = (entries: Record<string, string>) => runScript(run, results(entries));
 
   test("passes when every job succeeded or was skipped", () => {
@@ -81,6 +105,17 @@ describe("the verdict of a caller", () => {
   test("fails naming each job that failed or was cancelled", () => {
     assert.deepEqual(verdict({ ci: "failure", "renovate-sync": "failure" }), { status: 1, stdout: "ci: failure\nrenovate-sync: failure\n" });
     assert.deepEqual(verdict({ ci: "success", "renovate-sync": "cancelled" }), { status: 1, stdout: "renovate-sync: cancelled\n" });
+  });
+
+  test("gives the result of the inline verdict job it replaces, for every combination of results of two jobs", () => {
+    const legacyRun = stepRun(legacy, "verdict", "Fail when a job failed or was cancelled");
+    const states = ["success", "failure", "cancelled", "skipped"];
+    for (const ci of states) {
+      for (const sync of states) {
+        const needs = results({ ci, "renovate-sync": sync });
+        assert.deepEqual(runScript(run, needs), runScript(legacyRun, needs), `ci ${ci}, renovate-sync ${sync}`);
+      }
+    }
   });
 });
 
@@ -128,8 +163,31 @@ describe("a repository's conformance", () => {
     ]);
   });
 
+  test("a verdict job that calls ci-verdict.yml reports verdict / verdict, which the rulesets must require", () => {
+    const calling = workflow(CALL, RENOVATE, sharedVerdictJob("[ci, renovate-sync]"));
+    assert.deepEqual(problemsOf({ name: "x", workflow: calling, required: required("verdict / verdict") }), []);
+    assert.deepEqual(problemsOf({ name: "x", workflow: calling, required: required("verdict") }), [
+      `the ruleset "R" (1) requires verdict, not verdict / verdict`,
+      "no ruleset requires verdict / verdict",
+    ]);
+  });
+
+  test("a verdict job that calls ci-verdict.yml is held to the needs and condition rules, and must forward ${{ toJSON(needs) }}", () => {
+    assert.deepEqual(problemsOf({ name: "x", workflow: workflow(CALL, RENOVATE, sharedVerdictJob("ci")), required: required("verdict / verdict") }), ["its verdict job does not need renovate-sync"]);
+    for (const forwarded of ["${{ toJSON(needs.ci) }}", "[]", "${{ needs }}"]) {
+      assert.deepEqual(problemsOf({ name: "x", workflow: workflow(CALL, RENOVATE, sharedVerdictJob("[ci, renovate-sync]", forwarded)), required: required("verdict / verdict") }), [
+        "its verdict job does not forward with: needs: ${{ toJSON(needs) }}, so ci-verdict.yml cannot read the results of the jobs it gates",
+      ], forwarded);
+    }
+  });
+
+  test("the inline verdict job of a caller still conforms while repositories migrate", () => {
+    assert.equal(verdictOf(jobsOf(legacy)).check, "verdict");
+    assert.deepEqual(problemsOf({ name: "x", workflow: workflow(CALL, RENOVATE, verdictJob("[ci, renovate-sync]")), required: required("verdict") }), []);
+  });
+
   test("the caller example of the README conforms", () => {
-    assert.deepEqual(verdictOf(jobsOf(readmeExample())), { check: "verdict", problems: [] });
+    assert.deepEqual(verdictOf(jobsOf(readmeExample())), { check: "verdict / verdict", problems: [] });
   });
 });
 
