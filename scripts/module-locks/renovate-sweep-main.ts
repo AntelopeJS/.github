@@ -1,11 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { isList, isNumber, isObject, isText, parseJson, type Json } from "../ci-metrics/json.ts";
-import { HELD_REPOSITORIES, moveOf, parsePull, tickRebase, type RenovatePull } from "./renovate-sweep.ts";
+import { HELD_REPOSITORIES, moveOf, parsePull, tickRebase, type Disarm, type RenovatePull } from "./renovate-sweep.ts";
 
 const usage = `usage: node scripts/module-locks/renovate-sweep-main.ts <organisation> [--dry-run]
 
-Re-arms auto-merge on each green Renovate pull request of the organisation that the merge queue removed, and ticks
-Renovate's rebase checkbox on each red one, not a major, whose base moved since its head was built a day or more ago.
+Re-arms auto-merge on each green Renovate pull request of the organisation that Renovate automerges and that the merge
+queue removed, that closing turned auto-merge off on, or that nothing ever armed, until the queue removed its head three
+times. Ticks Renovate's rebase checkbox on each red one, not a major, whose base moved since its head was built a day or
+more ago.
 Prints one Markdown line per move; --dry-run prints them without making them.
 `;
 
@@ -18,9 +20,9 @@ const SEARCH = `query($search: String!, $cursor: String) {
         autoMergeRequest { enabledAt }
         repository { nameWithOwner isArchived defaultBranchRef { name } mergeQueue { id } }
         commits(last: 1) { nodes { commit { oid committedDate author { email } statusCheckRollup { state } } } }
-        removals: timelineItems(last: 2, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt actor { login } } } }
+        removals: timelineItems(last: 3, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt } } }
         timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) {
-          nodes { __typename }
+          nodes { __typename ... on RemovedFromMergeQueueEvent { actor { login } } ... on AutoMergeDisabledEvent { reasonCode } }
         }
       }
     }
@@ -118,6 +120,14 @@ function isBehind(pull: RenovatePull): boolean {
   return isObject(comparison) && isNumber(comparison.behind_by) && comparison.behind_by > 0;
 }
 
+/** How the summary names what turned auto-merge off on a pull request the sweep re-arms. */
+const DISARMS: Readonly<Record<Disarm, string>> = {
+  queue: "removed from the merge queue",
+  close: "auto-merge dropped when it was closed",
+  never: "auto-merge never armed",
+  other: "auto-merge turned off",
+};
+
 function rearm(pull: RenovatePull): void {
   gh(["pr", "merge", "-R", pull.repo, String(pull.number), "--squash", "--auto"]);
 }
@@ -151,7 +161,7 @@ for (const pull of search.pulls) {
     const move = moveOf(pull, () => isBehind(pull), Date.now());
     if (move === "rearm") {
       if (!dryRun) rearm(pull);
-      process.stdout.write(`- ${link}: re-arm auto-merge (green, removed from the merge queue)\n`);
+      process.stdout.write(`- ${link}: re-arm auto-merge (green, ${DISARMS[pull.disarm]})\n`);
     } else if (move === "rebase") {
       if (!dryRun) requestRebase(pull);
       process.stdout.write(`- ${link}: ask Renovate to rebase (red, behind ${pull.baseRef})\n`);

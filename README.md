@@ -1251,7 +1251,13 @@ The preset:
   reads the module versions that `antelope.config.ts`, `antelope.test.ts`,
   `src/test/antelope-modules.ts` and `src/test/stack-modules.json` pin into
   the same pull request, whose locks the
-  [Renovate lock job](#module-locks-of-a-renovate-pull-request) commits;
+  [Renovate lock job](#module-locks-of-a-renovate-pull-request) commits. It
+  leaves alone an `@antelopejs` compound range, and an exact `@antelopejs`
+  preview pin in a `package.json`, such as `0.11.16-next.359.g17b154c`.
+  Renovate can only widen the first and would turn the second into an exact
+  release, and the `dependency:ranges` check rejects both results. The module
+  locks workflows move a compound range, and the release train turns a
+  preview pin into a tilde;
 - bumps every other npm patch and minor of a repository in one
   `non-major dependencies` pull request, since the merge queue removes with
   `merge_conflict` a pull request whose `pnpm-lock.yaml` change meets a
@@ -1278,12 +1284,16 @@ branch of its own repository, outside `k8s-gitops-infra`,
 `antelope-hardening` and `antelope-compliance`, and outside `cloud` except its
 pull requests into `develop`, whose merge queue merges them:
 
-- a green one whose last merge-queue or auto-merge event is its removal by the
-  queue gets auto-merge armed again, when its base is the default branch and
-  has a merge queue (for `cloud`, `develop`) and it does not conflict. A removal turns auto-merge off.
-  The sweep re-arms a head once: when the queue removes the same head again,
-  the pull request stays as it is until its head changes. A pull request a
-  person dequeued, or whose auto-merge a person turned off, stays as it is;
+- a green one whose body says Renovate automerges it gets auto-merge armed
+  again when its last merge-queue or auto-merge event is its removal by the
+  queue, the auto-merge that closing it turned off (a reopened pull request
+  keeps auto-merge off), or nothing, as on a pull request opened before the
+  preset automerged every update. Its base must be the default branch with a
+  merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
+  Once the queue has removed the same head three times, the sweep stops
+  re-arming it and the pull request waits for a person until its head
+  changes. A pull request a person dequeued, or whose auto-merge a person
+  turned off, stays as it is;
 - a red one whose head lacks commits of its base gets Renovate's rebase
   checkbox ticked. Renovate rebases it on the current base, and its checks run
   again against it. Once rebased, the head holds the base, so the pull request
