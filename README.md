@@ -1255,7 +1255,14 @@ The preset:
   included, so a green one enters the merge queue. Every update in
   `k8s-gitops-infra`, `antelope-hardening` and `antelope-compliance` stays
   manual, and so does one in `cloud` outside `develop`, whose merge queue
-  merges a green update. A
+  merges a green update. Renovate arms auto-merge when it opens a pull
+  request and after each push to it, and never queues one on a later run:
+  its own automerge check, which an `automergeSchedule` that never comes
+  turns off, would put a green pull request back in the queue on each run
+  after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
+  a removed one instead. `antelopejs-cloud-analyse` and `dms-mockup-testing`
+  have neither a merge queue nor auto-merge, so that check still merges
+  their updates. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in
@@ -1306,7 +1313,8 @@ pull requests into `develop`, whose merge queue merges them:
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
   Once the queue has removed the same head three times, the sweep stops
   re-arming it and the pull request waits for a person until its head
-  changes. A pull request a person dequeued, or whose auto-merge a person
+  changes, since the [preset](#renovate-preset) keeps Renovate from
+  queuing it again. A pull request a person dequeued, or whose auto-merge a person
   turned off, stays as it is;
 - a red one whose head lacks commits of its base gets Renovate's rebase
   checkbox ticked. Renovate rebases it on the current base, and its checks run
