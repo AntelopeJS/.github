@@ -32,6 +32,8 @@ interface Node {
   fork?: boolean;
   author?: string;
   removals?: string[];
+  /** GitHub answered `timelineItems` as null, as it does beside an error on that field. */
+  unreadTimeline?: boolean;
 }
 
 const RENOVATE = "29139614+renovate[bot]@users.noreply.github.com";
@@ -39,10 +41,7 @@ const HEAD_AT = "2026-11-20T15:42:14Z";
 const QUEUE_REMOVAL = "2026-11-20T15:42:34Z";
 const QUEUE_REMOVED: Last = { type: "RemovedFromMergeQueueEvent", by: "github-merge-queue" };
 /** What GitHub records when closing a pull request turns its auto-merge off, as on AntelopeJS/brevo-private#64. */
-const CLOSED: Last = { type: "AutoMergeDisabledEvent", by: "renovate", reasonCode: "closed" };
-
-/** Who made the newest removal: the actor of the last event when it is one, else the queue. */
-const remover = (last: Last | null | undefined): string | undefined => (last?.type === QUEUE_REMOVED.type ? last.by : QUEUE_REMOVED.by);
+const CLOSED: Last = { type: "AutoMergeDisabledEvent", reasonCode: "closed" };
 
 function lastEvent(last: Last | null | undefined): Json[] {
   if (last === null) return [];
@@ -81,8 +80,8 @@ function node(scene: Node = {}): Json {
         },
       }],
     },
-    removals: { nodes: (scene.removals ?? [QUEUE_REMOVAL]).map((at) => ({ createdAt: at, actor: { login: remover(scene.last) } })) },
-    timelineItems: { nodes: lastEvent(scene.last) },
+    removals: { nodes: (scene.removals ?? [QUEUE_REMOVAL]).map((at) => ({ createdAt: at })) },
+    timelineItems: scene.unreadTimeline === true ? null : { nodes: lastEvent(scene.last) },
   };
 }
 
@@ -115,7 +114,17 @@ describe("renovate-sweep", () => {
     assert.equal(moveOf(pull({ last: { ...QUEUE_REMOVED, by: "antony" } }), current, NOW), "none", "someone dequeued it");
     assert.equal(moveOf(pull({ inQueue: true, last: { type: "AddedToMergeQueueEvent", by: "renovate" } }), current, NOW), "none");
     const manual = BODY.replace("🚦 **Automerge**: Enabled.", "🚦 **Automerge**: Disabled by config. Please merge this manually once you are satisfied.");
-    for (const last of [QUEUE_REMOVED, CLOSED, null]) assert.equal(moveOf(pull({ body: manual, last, removals: [] }), current, NOW), "none", last?.type ?? "never armed");
+    assert.equal(moveOf(pull({ body: manual, last: null, removals: [] }), current, NOW), "none", "never armed, and Renovate does not automerge it");
+  });
+
+  test("re-arms what was armed before even when the body no longer says Renovate automerges it, as an agent rewrote AntelopeJS/dms-mailing#264", () => {
+    const rewritten = "An agent's summary of the update.";
+    for (const last of [QUEUE_REMOVED, CLOSED]) assert.equal(moveOf(pull({ body: rewritten, last, removals: [] }), current, NOW), "rearm", last.type);
+    assert.equal(moveOf(pull({ body: rewritten, last: null, removals: [] }), current, NOW), "none", "never armed");
+  });
+
+  test("never arms a pull request whose timeline GitHub did not answer", () => {
+    assert.equal(moveOf(pull({ unreadTimeline: true, removals: [] }), current, NOW), "none");
   });
 
   test("stops re-arming a head once the merge queue removed it three times, and leaves it for a person", () => {

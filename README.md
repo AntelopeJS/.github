@@ -1257,7 +1257,7 @@ The preset:
   Renovate can only widen the first and would turn the second into an exact
   release, and the `dependency:ranges` check rejects both results. The module
   locks workflows move a compound range, and the release train turns a
-  preview pin into a tilde;
+  preview pin into a stable range;
 - bumps every other npm patch and minor of a repository in one
   `non-major dependencies` pull request, since the merge queue removes with
   `merge_conflict` a pull request whose `pnpm-lock.yaml` change meets a
@@ -1284,11 +1284,12 @@ branch of its own repository, outside `k8s-gitops-infra`,
 `antelope-hardening` and `antelope-compliance`, and outside `cloud` except its
 pull requests into `develop`, whose merge queue merges them:
 
-- a green one whose body says Renovate automerges it gets auto-merge armed
-  again when its last merge-queue or auto-merge event is its removal by the
-  queue, the auto-merge that closing it turned off (a reopened pull request
-  keeps auto-merge off), or nothing, as on a pull request opened before the
-  preset automerged every update. Its base must be the default branch with a
+- a green one gets auto-merge armed again when its last merge-queue or
+  auto-merge event is its removal by the queue, or the auto-merge that
+  closing it turned off (a reopened pull request keeps auto-merge off). One
+  with no such event, as a pull request opened before the preset automerged
+  every update, gets it armed when its body says Renovate automerges it. A
+  timeline GitHub does not answer arms nothing. Its base must be the default branch with a
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
   Once the queue has removed the same head three times, the sweep stops
   re-arming it and the pull request waits for a person until its head

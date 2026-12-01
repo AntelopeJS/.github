@@ -113,8 +113,10 @@ const CLOSED_REASON = "closed";
 const first = (connection: Json | undefined): Json | undefined =>
   isObject(connection) && isList(connection.nodes) ? connection.nodes[0] : undefined;
 
+/** What last turned auto-merge off; a timeline GitHub did not answer counts as `other`, so it never arms auto-merge. */
 function disarmOf(timeline: Json | undefined): Disarm {
-  const last = first(timeline);
+  if (!isObject(timeline) || !isList(timeline.nodes)) return "other";
+  const last = timeline.nodes[0];
   if (last === undefined) return "never";
   if (!isObject(last)) return "other";
   if (last.__typename === "RemovedFromMergeQueueEvent" && isObject(last.actor) && last.actor.login === QUEUE_ACTOR) return "queue";
@@ -188,8 +190,9 @@ export function parsePull(raw: Json): RenovatePull | null {
  * commits of its base; the sweep calls it only for a red pull request of bot commits, not a major, whose rebase
  * checkbox is unticked and whose head is a day old.
  *
- * A green pull request Renovate automerges gets auto-merge back when the queue removed it, when closing it turned
- * auto-merge off, or when nothing ever armed it, until the queue removed its head `REMOVAL_LIMIT` times. A red one
+ * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
+ * when Renovate's body says it automerges, when nothing ever armed it, until the queue removed its head
+ * `REMOVAL_LIMIT` times. A red one
  * whose base moved since its head was built gets Renovate's rebase checkbox ticked, so Renovate rebases it on the newer
  * base and its checks run again. The rebase builds a new head, so the next request waits a day. A major gets no rebase:
  * its checks stay red until someone migrates it, so a rebase only spends a CI run.
@@ -197,8 +200,8 @@ export function parsePull(raw: Json): RenovatePull | null {
 export function moveOf(pull: RenovatePull, behind: () => boolean, now: number): Move {
   if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef)) return "none";
   if (pull.checks === "green") {
-    const disarmed = pull.disarm !== "other" && !pull.autoMergeArmed;
-    const rearm = pull.queuedBase && pull.automerge && disarmed && pull.headRemovals < REMOVAL_LIMIT && !pull.conflicting;
+    const disarmed = pull.disarm !== "other" && !pull.autoMergeArmed && (pull.disarm !== "never" || pull.automerge);
+    const rearm = pull.queuedBase && disarmed && pull.headRemovals < REMOVAL_LIMIT && !pull.conflicting;
     return rearm ? "rearm" : "none";
   }
   const dayOld = pull.headBuiltAt !== null && now - pull.headBuiltAt >= REBASE_INTERVAL;

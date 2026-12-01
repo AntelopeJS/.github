@@ -4,9 +4,9 @@ import { HELD_REPOSITORIES, moveOf, parsePull, tickRebase, type Disarm, type Ren
 
 const usage = `usage: node scripts/module-locks/renovate-sweep-main.ts <organisation> [--dry-run]
 
-Re-arms auto-merge on each green Renovate pull request of the organisation that Renovate automerges and that the merge
-queue removed, that closing turned auto-merge off on, or that nothing ever armed, until the queue removed its head three
-times. Ticks Renovate's rebase checkbox on each red one, not a major, whose base moved since its head was built a day or
+Re-arms auto-merge on each green Renovate pull request of the organisation that the merge queue removed, that closing
+turned auto-merge off on, or that nothing ever armed while its body says Renovate automerges it, until the queue removed
+its head three times. Ticks Renovate's rebase checkbox on each red one, not a major, whose base moved since its head was built a day or
 more ago.
 Prints one Markdown line per move; --dry-run prints them without making them.
 `;
