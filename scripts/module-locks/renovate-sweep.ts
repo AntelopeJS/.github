@@ -28,14 +28,26 @@ const FOREIGN_COMMIT_NOTES = ["does not recognize the last commit author", "cust
 /** The sweep asks Renovate to rebase a pull request at most this often: Renovate builds a new head for each rebase. */
 const REBASE_INTERVAL = 24 * 60 * 60 * 1000;
 
+/** The sweep stops re-arming a head the merge queue removed this many times, and leaves it for a person. */
+const REMOVAL_LIMIT = 3;
+
 /** A row of the updates table Renovate opens its body with, for a major update. */
 const MAJOR_ROW = /^\|.*\| major \|/m;
+
+/** What Renovate writes in the body when its config automerges the update. */
+const AUTOMERGE_NOTE = "**Automerge**: Enabled.";
 
 const UNTICKED_REBASE = "- [ ] <!-- rebase-check -->";
 const TICKED_REBASE = "- [x] <!-- rebase-check -->";
 
 /** The combined state of a head commit's checks. */
 export type Checks = "green" | "red" | "pending";
+
+/**
+ * What last turned auto-merge off, read from the last auto-merge or merge-queue event: the queue removed the pull
+ * request, closing it turned auto-merge off, nothing ever armed it, or anything else, such as a person.
+ */
+export type Disarm = "queue" | "close" | "never" | "other";
 
 /** An open Renovate pull request, as the search of the sweep reads it. */
 export interface RenovatePull {
@@ -55,11 +67,11 @@ export interface RenovatePull {
   autoMergeArmed: boolean;
   inQueue: boolean;
   conflicting: boolean;
-  /**
-   * Its last merge-queue or auto-merge event is a removal by the queue itself, not by a person, and the queue removed
-   * its current head at most once: one re-arm per head, so a head the queue keeps removing is not re-armed forever.
-   */
-  retryAfterRemoval: boolean;
+  /** Renovate's body says its config automerges the update. */
+  automerge: boolean;
+  disarm: Disarm;
+  /** How many times the merge queue removed the current head, counted up to `REMOVAL_LIMIT`. */
+  headRemovals: number;
   /** The head commit is Renovate's or the Renovate sync's, and Renovate noted no one else's commit: a rebase loses nobody's change. */
   botOnly: boolean;
   /** Renovate's rebase checkbox: unticked, ticked and not yet handled, or absent from the body. */
@@ -95,21 +107,32 @@ function parseRepository(raw: Json | undefined): Repository | null {
 
 const QUEUE_ACTOR = "github-merge-queue";
 
-/**
- * Whether the last two queue removals, newest last, leave the head committed at `committedAt` one retry: the newest
- * was made by the queue, and at most one of them came after that commit.
- */
-function retryable(removals: Json | undefined, committedAt: string | null): boolean {
-  if (committedAt === null || !isObject(removals) || !isList(removals.nodes)) return false;
-  const nodes = removals.nodes.filter(isObject);
-  const newest = nodes.at(-1);
-  if (newest === undefined || !isObject(newest.actor) || newest.actor.login !== QUEUE_ACTOR) return false;
-  const sinceHead = nodes.filter((node) => isText(node.createdAt) && Date.parse(node.createdAt) > Date.parse(committedAt));
-  return sinceHead.length <= 1;
-}
+/** The `reasonCode` of the auto-merge disabled event GitHub records when a pull request is closed. */
+const CLOSED_REASON = "closed";
 
 const first = (connection: Json | undefined): Json | undefined =>
   isObject(connection) && isList(connection.nodes) ? connection.nodes[0] : undefined;
+
+/** What last turned auto-merge off; a timeline GitHub did not answer counts as `other`, so it never arms auto-merge. */
+function disarmOf(timeline: Json | undefined): Disarm {
+  if (!isObject(timeline) || !isList(timeline.nodes)) return "other";
+  const last = timeline.nodes[0];
+  if (last === undefined) return "never";
+  if (!isObject(last)) return "other";
+  if (last.__typename === "RemovedFromMergeQueueEvent" && isObject(last.actor) && last.actor.login === QUEUE_ACTOR) return "queue";
+  if (last.__typename === "AutoMergeDisabledEvent" && last.reasonCode === CLOSED_REASON) return "close";
+  return "other";
+}
+
+/**
+ * How many of the last `REMOVAL_LIMIT` queue removals came after the head committed at `committedAt`, or the limit when
+ * that time is unknown, so an unknown head is never re-armed.
+ */
+function removalsSince(removals: Json | undefined, committedAt: string | null): number {
+  if (committedAt === null || !isObject(removals) || !isList(removals.nodes)) return REMOVAL_LIMIT;
+  const built = Date.parse(committedAt);
+  return removals.nodes.filter((node) => isObject(node) && isText(node.createdAt) && Date.parse(node.createdAt) > built).length;
+}
 
 /** The head commit of a pull request node. */
 interface Head {
@@ -140,7 +163,6 @@ export function parsePull(raw: Json): RenovatePull | null {
   const head = parseHead(raw.commits);
   if (head === null) return null;
   const body = raw.body;
-  const last = first(raw.timelineItems);
   return {
     repo: repository.repo,
     number: raw.number,
@@ -155,7 +177,9 @@ export function parsePull(raw: Json): RenovatePull | null {
     autoMergeArmed: isObject(raw.autoMergeRequest),
     inQueue: isBoolean(raw.isInMergeQueue) && raw.isInMergeQueue,
     conflicting: raw.mergeable === "CONFLICTING",
-    retryAfterRemoval: isObject(last) && last.__typename === "RemovedFromMergeQueueEvent" && retryable(raw.removals, head.committedAt),
+    automerge: body.includes(AUTOMERGE_NOTE),
+    disarm: disarmOf(raw.timelineItems),
+    headRemovals: removalsSince(raw.removals, head.committedAt),
     botOnly: head.author !== null && BOT_AUTHORS.has(head.author) && !FOREIGN_COMMIT_NOTES.some((note) => body.includes(note)),
     rebaseBox: rebaseBoxOf(body),
   };
@@ -166,15 +190,18 @@ export function parsePull(raw: Json): RenovatePull | null {
  * commits of its base; the sweep calls it only for a red pull request of bot commits, not a major, whose rebase
  * checkbox is unticked and whose head is a day old.
  *
- * A green pull request the queue removed gets auto-merge back, once per head. A red one whose base moved since its
- * head was built gets Renovate's rebase checkbox ticked, so Renovate rebases it on the newer base and its checks run
- * again. The rebase builds a new head, so the next request waits a day. A major gets no rebase: its checks stay red
- * until someone migrates it, so a rebase only spends a CI run.
+ * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
+ * when Renovate's body says it automerges, when nothing ever armed it, until the queue removed its head
+ * `REMOVAL_LIMIT` times. A red one
+ * whose base moved since its head was built gets Renovate's rebase checkbox ticked, so Renovate rebases it on the newer
+ * base and its checks run again. The rebase builds a new head, so the next request waits a day. A major gets no rebase:
+ * its checks stay red until someone migrates it, so a rebase only spends a CI run.
  */
 export function moveOf(pull: RenovatePull, behind: () => boolean, now: number): Move {
   if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef)) return "none";
   if (pull.checks === "green") {
-    const rearm = pull.queuedBase && pull.retryAfterRemoval && !pull.autoMergeArmed && !pull.conflicting;
+    const disarmed = pull.disarm !== "other" && !pull.autoMergeArmed && (pull.disarm !== "never" || pull.automerge);
+    const rearm = pull.queuedBase && disarmed && pull.headRemovals < REMOVAL_LIMIT && !pull.conflicting;
     return rearm ? "rearm" : "none";
   }
   const dayOld = pull.headBuiltAt !== null && now - pull.headBuiltAt >= REBASE_INTERVAL;

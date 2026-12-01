@@ -38,6 +38,7 @@ interface Upgrade {
   manager: string;
   depName: string;
   currentVersion: string;
+  currentValue?: string;
   updateType: string;
   packageFile: string;
 }
@@ -193,6 +194,16 @@ test("no branch mixes update-lockfile with another range strategy in one package
     "renovate/non-major-dependencies": ["update-lockfile"],
     "renovate/node.js-types": ["bump"],
   });
+});
+
+test("Renovate leaves an exact preview pin of an AntelopeJS manifest to the release train, as the exact release it would write fails dependency:ranges", async () => {
+  const frontend = { repository: "AntelopeJS/dms", manager: "npm", depName: "@antelopejs/dms-frontend", currentVersion: "0.11.16-next.359.g17b154c", updateType: "patch", packageFile: "packages/dms/frontend-vue/package.json" };
+  assert.equal((await rules({ ...frontend, currentValue: "0.11.16-next.359.g17b154c" })).enabled, false, "AntelopeJS/dms#1374");
+  assert.equal((await rules({ ...frontend, currentValue: ">=0.11.16 <0.12.0" })).enabled, false, "a compound range");
+  assert.equal((await rules({ ...frontend, currentValue: "~0.11.16", currentVersion: "0.11.16" })).enabled, true, "a tilde");
+  assert.equal((await rules({ ...frontend, depName: "vue", currentValue: "3.5.0-next.1.gabc1234" })).enabled, true, "a third-party pin");
+  const stack = { ...testStack, currentVersion: "1.2.1-next.4.g0a1b2c3", currentValue: "1.2.1-next.4.g0a1b2c3", updateType: "patch" };
+  assert.equal((await rules(stack)).enabled, true, "a test stack pins exact releases");
 });
 
 test("a third-party major keeps its own pull request, so a breaking one holds back no patch", async () => {

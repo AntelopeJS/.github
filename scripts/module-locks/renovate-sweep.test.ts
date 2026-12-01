@@ -8,7 +8,14 @@ import type { Json } from "../ci-metrics/json.ts";
 import { readText } from "./helpers/read.ts";
 import { moveOf, parsePull, tickRebase, type RenovatePull } from "./renovate-sweep.ts";
 
-const BODY = "Update rimraf.\n\n---\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this PR, check this box\n";
+const BODY = "Update rimraf.\n\n---\n\n🚦 **Automerge**: Enabled.\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this PR, check this box\n";
+
+/** The last auto-merge or merge-queue event of a pull request, as the search reads it. */
+interface Last {
+  type: string;
+  by?: string;
+  reasonCode?: string;
+}
 
 interface Node {
   repo?: string;
@@ -16,7 +23,7 @@ interface Node {
   autoMerge?: boolean;
   inQueue?: boolean;
   mergeable?: string;
-  last?: string | null;
+  last?: Last | null;
   body?: string;
   mergeQueue?: boolean;
   base?: string;
@@ -24,12 +31,23 @@ interface Node {
   head?: string;
   fork?: boolean;
   author?: string;
-  removals?: { at: string; by: string }[];
+  removals?: string[];
+  /** GitHub answered `timelineItems` as null, as it does beside an error on that field. */
+  unreadTimeline?: boolean;
 }
 
 const RENOVATE = "29139614+renovate[bot]@users.noreply.github.com";
 const HEAD_AT = "2026-11-20T15:42:14Z";
-const QUEUE_REMOVAL = { at: "2026-11-20T15:42:34Z", by: "github-merge-queue" };
+const QUEUE_REMOVAL = "2026-11-20T15:42:34Z";
+const QUEUE_REMOVED: Last = { type: "RemovedFromMergeQueueEvent", by: "github-merge-queue" };
+/** What GitHub records when closing a pull request turns its auto-merge off, as on AntelopeJS/brevo-private#64. */
+const CLOSED: Last = { type: "AutoMergeDisabledEvent", reasonCode: "closed" };
+
+function lastEvent(last: Last | null | undefined): Json[] {
+  if (last === null) return [];
+  const { type, by, reasonCode } = last ?? QUEUE_REMOVED;
+  return [{ __typename: type, ...(by !== undefined && { actor: { login: by } }), ...(reasonCode !== undefined && { reasonCode }) }];
+}
 /** The sweep's clock in the tests of `moveOf`, a week after the head was built. */
 const NOW = Date.parse("2026-11-27T15:42:14Z");
 const HOUR = 60 * 60 * 1000;
@@ -62,8 +80,8 @@ function node(scene: Node = {}): Json {
         },
       }],
     },
-    removals: { nodes: (scene.removals ?? [QUEUE_REMOVAL]).map(({ at, by }) => ({ createdAt: at, actor: { login: by } })) },
-    timelineItems: { nodes: scene.last === null ? [] : [{ __typename: scene.last ?? "RemovedFromMergeQueueEvent" }] },
+    removals: { nodes: (scene.removals ?? [QUEUE_REMOVAL]).map((at) => ({ createdAt: at })) },
+    timelineItems: scene.unreadTimeline === true ? null : { nodes: lastEvent(scene.last) },
   };
 }
 
@@ -82,18 +100,40 @@ describe("renovate-sweep", () => {
     assert.equal(moveOf(pull(), current, NOW), "rearm");
   });
 
-  test("leaves a green pull request alone unless the queue removed it and nothing armed it since", () => {
-    assert.equal(moveOf(pull({ autoMerge: true, last: "AutoMergeEnabledEvent" }), current, NOW), "none");
-    assert.equal(moveOf(pull({ last: "AutoMergeDisabledEvent" }), current, NOW), "none", "someone turned auto-merge off");
-    assert.equal(moveOf(pull({ last: null }), current, NOW), "none", "auto-merge was never armed");
-    assert.equal(moveOf(pull({ inQueue: true, last: "AddedToMergeQueueEvent" }), current, NOW), "none");
+  test("re-arms auto-merge that closing the pull request turned off, as on AntelopeJS/brevo-private#64", () => {
+    assert.equal(moveOf(pull({ last: CLOSED, removals: [] }), current, NOW), "rearm");
   });
 
-  test("re-arms a head once: a head the queue removed again stays as it is, and so does one a person dequeued", () => {
-    const earlier = { at: "2026-11-20T11:37:34Z", by: "github-merge-queue" };
-    assert.equal(moveOf(pull({ removals: [earlier, QUEUE_REMOVAL] }), current, NOW), "rearm", "the earlier removal was of an older head");
-    assert.equal(moveOf(pull({ removals: [QUEUE_REMOVAL, { at: "2026-11-20T16:40:00Z", by: "github-merge-queue" }] }), current, NOW), "none");
-    assert.equal(moveOf(pull({ removals: [{ at: QUEUE_REMOVAL.at, by: "antony" }] }), current, NOW), "none");
+  test("arms auto-merge on a pull request Renovate opened before the preset merged every update, as AntelopeJS/mysql#148", () => {
+    assert.equal(moveOf(pull({ last: null, removals: [] }), current, NOW), "rearm");
+  });
+
+  test("leaves a green pull request alone when a person turned auto-merge off or Renovate does not automerge it", () => {
+    assert.equal(moveOf(pull({ autoMerge: true, last: { type: "AutoMergeEnabledEvent", by: "renovate" } }), current, NOW), "none");
+    assert.equal(moveOf(pull({ last: { type: "AutoMergeDisabledEvent", by: "antony" } }), current, NOW), "none", "someone turned auto-merge off");
+    assert.equal(moveOf(pull({ last: { ...QUEUE_REMOVED, by: "antony" } }), current, NOW), "none", "someone dequeued it");
+    assert.equal(moveOf(pull({ inQueue: true, last: { type: "AddedToMergeQueueEvent", by: "renovate" } }), current, NOW), "none");
+    const manual = BODY.replace("🚦 **Automerge**: Enabled.", "🚦 **Automerge**: Disabled by config. Please merge this manually once you are satisfied.");
+    assert.equal(moveOf(pull({ body: manual, last: null, removals: [] }), current, NOW), "none", "never armed, and Renovate does not automerge it");
+  });
+
+  test("re-arms what was armed before even when the body no longer says Renovate automerges it, as an agent rewrote AntelopeJS/dms-mailing#264", () => {
+    const rewritten = "An agent's summary of the update.";
+    for (const last of [QUEUE_REMOVED, CLOSED]) assert.equal(moveOf(pull({ body: rewritten, last, removals: [] }), current, NOW), "rearm", last.type);
+    assert.equal(moveOf(pull({ body: rewritten, last: null, removals: [] }), current, NOW), "none", "never armed");
+  });
+
+  test("never arms a pull request whose timeline GitHub did not answer", () => {
+    assert.equal(moveOf(pull({ unreadTimeline: true, removals: [] }), current, NOW), "none");
+  });
+
+  test("stops re-arming a head once the merge queue removed it three times, and leaves it for a person", () => {
+    const earlier = "2026-11-20T11:37:34Z";
+    const later = ["2026-11-20T16:40:00Z", "2026-11-20T17:40:00Z"];
+    assert.equal(moveOf(pull({ removals: [earlier, earlier, QUEUE_REMOVAL] }), current, NOW), "rearm", "the earlier removals were of an older head");
+    assert.equal(moveOf(pull({ removals: [earlier, QUEUE_REMOVAL, later[0]] }), current, NOW), "rearm", "removed twice");
+    const thrice = [QUEUE_REMOVAL, ...later];
+    for (const last of [QUEUE_REMOVED, CLOSED]) assert.equal(moveOf(pull({ last, removals: thrice }), current, NOW), "none", last.type);
   });
 
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {
@@ -110,8 +150,8 @@ describe("renovate-sweep", () => {
   });
 
   test("asks Renovate to rebase a red pull request once its base moved past its head", () => {
-    assert.equal(moveOf(pull({ rollup: "FAILURE", autoMerge: true, last: "AutoMergeEnabledEvent" }), behind, NOW), "rebase");
-    assert.equal(moveOf(pull({ rollup: "ERROR", last: "RemovedFromMergeQueueEvent" }), behind, NOW), "rebase");
+    assert.equal(moveOf(pull({ rollup: "FAILURE", autoMerge: true, last: { type: "AutoMergeEnabledEvent", by: "renovate" } }), behind, NOW), "rebase");
+    assert.equal(moveOf(pull({ rollup: "ERROR", last: QUEUE_REMOVED }), behind, NOW), "rebase");
   });
 
   test("asks at most once per base commit: not while the head holds the base, nor while the request is pending", () => {
@@ -223,6 +263,12 @@ describe("renovate-sweep-main.ts", () => {
   test("reads a search page larger than 1 MiB, as GitHub answered for 50 pull requests on 2026-11-28", () => {
     const run = sweep(page(node({ body: `${BODY}${"x".repeat(2 * 1024 * 1024)}` })));
     assert.equal(run.stdout, "- AntelopeJS/brevo-private#49: re-arm auto-merge (green, removed from the merge queue)\n");
+    assert.equal(run.status, 0);
+  });
+
+  test("names what turned auto-merge off on each pull request it re-arms", () => {
+    const run = sweep(page(node({ repo: "AntelopeJS/mysql", last: null, removals: [] }), node({ last: CLOSED, removals: [] })));
+    assert.equal(run.stdout, "- AntelopeJS/mysql#49: re-arm auto-merge (green, auto-merge never armed)\n- AntelopeJS/brevo-private#49: re-arm auto-merge (green, auto-merge dropped when it was closed)\n");
     assert.equal(run.status, 0);
   });
 

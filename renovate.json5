@@ -82,6 +82,13 @@
       enabled: false,
     },
     {
+      description: "A manifest pins an @antelopejs preview exactly, such as '0.11.16-next.359.g17b154c', and the release train turns that pin into a stable range at release. Renovate keeps an exact pin exact under every rangeStrategy, so it would write the release '0.11.17', which dependency:ranges rejects in the merge queue; it leaves the pin to the release train instead",
+      matchManagers: ['npm'],
+      matchPackageNames: ['@antelopejs/**'],
+      matchCurrentValue: '/^\\d+\\.\\d+\\.\\d+-next\\.\\d+\\.g[0-9a-f]+$/',
+      enabled: false,
+    },
+    {
       // The npm package and docs action share a release tag; keep them together.
       // The pack pins oxfmt and oxlint as peers and runs on @oxlint/plugins, so they move with it.
       matchPackageNames: ['@antelopejs/tooling-configs', 'AntelopeJS/tooling-configs', 'oxfmt', 'oxlint', '@oxlint/plugins'],
