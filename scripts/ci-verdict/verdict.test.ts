@@ -98,6 +98,12 @@ describe("the verdict of a caller", () => {
   const run = stepRun(ciVerdict, "verdict", "Fail when a job failed or was cancelled");
   const verdict = (entries: Record<string, string>) => runScript(run, results(entries));
 
+  test("runs under !cancelled(), so a failed needed job of the caller cannot skip it into a passing required check", () => {
+    const [job] = jobsOf(ciVerdict);
+    assert.equal(job?.id, "verdict");
+    assert.match(job?.condition ?? "", /^\$\{\{\s*!\s*cancelled\(\)\s*\}\}$/);
+  });
+
   test("passes when every job succeeded or was skipped", () => {
     assert.deepEqual(verdict({ ci: "success", "renovate-sync": "skipped" }), { status: 0, stdout: "" });
   });

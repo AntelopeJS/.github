@@ -936,8 +936,10 @@ A caller that still carries the inline `verdict` job, with its own `runs-on` and
 its own step, keeps conforming while repositories migrate. Its check is
 `verdict`, and its rulesets require `verdict`.
 
-`ci-verdict.yml` has one job, `verdict`, with no `name`, on the runner that the
-other workflows use. It takes one input and no secrets, and it asks for no
+`ci-verdict.yml` has one job, `verdict`, with no `name`, that runs with
+`if: ${{ !cancelled() }}` (under the default `success()`, a reusable workflow's
+job is skipped when a job of the caller failed, and a skipped required check
+counts as passing), on the runner that the other workflows use. It takes one input and no secrets, and it asks for no
 permission. The verdict, the runner label and the step live in this repository,
 so a change to any of them reaches a caller by moving the `v2` tag, not by an
 edit of its `ci.yml`.
