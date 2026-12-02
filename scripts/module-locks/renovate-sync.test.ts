@@ -228,14 +228,14 @@ describe("ci-renovate-sync.yml push job", () => {
     return { dir, patch };
   };
 
-  test("refuses every workflow or action change, so the pull request stays One-tap", () => {
+  test("applies a workflow or action change, which the app token pushes with its workflows permission", () => {
     for (const path of [".github/workflows/ci.yml", ".github/actions/setup/action.yml"]) {
       const { dir, patch } = pushCheckout({ [path]: "name: x\n" });
 
       const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch });
 
-      assert.notEqual(apply.status, 0);
-      assert.match(apply.stdout, /::error::The sync output changes workflow paths; nothing pushed, this pull request stays One-tap\./);
+      assert.equal(apply.status, 0, apply.stdout);
+      assert.equal(git(dir, "diff", "--cached", "--name-only"), path);
     }
   });
 
