@@ -528,10 +528,22 @@ jobs:
             process.exit(1)
           }
           if (names.length) {
-            for (const name of names) {
-              for (const field of previewFields(name)) pkg[field][name] = ranges[name]
+            const pinStable = (file, manifest) => {
+              const pinned = fields.flatMap((field) => names.filter((name) => isPreview(manifest[field]?.[name] ?? '')).map((name) => [field, name]))
+              for (const [field, name] of pinned) manifest[field][name] = ranges[name]
+              if (pinned.length) fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
             }
-            fs.writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`)
+            const parsed = (file) => {
+              try {
+                const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
+                return manifest !== null && typeof manifest === 'object' ? [manifest] : []
+              } catch {
+                return []
+              }
+            }
+            pinStable('package.json', pkg)
+            const manifests = top === null ? [] : git(['ls-files', '-z', '--', ':(glob)**/package.json'], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
+            for (const file of manifests) for (const manifest of parsed(file)) pinStable(file, manifest)
             const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `message=fix(deps): depend on the stable ${list}\n`)
           }
@@ -591,10 +603,10 @@ jobs:
       - name: Stage stable dependencies
         if: steps.ranges.outputs.message != ''
         env:
-          PACKAGE_DIRECTORY: ${{ inputs.package-directory }}
           LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
-          git add -- "$PACKAGE_DIRECTORY/package.json" "$LOCKFILE"
+          git add --update -- ':(glob)**/package.json'
+          git add -- "$LOCKFILE"
 
       - name: Push the stable ranges
         if: steps.mode.outputs.mode == 'repin'
