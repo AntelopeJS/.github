@@ -275,6 +275,8 @@ describe("release-npm.yml", () => {
     const kept = {
       "package.json": manifest("workspace", { devDependencies: { "@antelopejs/frontend": "^0.8.0" } }),
       "packages/interface/package.json": manifest("@antelopejs/interface", { dependencies: { "@antelopejs/other": "1.0.0-next.1.gabc1234" } }),
+      "packages/automation/test/malformed/package.json": '{ "devDependencies": { "@antelopejs/frontend": "0.9.0-next.4.g1a2b3c4"\n',
+      "packages/automation/test/null/package.json": "null\n",
     };
     const bare = join(root, "repin-all-origin.git");
     const seed = join(root, "repin-all-seed");
