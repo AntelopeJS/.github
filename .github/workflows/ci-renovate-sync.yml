@@ -166,22 +166,6 @@ jobs:
           PATCH: ${{ runner.temp }}/renovate-sync/renovate-sync.patch
         run: |
           git apply --index -- "$PATCH"
-          workflows=$(git diff --cached --name-only -- .github/workflows .github/actions)
-          if [ -n "$workflows" ]; then
-            {
-              echo "### Renovate sync: One-tap"
-              echo
-              echo "\`antelopejs-sync\` or the \`format\` script changes \`.github/workflows/**\` or \`.github/actions/**\`. Nothing was pushed: no token of this workflow may push workflow files, so this needs a human tap."
-              echo
-              echo "Changed paths:"
-              echo
-              while IFS= read -r file; do
-                echo "- ${file}"
-              done <<< "$workflows"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::The sync output changes workflow paths; nothing pushed, this pull request stays One-tap."
-            exit 1
-          fi
 
       - name: Create the push token
         id: token
@@ -191,6 +175,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          permission-workflows: write
 
       - name: Commit the sync output and push it with the app token
         env:

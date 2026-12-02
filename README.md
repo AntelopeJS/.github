@@ -1022,8 +1022,8 @@ nothing from the repository: it checks out the head, applies the patch and
 pushes.
 
 With both secrets, the `push` job mints an installation token of that GitHub
-App, scoped to the calling repository with `contents: write` only, and pushes
-with it. The `renovate-sync` job, which installs and runs the bumped
+App, scoped to the calling repository with `contents: write` and
+`workflows: write` only, and pushes with it. The `renovate-sync` job, which installs and runs the bumped
 dependencies, never holds the key or the token. A push made with the app token
 starts the pull request's checks on the new head, so no job waits for another
 run.
@@ -1034,8 +1034,8 @@ required status checks count, so a job would have to hold a runner while it
 waits for a dispatched run and copies its result.
 
 A sync output that touches `.github/workflows/**` or `.github/actions/**` is
-always One-tap: nothing is pushed, the job fails, and its summary lists the
-paths. The app token may not push a workflow file. When the `format` script changes
+pushed like any other: `workflows: write` is what lets the app token push a
+workflow file, and the app installation must hold it. When the `format` script changes
 more than whitespace and line breaks (a lint fix, a quote or comma rewrite, or
 a file it adds, deletes or changes the mode of), nothing is pushed and the job fails with the paths
 in its summary, so only a layout-only reformat lands without a human. On any
