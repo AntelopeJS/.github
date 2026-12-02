@@ -243,7 +243,7 @@ describe("release-npm.yml", () => {
     const message = ranges.outputs.replace(/^message=/, "").trim();
     assert.equal(message, "fix(deps): depend on the stable @antelopejs/interface-database");
     writeFileSync(join(runner, "pnpm-lock.yaml"), lockfile(">=0.5.0 <0.6.0", "0.5.0"));
-    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, PACKAGE_DIRECTORY: ".", LOCKFILE: "pnpm-lock.yaml" }).status, 0);
+    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
     const pushed = runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" });
     assert.equal(pushed.status, 0, pushed.stderr);
     assert.equal(git(bare, "log", "-1", "--format=%s", "main"), message);
@@ -261,5 +261,42 @@ describe("release-npm.yml", () => {
     assert.match(refused.stderr, /a runtime pin needs a release: @antelopejs\/core$/m);
     const empty = runStep(text, "Apply dependency ranges", runtime, { MODE: "repin", DEPENDENCY_RANGES: "{}" });
     assert.deepEqual([empty.status, empty.outputs], [1, ""]);
+  });
+
+  test("a repin run moves the preview pin of every package.json of the repository to the stable range, workspace or not", () => {
+    const preview = "0.9.0-next.4.g1a2b3c4";
+    const range = ">=0.9.0 <0.10.0";
+    const manifest = (name: string, fields: JsonObject) => `${JSON.stringify({ name, version: "1.0.0", ...fields }, null, 2)}\n`;
+    const manifests = (spec: string) => ({
+      "packages/automation/package.json": manifest("@antelopejs/automation", { devDependencies: { "@antelopejs/frontend": spec } }),
+      "packages/automation/frontend-vue/package.json": manifest("frontend-vue", { dependencies: { "@antelopejs/frontend": spec } }),
+      "packages/automation/playground/package.json": manifest("playground", { devDependencies: { "@antelopejs/frontend": spec, "@antelopejs/other": "1.0.0-next.1.gabc1234" } }),
+    });
+    const kept = {
+      "package.json": manifest("workspace", { devDependencies: { "@antelopejs/frontend": "^0.8.0" } }),
+      "packages/interface/package.json": manifest("@antelopejs/interface", { dependencies: { "@antelopejs/other": "1.0.0-next.1.gabc1234" } }),
+    };
+    const bare = join(root, "repin-all-origin.git");
+    const seed = join(root, "repin-all-seed");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+    git(root, "clone", "--quiet", bare, seed);
+    commitFiles(seed, "chore: pin the frontend preview", { ...kept, ...manifests(preview), "pnpm-lock.yaml": `${preview}\n` });
+    git(seed, "push", "--quiet", "origin", "main");
+    const runner = join(root, "repin-all-runner");
+    git(root, "clone", "--quiet", bare, runner);
+    const env = { ...hermeticGit, RUNNER_TEMP: join(root, "repin-all-temp"), GITHUB_TOKEN: "token" };
+    mkdirSync(env.RUNNER_TEMP);
+    assert.equal(runStep(text, "Configure release identity", runner, env).status, 0);
+    const ranges = runStep(text, "Apply dependency ranges", join(runner, "packages", "automation"), { ...env, MODE: "repin", DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/frontend": range }) });
+    assert.equal(ranges.status, 0, ranges.stderr);
+    const message = ranges.outputs.replace(/^message=/, "").trim();
+    writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
+    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
+    assert.equal(runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" }).status, 0);
+    const committed = git(bare, "show", "--format=", "--name-only", "main").split("\n").sort();
+    assert.deepEqual(committed, [...Object.keys(manifests(range)), "pnpm-lock.yaml"].sort());
+    for (const [file, content] of Object.entries({ ...kept, ...manifests(range) })) {
+      assert.equal(`${git(bare, "show", `main:${file}`)}\n`, content, file);
+    }
   });
 });
