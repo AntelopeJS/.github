@@ -103,6 +103,10 @@ on:
         description: Newline-separated globs hashed into the key of the E2E cache
         default: pnpm-lock.yaml
         type: string
+      e2e-env:
+        description: "Newline-separated NAME=value lines set in the environment of the E2E jobs, such as DMS_E2E_SHUFFLE=lang-773 to pin the shuffle that balances the shards"
+        default: ""
+        type: string
     secrets:
       NOTION_TOKEN:
         description: Deprecated and ignored; kept only because callers still pass it and a reusable workflow rejects a secret it does not declare
@@ -1003,6 +1007,20 @@ jobs:
           fi
           echo "::warning::Chromium's system packages did not install: installing the browser alone"
           pnpm exec playwright install --only-shell chromium
+
+      - name: Set the e2e environment
+        if: inputs.e2e-env != ''
+        env:
+          E2E_ENV: ${{ inputs.e2e-env }}
+        run: |
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ -z "${line//[[:space:]]/}" ]] && continue
+            if [[ ! "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+              echo "::error::e2e-env lines must be NAME=value, not: ${line%%=*}"
+              exit 1
+            fi
+            echo "$line" >> "$GITHUB_ENV"
+          done <<< "$E2E_ENV"
 
       - name: Run the e2e suite
         env:
