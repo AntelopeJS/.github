@@ -123,6 +123,10 @@ interface Fakes {
   /** How many polls npm answers E404 for a name@version after its run succeeded. */
   lag?: Record<string, number>;
   dispatched?: (repo: string, fields: Record<string, string>) => void;
+  /** `gh workflow run` prints the URL of the run it created, as gh 2.103 does outside a terminal. */
+  prints?: boolean;
+  /** `gh run list` never shows a run, as when the list lags behind the dispatch. */
+  blind?: boolean;
 }
 
 export function fakeSystem(conclusions: Record<string, string> = {}, gh: Fakes = {}) {
@@ -167,7 +171,7 @@ export function fakeSystem(conclusions: Record<string, string> = {}, gh: Fakes =
       dispatched.name = name;
     }
     gh.dispatched?.(repo, fields);
-    return answer("");
+    return answer(gh.prints === true && dispatched !== undefined && conclusionOf.get(repo) !== "lost" ? `https://github.com/${repo}/actions/runs/${dispatched.id}\n` : "");
   };
   const viewRun = (repo: string, id: string | undefined): RunResult => {
     const run = runs.find((candidate) => String(candidate.id) === id);
@@ -190,7 +194,7 @@ export function fakeSystem(conclusions: Record<string, string> = {}, gh: Fakes =
     const repo = flag(args, "--repo");
     if (args[0] === "workflow") return dispatch(repo, args);
     if (args[0] === "run" && args[1] === "list") {
-      const listed = runs.filter((run) => run.repo === repo).map((run) => ({ databaseId: run.id, headBranch: run.branch }));
+      const listed = runs.filter((run) => gh.blind !== true && run.repo === repo).map((run) => ({ databaseId: run.id, headBranch: run.branch }));
       return answer(JSON.stringify(listed));
     }
     return viewRun(repo, args[2]);

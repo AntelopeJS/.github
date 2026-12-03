@@ -103,13 +103,16 @@ function readManifest(system: System, repository: string, revision: string, dire
 
 /**
  * The directories under a workspace root that hold a released package, a `package.json` beside a `.release-it.json`.
- * Null when the directory's own `package.json` names a package, or when no released package is under it.
+ * Null when the directory's own `package.json` names a package, or when no released package is under it. A
+ * private `package.json` with a name and a version and no `.release-it.json` beside it is a workspace root, not a package.
  */
 export function workspacePackages(system: System, { repository }: Checkout, { name: revision }: Revision, directory: string): string[] | null {
   const value = readJson(exec(system, "git", ["-C", repository, "show", `${revision}:${posix.join(directory, "package.json")}`]));
-  if (isJsonObject(value) && isString(value.name) && isString(value.version)) return null;
+  const named = isJsonObject(value) && isString(value.name) && isString(value.version) ? value : null;
+  if (named !== null && named.private !== true) return null;
   const files = exec(system, "git", ["-C", repository, "ls-tree", "-r", "-z", "--name-only", revision, "--", directory]).split("\0");
   const tracked = new Set(files);
+  if (named !== null && tracked.has(posix.join(directory, ".release-it.json"))) return null;
   const released = files
     .filter((file) => posix.basename(file) === ".release-it.json")
     .map((file) => posix.dirname(file))

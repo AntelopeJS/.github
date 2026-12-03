@@ -38,6 +38,16 @@ function listRuns(system: System, slug: string): { id: number; branch: string }[
   return result.status === 0 ? parseRuns(result.stdout) : null;
 }
 
+/** The id of the run that `gh workflow run` printed the URL of, which gh 2.103 does outside a terminal. Null when it printed none. */
+function printedRunId(stdout: string, slug: string): number | null {
+  const prefix = `https://github.com/${slug}/actions/runs/`;
+  const id = stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.startsWith(prefix) && /^\d+$/.test(line.slice(prefix.length)));
+  return id === undefined ? null : Number(id.slice(prefix.length));
+}
+
 function viewRun(system: System, slug: string, id: number): { status: string; conclusion: string; url: string } | null {
   const result = system.run("gh", ["run", "view", String(id), "--repo", slug, "--json", "status,conclusion,url"]);
   const value = result.status === 0 ? parseJson(result.stdout) : null;
@@ -93,7 +103,9 @@ function awaitRun(system: System, entry: Run, id: number): RunOutcome {
 }
 
 /**
- * Dispatches the `release.yml` run of an entry and waits until the train knows how it ended. A repin run gets no
+ * Dispatches the `release.yml` run of an entry and waits until the train knows how it ended. It follows the run
+ * that `gh workflow run` prints the URL of, and otherwise the first run of the branch the list shows after the
+ * dispatch that it did not show before. A repin run gets no
  * `release-version`, so it rewrites the pins and publishes nothing.
  */
 export function releaseRun(system: System, entry: Run): RunOutcome {
@@ -111,6 +123,8 @@ export function releaseRun(system: System, entry: Run): RunOutcome {
   if (dispatched.status !== 0) {
     return { kind: "failed", detail: `gh workflow run release.yml --repo ${slug} failed\n${dispatched.stderr.trim()}` };
   }
+  const printed = printedRunId(dispatched.stdout, slug);
+  if (printed !== null) return awaitRun(system, entry, printed);
   for (let attempt = 0; attempt < dispatchPollAttempts; attempt += 1) {
     system.sleep(dispatchPollMilliseconds);
     const created = (listRuns(system, slug) ?? [])
