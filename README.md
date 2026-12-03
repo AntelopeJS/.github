@@ -320,7 +320,8 @@ failed after the publish, and `go` lists the package as published. Run `go`
 again: the plan still lacks its tag, so the stable run writes the release
 commit, the tag and the GitHub release without publishing again. When the tag
 exists, only the GitHub release is missing. A run whose end `go` cannot see is
-unknown. That happens when no run appears after the dispatch, when
+unknown. That happens when no run appears after the dispatch (`go` follows the run whose URL `gh workflow run`
+prints, as gh 2.103 does outside a terminal, and otherwise the first new run of the branch in `gh run list`), when
 `gh run view` fails more than 8 times in a row, 15 seconds apart, or when
 `npm view` fails. The stop message lists what was published, what was not,
 and the unknown package with its run. Check an unknown run before you run `go`

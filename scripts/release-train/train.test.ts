@@ -118,6 +118,30 @@ function registerStableTagTests(): void {
     assert.equal(stopped.errors(), "AntelopeJS/workspace-empty:package.json has no name or version.\n");
   });
 
+  test("reads a private workspace root that has a name and a version through the released package under it", () => {
+    const workspace = repository("workspace-versioned", (path) => {
+      commit(path, "feat: first", {
+        "package.json": { name: "workspace-versioned", version: "0.11.2", private: true },
+        "packages/skills/package.json": manifest("skills", "0.11.2"),
+        "packages/skills/.release-it.json": { git: { tagName: "skills-v${version}" } },
+      });
+      git(path, "tag", "skills-v0.11.2");
+      commit(path, "fix(skills): read the tag", { "packages/skills/index.ts": "export {};\n" });
+    });
+    const planned = fakeSystem();
+    assert.equal(main(["plan", workspace], planned.system), 0, planned.errors());
+    assert.equal(
+      planned.output(),
+      [
+        "Release plan from main, 1 package: 1 to release",
+        "",
+        `1. @antelopejs/skills 0.11.2 -> 0.11.3 (patch)  AntelopeJS/workspace-versioned:packages/skills@${short(tip(workspace))}`,
+        "     fix(skills): read the tag",
+        "",
+      ].join("\n"),
+    );
+  });
+
   test("a tag above the version of package.json on the default branch is never the stable release", () => {
     const accidental = repository("accidental-major", (path) => {
       commit(path, "feat: first", { "package.json": manifest("accidental-major", "1.24.0") });

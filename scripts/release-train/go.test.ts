@@ -149,6 +149,14 @@ function registerRetryTests(): void {
     assert.match(output(), /\npublished @antelopejs\/interface-database 0\.5\.0  https:\/\/github\.com\/AntelopeJS\/interface-database\/actions\/runs\/100\n/);
   });
 
+  test("follows the run a dispatch printed, whatever the list of runs shows", () => {
+    const { system, calls, output } = fakeSystem({}, { prints: true, blind: true });
+    assert.equal(main(["go", interfaceDatabase, mongodb], system), 0);
+    assert.match(output(), /\npublished @antelopejs\/interface-database 0\.5\.0  https:\/\/github\.com\/AntelopeJS\/interface-database\/actions\/runs\/100\n/);
+    assert.match(output(), /\npublished @antelopejs\/mongodb 1\.8\.7  https:\/\/github\.com\/AntelopeJS\/mongodb\/actions\/runs\/101\n/);
+    assert.equal(calls.filter((args) => args[0] === "run" && args[1] === "list").length, 2);
+  });
+
   test("a run gh cannot read 9 times in a row is unknown, and so is a dispatch with no run", () => {
     const fails = Array.from({ length: 9 }, () => "fail" as const);
     const unread = fakeSystem({}, { views: { "AntelopeJS/interface-database": fails } });
