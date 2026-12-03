@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { JsonObject } from "./json.ts";
@@ -300,5 +300,44 @@ describe("release-npm.yml", () => {
     for (const [file, content] of Object.entries({ ...kept, ...manifests(range) })) {
       assert.equal(`${git(bare, "show", `main:${file}`)}\n`, content, file);
     }
+  });
+
+  test("a repin run refreshes and commits the lockfile of a project outside the install workspace", () => {
+    const preview = "0.9.0-next.4.g1a2b3c4";
+    const range = ">=0.9.0 <0.10.0";
+    const manifest = (name: string, spec: string) => `${JSON.stringify({ name, version: "1.0.0", devDependencies: { "@antelopejs/frontend": spec } }, null, 2)}\n`;
+    const outer = "packages/automation/playground";
+    const bare = join(root, "repin-outer-origin.git");
+    const seed = join(root, "repin-outer-seed");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+    git(root, "clone", "--quiet", bare, seed);
+    commitFiles(seed, "chore: pin the frontend preview", {
+      "package.json": manifest("workspace", preview),
+      "pnpm-lock.yaml": `${preview}\n`,
+      [`${outer}/package.json`]: manifest("playground", preview),
+      [`${outer}/pnpm-lock.yaml`]: `${preview}\n`,
+      "packages/other/pnpm-lock.yaml": "other\n",
+    });
+    git(seed, "push", "--quiet", "origin", "main");
+    const runner = join(root, "repin-outer-runner");
+    git(root, "clone", "--quiet", bare, runner);
+    const bin = join(root, "repin-outer-bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\ncd "$2"\necho "$PWD" >> '${join(root, "repin-outer-calls")}'\nprintf '${range}\\n' > pnpm-lock.yaml\n`);
+    chmodSync(join(bin, "pnpm"), 0o755);
+    const env = { ...hermeticGit, RUNNER_TEMP: join(root, "repin-outer-temp"), GITHUB_TOKEN: "token", PATH: `${bin}:${process.env.PATH ?? ""}` };
+    mkdirSync(env.RUNNER_TEMP);
+    assert.equal(runStep(text, "Configure release identity", runner, env).status, 0);
+    const ranges = runStep(text, "Apply dependency ranges", runner, { ...env, MODE: "repin", DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/frontend": range }) });
+    assert.equal(ranges.status, 0, ranges.stderr);
+    const message = ranges.outputs.replace(/^message=/, "").trim();
+    writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
+    const locked = runStep(text, "Lock each project outside the install workspace whose manifest moved to the stable range", runner, { ...env, INSTALL_DIRECTORY: "." });
+    assert.equal(locked.status, 0, locked.stderr);
+    assert.deepEqual(readText(join(root, "repin-outer-calls")).trim().split("\n"), [realpathSync(join(runner, outer))]);
+    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
+    assert.equal(runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" }).status, 0);
+    assert.equal(`${git(bare, "show", `main:${outer}/pnpm-lock.yaml`)}\n`, `${range}\n`);
+    assert.equal(`${git(bare, "show", "main:packages/other/pnpm-lock.yaml")}\n`, "other\n");
   });
 });

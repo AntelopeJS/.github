@@ -584,6 +584,27 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
+      - name: Lock each project outside the install workspace whose manifest moved to the stable range
+        if: steps.ranges.outputs.message != ''
+        env:
+          INSTALL_DIRECTORY: ${{ steps.workspace.outputs.install-directory }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}
+        run: |
+          set -euo pipefail
+          install=$(cd "$INSTALL_DIRECTORY" && pwd -P)
+          root=$(pwd -P)
+          git ls-files -z -- ':(glob)**/pnpm-lock.yaml' | while IFS= read -r -d '' lockfile; do
+            folder=$(dirname "$lockfile")
+            [ "$(cd "$folder" && pwd -P)" != "$install" ] || continue
+            escaped=$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')
+            if [ "$folder" = . ]; then
+              moved=$(git diff --name-only -- ':(glob)**/package.json')
+            else
+              moved=$(git diff --name-only -- ":(glob)${escaped}/**/package.json")
+            fi
+            [ -z "$moved" ] || pnpm --dir "$root/$folder" install --lockfile-only --reporter=silent
+          done
+
       - name: Build the interface packages
         if: steps.mode.outputs.mode == 'stable'
         working-directory: ${{ steps.workspace.outputs.install-directory }}
@@ -607,6 +628,7 @@ jobs:
         run: |
           git add --update -- ':(glob)**/package.json'
           git add -- "$LOCKFILE"
+          git add --update -- ':(glob)**/pnpm-lock.yaml'
 
       - name: Push the stable ranges
         if: steps.mode.outputs.mode == 'repin'
