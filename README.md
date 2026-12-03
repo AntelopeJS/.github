@@ -757,6 +757,7 @@ It accepts these optional inputs:
 | `e2e-shards` | `3` | With `e2e-script`, the number of `E2E (<i>/<n>)` jobs that share a run of every test. |
 | `e2e-cache-paths` | `""` | Newline-separated paths the `E2E` jobs cache beside the Playwright browsers, such as the playground's modules and `~/.cache/mongodb-binaries`. |
 | `e2e-cache-key-files` | `pnpm-lock.yaml` | Newline-separated globs hashed into the key of that cache, next to the runner OS. |
+| `e2e-env` | `""` | Newline-separated `NAME=value` lines set in the environment of the `E2E` jobs, such as `DMS_E2E_SHUFFLE=lang-773` to pin the shuffle that balances the shards. A line that is not `NAME=value` fails the job. |
 
 It declares one optional secret, `NOTION_TOKEN`, which is deprecated and
 ignored. The workflow no longer writes to Notion. The secret stays declared
