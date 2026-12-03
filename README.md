@@ -1263,9 +1263,9 @@ The preset:
   its own automerge check, which an `automergeSchedule` that never comes
   turns off, would put a green pull request back in the queue on each run
   after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
-  a removed one instead. `antelopejs-cloud-analyse` and `dms-mockup-testing`
-  have neither a merge queue nor auto-merge, so that check still merges
-  their updates. A
+  a removed one instead. `dms-mockup-testing` has neither a merge queue nor
+  auto-merge (GitHub Actions is disabled there), so that check still merges
+  its updates. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in
