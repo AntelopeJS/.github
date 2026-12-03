@@ -58,6 +58,11 @@
       schedule: ['* 0-3 * * 1'],
     },
     {
+      description: 'pnpm is pinned in the packageManager field and in the version input of the workflows, and pnpm/action-setup fails with Multiple versions of pnpm specified when they differ, so every pnpm update arrives in one pull request',
+      matchPackageNames: ['pnpm'],
+      groupName: 'pnpm',
+    },
+    {
       description: 'Each major opens a pull request whose CI may stay red until someone migrates it, so majors open once a month; the AntelopeJS rules below keep the daily window',
       matchUpdateTypes: ['major'],
       schedule: ['* 0-3 1 * *'],
