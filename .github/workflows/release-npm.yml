@@ -602,7 +602,7 @@ jobs:
             else
               moved=$(git diff --name-only -- ":(glob)${escaped}/**/package.json")
             fi
-            [ -z "$moved" ] || pnpm --dir "$root/$folder" install --lockfile-only --reporter=silent
+            [ -z "$moved" ] || pnpm --dir "$root/$folder" install --lockfile-only --reporter=append-only
           done
 
       - name: Build the interface packages

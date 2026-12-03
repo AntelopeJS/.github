@@ -323,7 +323,7 @@ describe("release-npm.yml", () => {
     git(root, "clone", "--quiet", bare, runner);
     const bin = join(root, "repin-outer-bin");
     mkdirSync(bin);
-    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\ncd "$2"\necho "$PWD" >> '${join(root, "repin-outer-calls")}'\nprintf '${range}\\n' > pnpm-lock.yaml\n`);
+    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\ncd "$2"\necho "$PWD" >> '${join(root, "repin-outer-calls")}'\necho "$*" >> '${join(root, "repin-outer-args")}'\nprintf '${range}\\n' > pnpm-lock.yaml\n`);
     chmodSync(join(bin, "pnpm"), 0o755);
     const env = { ...hermeticGit, RUNNER_TEMP: join(root, "repin-outer-temp"), GITHUB_TOKEN: "token", PATH: `${bin}:${process.env.PATH ?? ""}` };
     mkdirSync(env.RUNNER_TEMP);
@@ -335,6 +335,9 @@ describe("release-npm.yml", () => {
     const locked = runStep(text, "Lock each project outside the install workspace whose manifest moved to the stable range", runner, { ...env, INSTALL_DIRECTORY: "." });
     assert.equal(locked.status, 0, locked.stderr);
     assert.deepEqual(readText(join(root, "repin-outer-calls")).trim().split("\n"), [realpathSync(join(runner, outer))]);
+    const flags = readText(join(root, "repin-outer-args")).trim().split(" ");
+    assert.ok(flags.includes("--reporter=append-only"), "the lock step keeps pnpm's errors in the log");
+    assert.ok(!flags.includes("--reporter=silent"));
     assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
     assert.equal(runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" }).status, 0);
     assert.equal(`${git(bare, "show", `main:${outer}/pnpm-lock.yaml`)}\n`, `${range}\n`);
