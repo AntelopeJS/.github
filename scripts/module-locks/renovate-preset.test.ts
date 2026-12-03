@@ -401,8 +401,9 @@ test("the merge queue takes a head at most three times: Renovate arms auto-merge
   assert.deepEqual(await replayDms1374(), ["2026-11-30T23:42:19.000Z", "2026-12-01T00:29:00.000Z", "2026-12-01T01:29:00.000Z"]);
 });
 
-test("Renovate still merges a green update itself in a repository with neither a merge queue nor GitHub's auto-merge", async () => {
-  for (const repository of ["AntelopeJS/antelopejs-cloud-analyse", "AntelopeJS/dms-mockup-testing"]) assert.equal(await renovateMerges(repository), true, repository);
+test("Renovate still merges a green update itself in a repository with neither a merge queue nor GitHub's auto-merge, and leaves it to the merge queue in antelopejs-cloud-analyse", async () => {
+  assert.equal(await renovateMerges("AntelopeJS/dms-mockup-testing"), true);
+  assert.equal(await renovateMerges("AntelopeJS/antelopejs-cloud-analyse"), false);
 });
 
 test("a third-party release waits three days before it can merge on its own, a major included", async () => {
