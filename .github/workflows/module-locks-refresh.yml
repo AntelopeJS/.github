@@ -79,6 +79,21 @@ jobs:
           SETUP_COMMANDS: ${{ inputs.setup-commands }}
         run: bash -euo pipefail -c "$SETUP_COMMANDS"
 
+      - name: Move each locked @antelopejs package to the newest release its range accepts, then dedupe so lockfile:singletons holds, in the root and in each nested workspace with its own lockfile
+        run: |
+          {
+            echo .
+            git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
+              folder=$(dirname "$workspace")
+              if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ]; then
+                echo "$folder"
+              fi
+            done
+          } | while IFS= read -r folder; do
+            pnpm --dir "$folder" update -r '@antelopejs/*' --lockfile-only --no-save --reporter=silent >&2
+            pnpm --dir "$folder" dedupe --lockfile-only --reporter=silent >&2
+          done
+
       - name: Run ajs project modules update --fix in each project, a second time when the first run fails, until a core release carries AntelopeJS/antelopejs#535
         env:
           PROJECTS: ${{ inputs.projects }}
