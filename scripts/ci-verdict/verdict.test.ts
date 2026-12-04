@@ -30,10 +30,10 @@ function stepRun(workflow: string, id: string, name: string): string {
   return run;
 }
 
-const runScript = (run: string, needs: Record<string, { result: string; outputs: Record<string, string> }>) => {
+const runScript = (run: string, needs: Record<string, { result: string; outputs: Record<string, string> }>, inputs: Record<string, string> = {}) => {
   const { status, stdout } = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs) },
+    env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs), ...inputs },
   });
   return { status, stdout };
 };
@@ -94,9 +94,23 @@ describe("the verdict of ci-node.yml", () => {
   });
 });
 
+/** The default of the input `name` of ci-verdict.yml, as the text GitHub gives the step's `env`. */
+function defaultOf(name: string): string {
+  const parsed = parseYaml(ciVerdict);
+  const on = isObject(parsed) && isObject(parsed.on) ? parsed.on : {};
+  const call = isObject(on.workflow_call) ? on.workflow_call : {};
+  const inputs = isObject(call.inputs) ? call.inputs : {};
+  const input = Object.hasOwn(inputs, name) ? inputs[name] : undefined;
+  const value = isObject(input) ? input.default : undefined;
+  assert.notEqual(value, undefined, `the input ${name} has a default, so a caller that omits it keeps working`);
+  return isText(value) ? value : JSON.stringify(value);
+}
+
+const defaults = () => ({ REQUIRED: defaultOf("required"), DRAFT: defaultOf("draft") });
+
 describe("the verdict of a caller", () => {
   const run = stepRun(ciVerdict, "verdict", "Fail when a job failed or was cancelled");
-  const verdict = (entries: Record<string, string>) => runScript(run, results(entries));
+  const verdict = (entries: Record<string, string>, inputs: Record<string, string> = {}) => runScript(run, results(entries), { ...defaults(), ...inputs });
 
   test("runs under !cancelled(), so a failed needed job of the caller cannot skip it into a passing required check", () => {
     const [job] = jobsOf(ciVerdict);
@@ -119,9 +133,67 @@ describe("the verdict of a caller", () => {
     for (const ci of states) {
       for (const sync of states) {
         const needs = results({ ci, "renovate-sync": sync });
-        assert.deepEqual(runScript(run, needs), runScript(legacyRun, needs), `ci ${ci}, renovate-sync ${sync}`);
+        assert.deepEqual(runScript(run, needs, defaults()), runScript(legacyRun, needs), `ci ${ci}, renovate-sync ${sync}`);
       }
     }
+  });
+
+  test("requires nothing and is no draft when a caller passes neither input", () => {
+    assert.deepEqual(defaults(), { REQUIRED: "[]", DRAFT: "false" });
+  });
+
+  describe("with required", () => {
+    const required = (...ids: string[]) => ({ REQUIRED: JSON.stringify(ids) });
+
+    test("passes when every required job succeeded", () => {
+      assert.deepEqual(verdict({ select: "success", vitest: "success", e2e: "skipped" }, required("select", "vitest")), { status: 0, stdout: "" });
+    });
+
+    test("fails naming a required job that was skipped", () => {
+      assert.deepEqual(verdict({ select: "success", vitest: "skipped" }, required("select", "vitest")), {
+        status: 1,
+        stdout: "vitest: skipped, required to succeed\n",
+      });
+    });
+
+    test("passes when a job that is not required was skipped", () => {
+      assert.deepEqual(verdict({ select: "success", e2e: "skipped", integration: "skipped" }, required("select")), { status: 0, stdout: "" });
+    });
+
+    test("fails naming a required job that the verdict does not need", () => {
+      assert.deepEqual(verdict({ select: "success" }, required("select", "vitest")), { status: 1, stdout: "vitest: not in needs, required to succeed\n" });
+    });
+
+    test("names a required job that failed or was cancelled once", () => {
+      assert.deepEqual(verdict({ select: "failure", vitest: "cancelled", e2e: "skipped" }, required("select", "vitest", "e2e")), {
+        status: 1,
+        stdout: "select: failure\nvitest: cancelled\ne2e: skipped, required to succeed\n",
+      });
+    });
+
+    test("still fails a job that is not required when it failed", () => {
+      assert.deepEqual(verdict({ select: "success", e2e: "failure" }, required("select")), { status: 1, stdout: "e2e: failure\n" });
+    });
+
+    test("fails on a value that is not a list of job ids", () => {
+      for (const value of ['"select"', '{"select":true}', "{"]) {
+        assert.equal(verdict({ select: "success" }, { REQUIRED: value }).status !== 0, true, value);
+      }
+    });
+  });
+
+  describe("with draft", () => {
+    test("fails when the run is a draft, though every job succeeded", () => {
+      assert.deepEqual(verdict({ ci: "success" }, { DRAFT: "true" }), { status: 1, stdout: "draft: the tier is draft\n" });
+    });
+
+    test("lists the jobs that failed before the draft", () => {
+      assert.deepEqual(verdict({ ci: "failure" }, { DRAFT: "true" }), { status: 1, stdout: "ci: failure\ndraft: the tier is draft\n" });
+    });
+
+    test("passes when the run is not a draft", () => {
+      assert.deepEqual(verdict({ ci: "success" }, { DRAFT: "false" }), { status: 0, stdout: "" });
+    });
   });
 });
 
