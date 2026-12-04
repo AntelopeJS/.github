@@ -81,12 +81,6 @@
       schedule: ['* 0-3 * * *'],
     },
     {
-      description: "The dependency:ranges check of tooling-configs rejects an @antelopejs range that spans two minors, and Renovate writes a compound range such as '>=1.24.6 <1.25.0' as '>=1.24.6 <1.26.0' under every rangeStrategy, so the merge queue ejects the pull request; the module-locks workflows move those ranges to the next minor instead",
-      matchPackageNames: ['@antelopejs/**'],
-      matchCurrentValue: '/[<>]/',
-      enabled: false,
-    },
-    {
       description: "A manifest pins an @antelopejs preview exactly, such as '0.11.16-next.359.g17b154c', and the release train turns that pin into a stable range at release. Renovate keeps an exact pin exact under every rangeStrategy, so it would write the release '0.11.17', which dependency:ranges rejects in the merge queue; it leaves the pin to the release train instead",
       matchManagers: ['npm'],
       matchPackageNames: ['@antelopejs/**'],

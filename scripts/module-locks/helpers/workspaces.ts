@@ -17,6 +17,7 @@ echo "$folder $*" >> "$PNPM_LOG"
 case "$1 $2" in
   "install --lockfile-only") [ "$folder" = . ] || printf '${WORKSPACE_LOCK.replace("\n", "\\n")}' > "$folder/pnpm-lock.yaml" ;;
   "install --frozen-lockfile") [ ! -e "$folder/broken" ] ;;
+  "update -r") [ ! -e "$folder/broken" ] ;;
   "run "*)
     script=$(jq -r --arg name "\${!#}" '.scripts[$name] // empty' package.json)
     [ -z "$script" ] || bash -c "$script" ;;

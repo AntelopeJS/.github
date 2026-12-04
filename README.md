@@ -1108,7 +1108,13 @@ Three shared pieces keep the committed locks complete and current.
 
 ### Module locks refresh
 
-The reusable `module-locks-refresh.yml` workflow runs
+The reusable `module-locks-refresh.yml` workflow first runs
+`pnpm update -r '@antelopejs/*' --no-save` and `pnpm dedupe`, both with
+`--lockfile-only`, in the root and in each nested workspace that has its own
+`pnpm-workspace.yaml` and `pnpm-lock.yaml`. pnpm keeps a locked patch inside an
+unchanged range, so this moves each locked `@antelopejs` package to the newest
+release its range accepts and leaves every `package.json` range as it is, and the dedupe keeps the interfaces at one copy, as
+`lockfile:singletons` checks. It then runs
 `ajs project modules update --fix` in each project of its `projects` input. The
 command records the newest release each range accepts, resolves the
 dependencies of every locked module again and deletes the locks no environment
@@ -1277,12 +1283,14 @@ The preset:
   `src/test/antelope-modules.ts` and `src/test/stack-modules.json` pin into
   the same pull request, whose locks the
   [Renovate lock job](#module-locks-of-a-renovate-pull-request) commits. It
-  leaves alone an `@antelopejs` compound range, and an exact `@antelopejs`
-  preview pin in a `package.json`, such as `0.11.16-next.359.g17b154c`.
-  Renovate can only widen the first and would turn the second into an exact
-  release, and the `dependency:ranges` check rejects both results. The module
-  locks workflows move a compound range, and the release train turns a
-  preview pin into a stable range;
+  leaves alone an exact `@antelopejs` preview pin in a `package.json`, such
+  as `0.11.16-next.359.g17b154c`. Renovate would turn it into an exact
+  release, which the `dependency:ranges` check rejects, and the release train
+  turns a preview pin into a stable range. A compound range such as
+  `>=1.24.6 <1.25.0` is no longer left alone: consumers move to tilde
+  ranges through `antelopejs-sync`, and the
+  [module locks refresh](#module-locks-refresh) moves a locked patch inside
+  a range;
 - bumps every other npm patch and minor of a repository in one
   `non-major dependencies` pull request, since the merge queue removes with
   `merge_conflict` a pull request whose `pnpm-lock.yaml` change meets a
