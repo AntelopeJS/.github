@@ -944,14 +944,16 @@ its own step, keeps conforming while repositories migrate. Its check is
 `ci-verdict.yml` has one job, `verdict`, with no `name`, that runs with
 `if: ${{ !cancelled() }}` (under the default `success()`, a reusable workflow's
 job is skipped when a job of the caller failed, and a skipped required check
-counts as passing), on the runner that the other workflows use. It takes one input and no secrets, and it asks for no
+counts as passing), on the runner that the other workflows use. It takes three inputs, two of them optional, and no secrets, and it asks for no
 permission. The verdict, the runner label and the step live in this repository,
 so a change to any of them reaches a caller by moving the `v2` tag, not by an
 edit of its `ci.yml`.
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `needs` | required | The caller's `${{ toJSON(needs) }}`: the result of every job the verdict gates. The `Fail when a job failed or was cancelled` step lists `<job>: <result>` for each one that failed or was cancelled and fails. A skipped job passes. |
+| `needs` | required | The caller's `${{ toJSON(needs) }}`: the result of every job the verdict gates. The `Fail when a job failed or was cancelled` step lists `<job>: <result>` for each one that failed or was cancelled and fails. A skipped job passes, unless `required` names it. |
+| `required` | `[]` | A JSON list of the ids of the needed jobs that must have succeeded, not been skipped, in this run. The step also fails, listing `<job>: <result>, required to succeed`, for each one that was skipped or that the verdict does not need. A caller computes the list with expressions, such as `${{ toJSON(fromJSON(format('["select"{0}]', needs.select.outputs.tests == 'true' && ',"vitest"' \|\| ''))) }}`, so a job that only some runs need is required in those runs alone. |
+| `draft` | `false` | Fail the verdict with `draft: the tier is draft`, as the inline verdicts did for the `draft` tier, whatever the jobs' results. |
 
 The caller also forwards the `nightly` input of its `workflow_dispatch` trigger,
 so `gh workflow run ci.yml --ref <branch> -f nightly=true` runs the `nightly`

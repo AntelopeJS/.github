@@ -7,6 +7,14 @@ on:
         description: The caller's toJSON(needs), the result of every job the verdict gates
         type: string
         required: true
+      required:
+        description: A JSON list of the ids of the needed jobs that must have succeeded, not been skipped, in this run. The caller computes it with expressions
+        type: string
+        default: "[]"
+      draft:
+        description: Fail the verdict, as the run of a draft has not earned a passing check
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -20,8 +28,19 @@ jobs:
       - name: Fail when a job failed or was cancelled
         env:
           NEEDS: ${{ inputs.needs }}
+          REQUIRED: ${{ inputs.required }}
+          DRAFT: ${{ inputs.draft }}
         run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          failed=$(jq -r --argjson required "$REQUIRED" '
+            if ($required | type) != "array" then error("required must be a JSON list of job ids") else . end
+            | . as $needs
+            | (to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"),
+              ($required[] | select(($needs[.].result // "missing") as $result | ["success", "failure", "cancelled"] | index($result) | not)
+                | "\(.): \($needs[.].result // "not in needs"), required to succeed")
+          ' <<< "$NEEDS")
+          if [ "$DRAFT" = "true" ]; then
+            failed="${failed:+$failed$'\n'}draft: the tier is draft"
+          fi
           if [ -n "$failed" ]; then
             echo "$failed"
             exit 1
