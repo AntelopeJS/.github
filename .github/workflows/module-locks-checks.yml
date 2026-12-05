@@ -17,9 +17,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.25.1
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
+
+      - name: Install the workflow parser the lockfile-writes test reads workflows with
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install the type checker and Renovate
         run: npm install --no-save --no-audit --no-fund --silent --prefix "$RUNNER_TEMP/tools" typescript@5.9.3 @types/node@24.10.1 renovate@44.247.1

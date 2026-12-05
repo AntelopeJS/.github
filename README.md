@@ -1307,7 +1307,10 @@ The preset:
   `>=1.24.6 <1.25.0` is no longer left alone: consumers move to tilde
   ranges through `antelopejs-sync`, and the
   [module locks refresh](#module-locks-refresh) moves a locked patch inside
-  a range;
+  a range. It replaces an `@antelopejs` range in `peerDependencies`, as
+  `~0.11.16` to `~0.12.0`, where Renovate would widen it to
+  `~0.11.16 || ~0.12.0`, which `dependency:ranges` rejects. A test replays
+  every range that check accepts through the preset;
 - bumps every other npm patch and minor of a repository in one
   `non-major dependencies` pull request, since the merge queue removes with
   `merge_conflict` a pull request whose `pnpm-lock.yaml` change meets a
