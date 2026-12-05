@@ -166,7 +166,7 @@ jobs:
           PATCH: ${{ runner.temp }}/renovate-sync/renovate-sync.patch
         run: |
           git apply --index -- "$PATCH"
-          workflow_paths=$(git diff --cached --no-renames --name-only | grep -iE '^\.github/workflows/' || true)
+          workflow_paths=$(git diff --cached --no-renames --name-only -z | { grep -ziE '^\.github/workflows/' || true; } | tr '\0' '\n')
           if [ -n "$workflow_paths" ]; then
             {
               echo "### Renovate sync: the output changes a workflow"

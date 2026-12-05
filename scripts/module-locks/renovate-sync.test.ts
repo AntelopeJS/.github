@@ -238,7 +238,7 @@ describe("ci-renovate-sync.yml push job", () => {
   });
 
   test("refuses a patch that touches .github/workflows, so it is not pushed", () => {
-    for (const path of [".github/workflows/ci.yml", ".GitHub/Workflows/ci.yml"]) {
+    for (const path of [".github/workflows/ci.yml", ".GitHub/Workflows/ci.yml", ".github/workflows/é.yml", ".github/workflows/a\"b.yml"]) {
       const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n", [path]: "name: x\n" });
       const summary = join(root, "summary.md");
       writeFileSync(summary, "");
