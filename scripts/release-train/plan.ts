@@ -329,7 +329,8 @@ function resolveSibling(source: PackageSource, { field, name, spec }: Dependency
   const outcome = siblingVersion(name, sibling, context);
   if ("reason" in outcome) return outcome;
   const { version } = outcome;
-  const packed = source.stableManifest?.[field]?.[name] === spec && Object.hasOwn(source.stableSiblings, name) ? source.stableSiblings[name] : undefined;
+  const stableField = source.stableManifest?.[field];
+  const packed = stableField !== undefined && Object.hasOwn(stableField, name) && stableField[name] === spec && Object.hasOwn(source.stableSiblings, name) ? source.stableSiblings[name] : undefined;
   const published = packed === undefined || admits(range, packed, version) ? null : packedRange(range, packed);
   return { range: packedRange(range, version), published };
 }

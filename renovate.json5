@@ -81,6 +81,13 @@
       schedule: ['* 0-3 * * *'],
     },
     {
+      description: "Renovate widens a peerDependencies range, so a minor of an @antelopejs package would turn '~0.11.16' into '~0.11.16 || ~0.12.0', which dependency:ranges rejects in the merge queue; replacing it writes the tilde on the new minor",
+      matchManagers: ['npm'],
+      matchDepTypes: ['peerDependencies'],
+      matchPackageNames: ['@antelopejs/**'],
+      rangeStrategy: 'replace',
+    },
+    {
       description: "A manifest pins an @antelopejs preview exactly, such as '0.11.16-next.359.g17b154c', and the release train turns that pin into a stable range at release. Renovate keeps an exact pin exact under every rangeStrategy, so it would write the release '0.11.17', which dependency:ranges rejects in the merge queue; it leaves the pin to the release train instead",
       matchManagers: ['npm'],
       matchPackageNames: ['@antelopejs/**'],
