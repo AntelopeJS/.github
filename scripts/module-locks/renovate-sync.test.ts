@@ -228,15 +228,42 @@ describe("ci-renovate-sync.yml push job", () => {
     return { dir, patch };
   };
 
-  test("applies a workflow or action change, which the app token pushes with its workflows permission", () => {
-    for (const path of [".github/workflows/ci.yml", ".github/actions/setup/action.yml"]) {
-      const { dir, patch } = pushCheckout({ [path]: "name: x\n" });
+  test("applies an action change, which the app token pushes without a workflows permission", () => {
+    const { dir, patch } = pushCheckout({ ".github/actions/setup/action.yml": "name: x\n" });
 
-      const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch });
+    const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch });
 
-      assert.equal(apply.status, 0, apply.stdout);
-      assert.equal(git(dir, "diff", "--cached", "--name-only"), path);
+    assert.equal(apply.status, 0, apply.stdout);
+    assert.equal(git(dir, "diff", "--cached", "--name-only"), ".github/actions/setup/action.yml");
+  });
+
+  test("refuses a patch that touches .github/workflows, so it is not pushed", () => {
+    for (const path of [".github/workflows/ci.yml", ".GitHub/Workflows/ci.yml"]) {
+      const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n", [path]: "name: x\n" });
+      const summary = join(root, "summary.md");
+      writeFileSync(summary, "");
+
+      const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch, GITHUB_STEP_SUMMARY: summary });
+
+      assert.notEqual(apply.status, 0, path);
+      assert.match(apply.stdout, /::error::The sync output changes a workflow file; nothing pushed\./);
+      assert.ok(readText(summary).includes(`- ${path}`));
     }
+  });
+
+  test("refuses a patch that renames a workflow away", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    write(dir, { ".github/workflows/old.yml": "name: old\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "workflow");
+    git(dir, "mv", ".github/workflows/old.yml", "docs.yml");
+    const patch = join(root, "rename.patch");
+    writeFileSync(patch, `${git(dir, "diff", "--cached", "--binary")}\n`);
+    git(dir, "reset", "-q", "--hard");
+
+    const apply = runStep(renovateSync, APPLY, dir, { PATCH: patch, GITHUB_STEP_SUMMARY: join(root, "summary.md") });
+
+    assert.notEqual(apply.status, 0);
   });
 
   test("applies a sync output outside workflow paths", () => {

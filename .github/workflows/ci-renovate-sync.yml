@@ -166,6 +166,20 @@ jobs:
           PATCH: ${{ runner.temp }}/renovate-sync/renovate-sync.patch
         run: |
           git apply --index -- "$PATCH"
+          workflow_paths=$(git diff --cached --no-renames --name-only | grep -iE '^\.github/workflows/' || true)
+          if [ -n "$workflow_paths" ]; then
+            {
+              echo "### Renovate sync: the output changes a workflow"
+              echo
+              echo "The sync and format output touches \`.github/workflows/\`. Nothing was pushed: the job that produced it ran the pull request's dependencies, so a workflow change needs a human commit."
+              echo
+              echo "Changed paths:"
+              echo
+              while IFS= read -r path; do echo "- $path"; done <<< "$workflow_paths"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::The sync output changes a workflow file; nothing pushed."
+            exit 1
+          fi
 
       - name: Create the push token
         id: token
@@ -175,7 +189,6 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
-          permission-workflows: write
 
       - name: Commit the sync output and push it with the app token
         env:

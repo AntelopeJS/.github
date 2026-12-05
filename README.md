@@ -1026,8 +1026,8 @@ nothing from the repository: it checks out the head, applies the patch and
 pushes.
 
 With both secrets, the `push` job mints an installation token of that GitHub
-App, scoped to the calling repository with `contents: write` and
-`workflows: write` only, and pushes with it. The `renovate-sync` job, which installs and runs the bumped
+App, scoped to the calling repository with `contents: write`
+only, and pushes with it. The `renovate-sync` job, which installs and runs the bumped
 dependencies, never holds the key or the token. A push made with the app token
 starts the pull request's checks on the new head, so no job waits for another
 run.
@@ -1037,9 +1037,10 @@ push made with `GITHUB_TOKEN` starts no run whose checks the pull request's
 required status checks count, so a job would have to hold a runner while it
 waits for a dispatched run and copies its result.
 
-A sync output that touches `.github/workflows/**` or `.github/actions/**` is
-pushed like any other: `workflows: write` is what lets the app token push a
-workflow file, and the app installation must hold it. When the `format` script changes
+A sync output that touches `.github/workflows/` is never pushed: the job that
+produced it ran the pull request's dependencies, so the `push` job fails, lists
+the paths in its summary and a human pushes the workflow change. The app token
+holds no `workflows: write`. When the `format` script changes
 more than whitespace and line breaks (a lint fix, a quote or comma rewrite, or
 a file it adds, deletes or changes the mode of), nothing is pushed and the job fails with the paths
 in its summary, so only a layout-only reformat lands without a human. On any
