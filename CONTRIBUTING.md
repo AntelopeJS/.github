@@ -243,7 +243,10 @@ release or a tarball.
 Title each pull request with its highest change type, `feat!:` when it holds a
 breaking change, then `feat:`, then `fix:`. The release train reads each task's
 commit from the head of its pull request, so the changelog lists every task. A
-breaking change gives a minor release, never a major one.
+breaking change gives a minor release, never a major one. So does a change that
+raises an `@antelopejs` floor, moves a runtime dependency to a new major or
+raises `engines.node`, whatever its commit type, and the plan lists why under
+the package.
 
 ### Stable fixes during a cycle
 

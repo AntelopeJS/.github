@@ -58,7 +58,7 @@ function registerCheckoutPlanTests(): void {
         });
       });
     const kept = tooling("tooling-kept", { mongodb: "^6.21.0" });
-    const moved = tooling("tooling-moved", { mongodb: "^7.0.0" });
+    const moved = tooling("tooling-moved", { mongodb: "^6.22.0" });
     const { system, output } = fakeSystem();
     assert.equal(main(["plan", kept, moved], system), 0);
     assert.equal(
@@ -67,7 +67,7 @@ function registerCheckoutPlanTests(): void {
         "Release plan from main, 1 package: 1 to release",
         "",
         `1. @antelopejs/tooling-moved 0.4.2 -> 0.4.3 (patch)  AntelopeJS/tooling-moved@${short(tip(moved))}`,
-        "     moves dependencies mongodb ^6.21.0 -> ^7.0.0",
+        "     moves dependencies mongodb ^6.21.0 -> ^6.22.0",
         "Unchanged: @antelopejs/tooling-kept, only build commits since 0.4.2",
         "",
       ].join("\n"),
