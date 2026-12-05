@@ -175,7 +175,7 @@ jobs:
               echo
               echo "Changed paths:"
               echo
-              sed 's/^/- /' <<< "$workflow_paths"
+              while IFS= read -r path; do echo "- $path"; done <<< "$workflow_paths"
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::The sync output changes a workflow file; nothing pushed."
             exit 1
