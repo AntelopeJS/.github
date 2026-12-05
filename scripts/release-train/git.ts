@@ -84,6 +84,7 @@ function parseManifest(text: string, where: string): Manifest {
   }
   if (parseVersion(value.version) === null) throw new Error(`${where} has an invalid version ${value.version}.`);
   const manifest: Manifest = { name: value.name, version: value.version };
+  if (isJsonObject(value.engines) && isString(value.engines.node)) manifest.engines = { node: value.engines.node };
   for (const field of dependencyFields) {
     const specs = value[field];
     if (specs === undefined) continue;

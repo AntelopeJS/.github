@@ -202,6 +202,17 @@ dependency order.
   reverted commit that asks for at least that level, as when the title was
   written from every commit of the branch. It then counts through the
   commits left. A release never changes the major version.
+- The plan also reads the level from the change itself. A package gets a minor,
+  whatever its commits ask for, when it raises or adds a floor on another
+  `@antelopejs` package in any `package.json` under its directory, moves a
+  `dependencies`, `peerDependencies` or `optionalDependencies` spec to a new
+  major, or raises or adds `engines.node`, each compared with its last stable
+  tag. A spec moves to a new major when its floor rises past the caret range of
+  the old floor, as `^6.10.0 -> ^7.0.0` and `~0.5.1 -> ~0.6.0` do and
+  `^6.1.0 -> ^6.2.0` does not. A preview pin counts as the range its release
+  publishes. The plan lists each of these as a line under the package, such as
+  `moves dependencies mongodb ^6.10.0 -> ^7.0.0, a new major` or
+  `raises the engines floor on node from 18.0.0 to 20.0.0 (>=18 -> >=20)`.
 - A commit whose message holds `This reverts commit <sha>` or
   `Reverts <owner>/<repo>#<n>`, as a squash merge of a revert pull request
   writes it, counts for nothing when the commit it reverts is in the same
@@ -209,7 +220,7 @@ dependency order.
   shows in the notes, and the tasks of their two pull requests do not either.
   A revert of a revert leaves the first commit counted. A revert of a commit
   older than the last stable tag counts as a change.
-- A package whose commits ask for nothing still gets a patch when its
+- A package whose commits ask for nothing still gets a release when its
   `dependencies`, `peerDependencies` or `optionalDependencies` hold a spec
   that differs from the `package.json` of its last stable tag, which npm
   published. It also gets a patch when a listed sibling's
@@ -219,7 +230,9 @@ dependency order.
   `moves dependencies @antelopejs/interface-dms-saas ^0.10.0 -> ^0.11.0`, and
   when a listed package pins a preview of it in `dependencies`,
   `peerDependencies` or `optionalDependencies` that is newer than its last
-  stable release. The plan names each change and each pin. Otherwise the plan
+  stable release. That release is a patch, or a minor when the change raises a
+  floor, moves a dependency to a new major or raises `engines.node`. The plan
+  names each change and each pin. Otherwise the plan
   lists the package as unchanged with the types of its commits, such as
   `only build commits since 0.4.2`. Those commits stay in the cycle, so the
   release notes of the next release list them.
@@ -287,17 +300,18 @@ dependency order.
   fields alone. A cycle that remains is refused, and the plan names its
   packages. A left-out package is never part of a cycle.
 - A package with no releasable commit, no preview pin to move, no change to its
-  runtime dependencies and no dependent that pins a newer preview of it is
-  unchanged.
+  runtime dependencies, no raised floor or `engines.node` and no dependent that
+  pins a newer preview of it is unchanged.
 - `--exclude <name>` leaves a package out of this release. It is listed under
   "Not now". Its commits stay unreleased, so the next plan includes them.
-- The plan refuses a release that raises or adds an `engines` or
-  `peerDependencies` floor on another `@antelopejs` package, in any
-  `package.json` under its directory, when the caret range of its stable
-  version admits the bump: a patch of a 0.x package, any release from 1.0.0
-  on. Dependents that lock the older version would break. Release a 0.x
-  package as a minor instead, or release those dependents with it and pass
-  `--coordinated <name>`, which releases it and lists each raise.
+- A release that raises or adds an `engines` or `peerDependencies` floor on
+  another `@antelopejs` package, in any `package.json` under its directory,
+  is a minor, and the plan lists each raise. A 0.x package releases it, since
+  a minor leaves the range its dependents lock. From 1.0.0 on, the caret range
+  of the stable version admits the minor, so dependents that lock the older
+  version would break and the plan refuses the release. Release those
+  dependents with it and pass `--coordinated <name>`, which releases it and
+  lists each raise.
 
 `go` prints the plan, then dispatches `release.yml` on the
 default branch of each package to release, one at a time, with the planned

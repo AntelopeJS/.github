@@ -38,6 +38,18 @@ export function requireVersion(text: string): Version {
   return version;
 }
 
+/**
+ * Whether the range an operator (`*`, `~` or `^`) makes of a base version admits a version: the two agree on the
+ * leading parts that the operator fixes, which for `^` run up to the first nonzero part.
+ */
+export function admits(operator: string, base: string, version: string): boolean {
+  const parts = ({ major, minor, patch }: Version): number[] => [major, minor, patch];
+  const from = parts(requireVersion(base));
+  const to = parts(requireVersion(version));
+  const fixed = operator === "*" ? 3 : operator === "~" ? 2 : from.findIndex((part) => part !== 0) + 1 || 3;
+  return from.slice(0, fixed).every((part, index) => part === to[index]);
+}
+
 /** Orders two versions by major, minor and patch, ignoring any prerelease. */
 export function compareCore(left: string, right: string): number {
   const a = requireVersion(left);

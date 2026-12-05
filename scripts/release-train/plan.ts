@@ -1,5 +1,6 @@
+import { dependencyChanges, nodeFloors } from "./changes.ts";
 import { raisedFloors, type Requirement } from "./floors.ts";
-import { bumpVersion, compareCore, isPreviewSpec, isRegistrySpec, parseVersion, requireVersion, stableRange, type Level, type Version } from "./version.ts";
+import { admits, bumpVersion, compareCore, isPreviewSpec, isRegistrySpec, parseVersion, stableRange, type Level } from "./version.ts";
 
 /** One commit since the last stable tag, with the release level it asks for. */
 export interface Commit {
@@ -32,7 +33,7 @@ export const dependencyFields: readonly DependencyField[] = [
 ];
 
 /** The part of a `package.json` the release train reads. */
-export type Manifest = { name: string; version: string } & Partial<
+export type Manifest = { name: string; version: string; engines?: { node?: string } } & Partial<
   Record<DependencyField, Record<string, string>>
 >;
 
@@ -132,7 +133,6 @@ const breakingFooterPattern = /^BREAKING[ -]CHANGE:/m;
 const revertedCommitPattern = /^This reverts commit ([0-9a-f]{7,40})\b/gm;
 const revertedPullPattern = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)\s*$/gm;
 const patchTypes = new Set(["feat", "fix", "perf", "refactor", "types", "revert"]);
-const runtimeFields = dependencyFields.filter((field) => field !== "devDependencies");
 const workspacePrefix = "workspace:";
 
 interface Header {
@@ -264,23 +264,6 @@ export function highestLevel(commits: readonly Commit[]): Level | null {
   return null;
 }
 
-function dependencyChanges(source: PackageSource, ranges: Record<string, string>): string[] {
-  const { stableManifest: stable } = source;
-  if (stable === null) return [];
-  return runtimeFields.flatMap((field) => {
-    const before = stable[field] ?? {};
-    const after = source.manifest[field] ?? {};
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-      .filter((name) => !(Object.hasOwn(ranges, name) && isPreviewSpec(after[name] ?? "")) && before[name] !== after[name])
-      .map((name) => {
-        const [from, to] = [before[name], after[name]];
-        if (from === undefined) return `adds ${field} ${name}@${to}`;
-        if (to === undefined) return `removes ${field} ${name}@${from}`;
-        return `moves ${field} ${name} ${from} -> ${to}`;
-      });
-  });
-}
-
 function series(words: readonly string[]): string {
   return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
@@ -322,14 +305,6 @@ type SiblingOutcome =
 
 function packedRange(operator: string, version: string): string {
   return operator === "*" ? version : `${operator}${version}`;
-}
-
-function admits(operator: string, base: string, version: string): boolean {
-  const parts = ({ major, minor, patch }: Version): number[] => [major, minor, patch];
-  const from = parts(requireVersion(base));
-  const to = parts(requireVersion(version));
-  const fixed = operator === "*" ? 3 : operator === "~" ? 2 : from.findIndex((part) => part !== 0) + 1 || 3;
-  return from.slice(0, fixed).every((part, index) => part === to[index]);
 }
 
 /** The version the plan gives a listed sibling: its planned release, or its stable release when it has none. */
@@ -434,28 +409,25 @@ function resolveEntry(source: PackageSource, context: Resolution): Entry {
   const { refusals, ranges, kept, siblings, moves, pins } = resolveDependencies(source, context);
   if (refusals.size > 0) return { status: "refused", source, reasons: [...refusals] };
 
-  const reasons: string[] = [];
-  let level = highestLevel([...source.commits, ...source.notes]);
-  if (level === null) {
-    reasons.push(...dependencyChanges(source, ranges), ...moves);
+  const asked = highestLevel([...source.commits, ...source.notes]);
+  const changes = dependencyChanges(source, ranges);
+  const node = nodeFloors(source);
+  const raised = raisedFloors(source);
+  const reasons = [...changes.filter(({ major }) => major || asked === null).map(({ line }) => line), ...node];
+  if (asked === null) {
     const name = source.manifest.name;
     const held = (context.awaited.get(name) ?? []).filter(({ sha }) => context.contains(name, sha, "head"));
-    reasons.push(...new Set(held.map(({ dependent, spec }) => `${dependent} pins the preview ${spec}`)));
+    reasons.push(...moves, ...new Set(held.map(({ dependent, spec }) => `${dependent} pins the preview ${spec}`)));
     if (pins.some(({ field }) => field !== "devDependencies")) reasons.push("replaces preview pins");
-    if (reasons.length === 0) {
-      return pins.length === 0 ? { status: "unchanged", source, reason: quietReason(source) } : { status: "repin", source, ranges };
-    }
-    level = "patch";
-  }
-  const to =
-    source.stable === null
-      ? source.manifest.version.replace(/-.*$/, "")
-      : bumpVersion(source.stable, level);
-  const raised = raisedFloors(source, level);
-  if (raised.length > 0 && !context.coordinated.has(source.manifest.name)) {
-    return { status: "refused", source, reasons: raised.map(({ refusal }) => refusal) };
   }
   reasons.push(...raised.map(({ line }) => line));
+  if (asked === null && reasons.length === 0) {
+    return pins.length === 0 ? { status: "unchanged", source, reason: quietReason(source) } : { status: "repin", source, ranges };
+  }
+  const breaking = raised.flatMap(({ refusal }) => refusal ?? []);
+  if (breaking.length > 0 && !context.coordinated.has(source.manifest.name)) return { status: "refused", source, reasons: breaking };
+  const level: Level = changes.some(({ major }) => major) || node.length > 0 || raised.length > 0 ? "minor" : (asked ?? "patch");
+  const to = source.stable === null ? source.manifest.version.replace(/-.*$/, "") : bumpVersion(source.stable, level);
   return { status: "release", source, from: source.stable, to, level, reasons, ranges, kept, siblings };
 }
 

@@ -65,7 +65,7 @@ function registerToolingCycleTests(): void {
 
   test("a tooling commit that changes a published runtime dependency field plans a patch that names the change", () => {
     const cases: [string, Partial<Manifest>, Partial<Manifest>, string][] = [
-      ["moved", { dependencies: { mongodb: "^6.21.0" } }, { dependencies: { mongodb: "^7.0.0" } }, "moves dependencies mongodb ^6.21.0 -> ^7.0.0"],
+      ["moved", { dependencies: { mongodb: "^6.21.0" } }, { dependencies: { mongodb: "^6.22.0" } }, "moves dependencies mongodb ^6.21.0 -> ^6.22.0"],
       ["added", {}, { peerDependencies: { "@antelopejs/interface-core": ">=0.6.0 <0.7.0" } }, "adds peerDependencies @antelopejs/interface-core@>=0.6.0 <0.7.0"],
       ["removed", { optionalDependencies: { "@antelopejs/interface-mongodb": ">=0.0.7 <0.1.0" } }, {}, "removes optionalDependencies @antelopejs/interface-mongodb@>=0.0.7 <0.1.0"],
     ];
