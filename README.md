@@ -254,8 +254,14 @@ dependency order.
   `dependencies`, `peerDependencies` or `optionalDependencies` alone makes a
   patch release. A `devDependencies` pin alone makes no release, since npm
   does not install it. The plan lists the package as
-  `repins devDependencies, publishes nothing` with each pin and its range,
+  `repins previews, publishes nothing` with each pin and its range,
   and `go` commits the ranges without a release.
+- The plan also reads each tracked `antelope.config.ts` under the package's
+  directory, such as a playground's. A module source whose `package` is a
+  listed package and whose `version` is a preview pin moves like a
+  `devDependencies` pin, also when no `package.json` pins that package. The
+  plan shows the file on its line, such as
+  `@antelopejs/mongodb 1.8.16-next.266.gc88c5e7 -> >=1.9.0 <1.10.0 in playground/antelope.config.ts`.
 - A pin moves only to a stable release that holds the pinned code. The last
   part of a preview version, `g<short sha>`, names its commit. A dependency the
   plan releases must contain that commit at the head of its default branch. A
@@ -298,12 +304,13 @@ dependency order.
   or does not hold the pinned commit. It also happens when the pin is not an exact version
   or names no commit. A refusal reaches every package that pins a preview of
   the refused one in those fields.
-- A `devDependencies` preview never blocks a release. It moves like any other
+- A `devDependencies` or `antelope.config.ts` preview never blocks a release. It moves like any other
   pin when it can. Otherwise the package keeps it, and the plan gives the
   reason on a line such as
-  `keeps devDependency @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`.
+  `keeps devDependency @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`
+  or `keeps playground/antelope.config.ts @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`.
 - The order follows `dependencies`, `peerDependencies`,
-  `optionalDependencies` and the `devDependencies` that pin a preview. When
+  `optionalDependencies` and the `devDependencies` and `antelope.config.ts` sources that pin a preview. When
   they form a cycle, the plan orders its packages again on the first three
   fields alone. A cycle that remains is refused, and the plan names its
   packages. A left-out package is never part of a cycle.
@@ -373,7 +380,7 @@ A stable run then does the following.
 3. It fails when a value of `dependency-ranges` is not a stable semver range.
    It writes each range into the dependency fields of `package.json` where
    that name holds a preview. A stable spec of the same name in another field
-   stays as it is. It fails when no field holds a preview of the name. It
+   stays as it is. It fails when no field and no tracked `antelope.config.ts` holds a preview of the name. It
    writes the same ranges into every other tracked `package.json` of the
    repository that holds a preview of the name, workspace member or not, so
    every manifest names one range. In each tracked `antelope.config.ts`, it
@@ -448,7 +455,7 @@ keeps working unchanged.
 | Input | Default | Description |
 | ----- | ------- | ----------- |
 | `registry` | required | `public` publishes to npmjs with provenance, `private` to `https://npm.antelopejs.cloud/` with `NPM_ANTELOPE_TOKEN`. Only `release-npm.yml` takes it. |
-| `release-version` | `""` | Stable `M.m.p` version a `workflow_dispatch` run releases. The release train sets it. Empty, a dispatch only moves `devDependencies` pins. A preview ignores it. |
+| `release-version` | `""` | Stable `M.m.p` version a `workflow_dispatch` run releases. The release train sets it. Empty, a dispatch only moves `devDependencies` and `antelope.config.ts` pins. A preview ignores it. |
 | `release-commit` | `""` | Commit SHA a `workflow_dispatch` run releases, 40 hexadecimal characters. The release train sets it to the commit it planned. A stable run fails when the branch moved past it. A preview ignores it. |
 | `dependency-ranges` | `"{}"` | JSON object mapping a dependency name to the stable range that replaces its preview pin. The release train sets it. |
 | `install-core` | `false`, and `true` for `release-npm-private.yml` | Install the AntelopeJS CLI before releasing. |

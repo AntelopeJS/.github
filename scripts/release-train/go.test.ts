@@ -22,7 +22,7 @@ function registerDispatchTests(): void {
       output(),
       `${expectedPlan()}published @antelopejs/interface-database 0.5.0  https://github.com/AntelopeJS/interface-database/actions/runs/100\n` +
         "published @antelopejs/mongodb 1.8.7  https://github.com/AntelopeJS/mongodb/actions/runs/101\n" +
-        "repinned @antelopejs/dms-database devDependencies  https://github.com/AntelopeJS/dms-database/actions/runs/102\n" +
+        "repinned @antelopejs/dms-database previews  https://github.com/AntelopeJS/dms-database/actions/runs/102\n" +
         "published @antelopejs/dms-automation 0.11.2  https://github.com/AntelopeJS/dms/actions/runs/103\n" +
         "Published: @antelopejs/interface-database 0.5.0, @antelopejs/mongodb 1.8.7, @antelopejs/dms-automation 0.11.2.\n" +
         "Repinned, not published: @antelopejs/dms-database.\n",
@@ -42,7 +42,7 @@ function registerDispatchTests(): void {
       [
         "failed @antelopejs/mongodb 1.8.7 (failure)  https://github.com/AntelopeJS/mongodb/actions/runs/101",
         "Published: @antelopejs/interface-database 0.5.0.",
-        "Not published: @antelopejs/mongodb 1.8.7, @antelopejs/dms-database devDependencies.",
+        "Not published: @antelopejs/mongodb 1.8.7, @antelopejs/dms-database previews.",
         "Fix the failure, then run go again to continue.",
         "",
       ].join("\n"),
@@ -57,7 +57,7 @@ function registerDispatchTests(): void {
       [
         "failed @antelopejs/mongodb 1.8.7 after npm published it (failure)  https://github.com/AntelopeJS/mongodb/actions/runs/101",
         "Published: @antelopejs/interface-database 0.5.0, @antelopejs/mongodb 1.8.7.",
-        "Not published: @antelopejs/dms-database devDependencies.",
+        "Not published: @antelopejs/dms-database previews.",
         "Run go again: the stable run writes the release commit, tag and GitHub release of @antelopejs/mongodb 1.8.7 without publishing it again, then the train continues. If its tag is on the default branch already, only its GitHub release is missing.",
         "",
       ].join("\n"),
@@ -71,9 +71,9 @@ function registerDispatchTests(): void {
     assert.equal(
       errors(),
       [
-        "failed @antelopejs/dms-database devDependencies (failure)  https://github.com/AntelopeJS/dms-database/actions/runs/102",
+        "failed @antelopejs/dms-database previews (failure)  https://github.com/AntelopeJS/dms-database/actions/runs/102",
         "Published: @antelopejs/interface-database 0.5.0, @antelopejs/mongodb 1.8.7.",
-        "Not published: @antelopejs/dms-database devDependencies.",
+        "Not published: @antelopejs/dms-database previews.",
         "Fix the failure, then run go again to continue.",
         "",
       ].join("\n"),

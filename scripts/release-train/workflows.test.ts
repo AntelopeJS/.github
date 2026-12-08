@@ -144,10 +144,10 @@ describe("release-npm.yml", () => {
     assert.equal(runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: "{}" }).outputs, "");
     const stable = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: '{"@antelopejs/core":">=0.7.0 <0.8.0"}' });
     assert.equal(stable.status, 1);
-    assert.match(stable.stderr, /does not pin to a preview: @antelopejs\/core$/m);
+    assert.match(stable.stderr, /pins to a preview: @antelopejs\/core$/m);
     const absent = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: '{"@antelopejs/nope":"~1.0.0"}' });
     assert.equal(absent.status, 1);
-    assert.match(absent.stderr, /does not pin to a preview: @antelopejs\/nope$/m);
+    assert.match(absent.stderr, /pins to a preview: @antelopejs\/nope$/m);
     for (const range of ["file:../x", "github:AntelopeJS/x#next", "0.7.0-next.1.gabc1234", "latest", `${Array.from({ length: 40 }, () => "1").join("      ")}!`]) {
       const invalid = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/core": range }) });
       assert.deepEqual([invalid.status, invalid.stderr], [1, `dependency-ranges must map each name to a stable version range:\n@antelopejs/core ${range}\n`]);

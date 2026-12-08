@@ -37,6 +37,14 @@ export type Manifest = { name: string; version: string; engines?: { node?: strin
   Record<DependencyField, Record<string, string>>
 >;
 
+/** A module source of an `antelope.config.ts` that loads a preview, such as a playground's. */
+export interface ConfigPin {
+  /** The config's path from the package directory. */
+  file: string;
+  name: string;
+  spec: string;
+}
+
 /** What the IO layer reads from one checkout at its default branch, which holds every stable tag. */
 export interface PackageSource {
   slug: string;
@@ -55,14 +63,18 @@ export interface PackageSource {
   requirements: Requirement[];
   /** The same ranges at the stable tag, or none when there is no stable tag. */
   stableRequirements: Requirement[];
+  /** The previews the `antelope.config.ts` files under the directory load at the head. */
+  configPins: ConfigPin[];
   /** The commits on the default branch since the stable tag. */
   commits: Commit[];
   /** The commits of the tasks this release ships, read from the heads of the pull requests merged since the stable tag. */
   notes: Commit[];
 }
 
-/** A devDependency preview pin that a release keeps, with the reason it cannot move to a stable range. */
+/** A preview pin npm does not install that a release keeps, with the reason it cannot move to a stable range. */
 export interface KeptPin {
+  /** `devDependency`, or the path of the `antelope.config.ts` that loads it. */
+  where: string;
   name: string;
   spec: string;
   reason: string;
@@ -89,7 +101,7 @@ export type Entry =
       siblings: Sibling[];
     }
   | {
-      /** Only devDependency preview pins moved to a stable range: a commit rewrites them, and nothing is published. */
+      /** Only preview pins npm does not install moved to a stable range: a commit rewrites them, and nothing is published. */
       status: "repin";
       source: PackageSource;
       ranges: Record<string, string>;
@@ -106,7 +118,7 @@ export type Entry =
 /** The entry of a package this plan releases. */
 export type Release = Extract<Entry, { status: "release" }>;
 
-/** The entry of a package whose devDependency pins this plan rewrites without a release. */
+/** The entry of a package whose devDependency and config pins this plan rewrites without a release. */
 export type Repin = Extract<Entry, { status: "repin" }>;
 
 /** An entry the train dispatches a run of `release.yml` for. */
@@ -200,14 +212,11 @@ function dependenciesOf(manifest: Manifest): Dependency[] {
 }
 
 function edgesOf(source: PackageSource, targets: ReadonlySet<string>, runtimeOnly: boolean): string[] {
-  return dependenciesOf(source.manifest)
-    .filter(
-      ({ field, name, spec }) =>
-        targets.has(name) &&
-        name !== source.manifest.name &&
-        (field !== "devDependencies" || (!runtimeOnly && isPreviewSpec(spec))),
-    )
+  const manifestEdges = dependenciesOf(source.manifest)
+    .filter(({ field, spec }) => field !== "devDependencies" || (!runtimeOnly && isPreviewSpec(spec)))
     .map(({ name }) => name);
+  const configEdges = runtimeOnly ? [] : source.configPins.map(({ name }) => name);
+  return [...manifestEdges, ...configEdges].filter((name) => targets.has(name) && name !== source.manifest.name);
 }
 
 /** Where Tarjan's walk first reached a package, and the lowest index reachable from it. */
@@ -335,7 +344,7 @@ function resolveSibling(source: PackageSource, { field, name, spec }: Dependency
   return { range: packedRange(range, version), published };
 }
 
-function resolvePin({ name, spec }: Dependency, context: Resolution): PinOutcome {
+function resolvePin({ name, spec }: Pick<Dependency, "name" | "spec">, context: Resolution): PinOutcome {
   const version = parseVersion(spec);
   if (version === null) return { reason: "which is not an exact version" };
   const sha = commitIdentifierPattern.exec(version.prerelease?.split(".").at(-1) ?? "")?.[1];
@@ -366,7 +375,8 @@ interface DependencyResolution {
   kept: KeptPin[];
   siblings: Sibling[];
   moves: string[];
-  pins: Dependency[];
+  /** Whether a preview pin npm installs moves to a stable range. */
+  movesRuntimePin: boolean;
 }
 
 function resolveDependencies(source: PackageSource, context: Resolution): DependencyResolution {
@@ -375,7 +385,7 @@ function resolveDependencies(source: PackageSource, context: Resolution): Depend
   const kept: KeptPin[] = [];
   const siblings: Sibling[] = [];
   const moves: string[] = [];
-  const pins: Dependency[] = [];
+  let movesRuntimePin = false;
   for (const dependency of dependenciesOf(source.manifest)) {
     const { field, name, spec } = dependency;
     if (field !== "devDependencies" && spec.startsWith(workspacePrefix)) {
@@ -399,15 +409,20 @@ function resolveDependencies(source: PackageSource, context: Resolution): Depend
     const outcome = resolvePin(dependency, context);
     if ("range" in outcome) {
       ranges[name] = outcome.range;
-      pins.push(dependency);
-    } else if (field === "devDependencies") kept.push({ name, spec, reason: outcome.reason });
+      movesRuntimePin ||= field !== "devDependencies";
+    } else if (field === "devDependencies") kept.push({ where: "devDependency", name, spec, reason: outcome.reason });
     else refusals.add(`depends on preview ${name}@${spec}, ${outcome.reason}`);
   }
-  return { refusals, ranges, kept, siblings, moves, pins };
+  for (const pin of source.configPins) {
+    const outcome = resolvePin(pin, context);
+    if ("range" in outcome) ranges[pin.name] = outcome.range;
+    else kept.push({ where: pin.file, name: pin.name, spec: pin.spec, reason: outcome.reason });
+  }
+  return { refusals, ranges, kept, siblings, moves, movesRuntimePin };
 }
 
 function resolveEntry(source: PackageSource, context: Resolution): Entry {
-  const { refusals, ranges, kept, siblings, moves, pins } = resolveDependencies(source, context);
+  const { refusals, ranges, kept, siblings, moves, movesRuntimePin } = resolveDependencies(source, context);
   if (refusals.size > 0) return { status: "refused", source, reasons: [...refusals] };
 
   const asked = highestLevel([...source.commits, ...source.notes]);
@@ -419,11 +434,11 @@ function resolveEntry(source: PackageSource, context: Resolution): Entry {
     const name = source.manifest.name;
     const held = (context.awaited.get(name) ?? []).filter(({ sha }) => context.contains(name, sha, "head"));
     reasons.push(...moves, ...new Set(held.map(({ dependent, spec }) => `${dependent} pins the preview ${spec}`)));
-    if (pins.some(({ field }) => field !== "devDependencies")) reasons.push("replaces preview pins");
+    if (movesRuntimePin) reasons.push("replaces preview pins");
   }
   reasons.push(...raised.map(({ line }) => line));
   if (asked === null && reasons.length === 0) {
-    return pins.length === 0 ? { status: "unchanged", source, reason: quietReason(source) } : { status: "repin", source, ranges };
+    return Object.keys(ranges).length === 0 ? { status: "unchanged", source, reason: quietReason(source) } : { status: "repin", source, ranges };
   }
   const breaking = raised.flatMap(({ refusal }) => refusal ?? []);
   if (breaking.length > 0 && !context.coordinated.has(source.manifest.name)) return { status: "refused", source, reasons: breaking };
@@ -499,7 +514,12 @@ function specOf(manifest: Manifest, name: string): string {
 }
 
 function rangeLines(entry: Run): string[] {
-  return Object.entries(entry.ranges).map(([name, range]) => `     ${name} ${specOf(entry.source.manifest, name)} -> ${range}`);
+  const { manifest, configPins } = entry.source;
+  return Object.entries(entry.ranges).flatMap(([name, range]) => {
+    const spec = specOf(manifest, name);
+    if (spec !== "") return [`     ${name} ${spec} -> ${range}`];
+    return configPins.filter((pin) => pin.name === name).map((pin) => `     ${name} ${pin.spec} -> ${range} in ${pin.file}`);
+  });
 }
 
 function renderEntry(entry: Entry, position: number): string[] {
@@ -512,7 +532,7 @@ function renderEntry(entry: Entry, position: number): string[] {
   }
   if (entry.status === "repin") {
     return [
-      `${position}. ${manifest.name} repins devDependencies, publishes nothing  ${location(entry.source)}`,
+      `${position}. ${manifest.name} repins previews, publishes nothing  ${location(entry.source)}`,
       ...rangeLines(entry),
     ];
   }
@@ -525,7 +545,7 @@ function renderEntry(entry: Entry, position: number): string[] {
     ...entry.reasons.map((reason) => `     ${reason}`),
     ...rangeLines(entry),
     ...entry.siblings.map(({ name, spec, range }) => `     ${name} ${spec} -> ${range}`),
-    ...entry.kept.map(({ name, spec, reason }) => `     keeps devDependency ${name}@${spec}, ${reason}`),
+    ...entry.kept.map(({ where, name, spec, reason }) => `     keeps ${where} ${name}@${spec}, ${reason}`),
   ];
 }
 

@@ -124,7 +124,7 @@ function buildPlan(command: Command, system: System): Plan {
 }
 
 function label(entry: Run): string {
-  return `${entry.source.manifest.name} ${entry.status === "release" ? entry.to : "devDependencies"}`;
+  return `${entry.source.manifest.name} ${entry.status === "release" ? entry.to : "previews"}`;
 }
 
 function list(runs: readonly Run[]): string {
