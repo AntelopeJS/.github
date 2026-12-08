@@ -958,7 +958,7 @@ labels:
 | --- | ----- |
 | A draft pull request, the `none` tier | none |
 | A ready pull request, a push to a branch other than the default | the `@smoke` tests, in one `E2E` job, with `--grep @smoke` |
-| A pull request labelled `ci:full` or with `CI_SELECTION` `full`, the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
+| A pull request in the `full` tier (labelled `ci:full`, with `CI_SELECTION` `full`, or changing a lockfile or a package.json), the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
 
 Each `E2E` job installs with `pnpm install --frozen-lockfile`, runs
 `setup-commands`, restores `~/.cache/ms-playwright` and `e2e-cache-paths` under

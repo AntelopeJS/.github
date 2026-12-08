@@ -14,14 +14,12 @@ interface Event {
   tier: string;
   event: string;
   draft?: boolean;
-  label?: boolean;
-  selection?: string;
   shards?: string;
 }
 
-const pick = ({ tier, event, draft = false, label = false, selection = "", shards = "3" }: Event) => {
+const pick = ({ tier, event, draft = false, shards = "3" }: Event) => {
   writeFileSync(summary, "");
-  const result = runStep(ciNode, pickStep, root, { TIER: tier, EVENT: event, DRAFT: event === "pull_request" ? String(draft) : "", FULL_LABEL: String(label), SELECTION: selection, SHARDS: shards, GITHUB_STEP_SUMMARY: summary });
+  const result = runStep(ciNode, pickStep, root, { TIER: tier, EVENT: event, DRAFT: event === "pull_request" ? String(draft) : "", SHARDS: shards, GITHUB_STEP_SUMMARY: summary });
   return { status: result.status, stderr: result.stderr, outputs: outputsOf(result.outputs) };
 };
 
@@ -45,16 +43,14 @@ describe("ci-node.yml e2e", () => {
     for (const job of ["e2e-suite", "e2e", "e2e-report"]) assert.doesNotMatch(/^ {4}name: (.*)$/m.exec(jobText(job))?.[1] ?? "", /\$\{\{|^checks$/, job);
   });
 
-  test("a draft and the none tier run no e2e test, a ready pull request and a push the @smoke ones, and the ci:full label, CI_SELECTION full, the merge queue, the nightly and a manual run every one", () => {
+  test("a draft and the none tier run no e2e test, a ready pull request and a push the @smoke ones, and a full-tier pull request, the merge queue, the nightly and a manual run every one", () => {
     assert.equal(suiteOf({ tier: "fast", event: "pull_request", draft: true }), "none");
-    assert.equal(suiteOf({ tier: "full", event: "pull_request", draft: true, label: true }), "none", "a draft runs nothing, labelled or not");
+    assert.equal(suiteOf({ tier: "full", event: "pull_request", draft: true }), "none", "a draft runs nothing, whatever its tier");
     assert.equal(suiteOf({ tier: "none", event: "pull_request" }), "none", "a Renovate commit that only records the module locks of a passed run");
     assert.equal(suiteOf({ tier: "none", event: "push" }), "none", "a push to the default branch");
     assert.equal(suiteOf({ tier: "fast", event: "pull_request" }), "smoke");
-    assert.equal(suiteOf({ tier: "full", event: "pull_request" }), "smoke", "a pull request that changes the lockfile is in the full tier, and still runs the @smoke tests");
+    assert.equal(suiteOf({ tier: "full", event: "pull_request" }), "full", "a pull request in the full tier, by a lockfile change, the ci:full label or CI_SELECTION full, runs every test");
     assert.equal(suiteOf({ tier: "full", event: "push" }), "smoke");
-    assert.equal(suiteOf({ tier: "full", event: "pull_request", label: true }), "full");
-    assert.equal(suiteOf({ tier: "full", event: "pull_request", selection: "full" }), "full");
     assert.equal(suiteOf({ tier: "queue", event: "merge_group" }), "full");
     assert.equal(suiteOf({ tier: "nightly", event: "schedule" }), "full");
     assert.equal(suiteOf({ tier: "full", event: "workflow_dispatch" }), "full");
