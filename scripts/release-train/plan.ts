@@ -37,7 +37,7 @@ export type Manifest = { name: string; version: string; engines?: { node?: strin
   Record<DependencyField, Record<string, string>>
 >;
 
-/** A module source of an `antelope.config.ts` that loads a preview, such as a playground's. */
+/** A module source of an `antelope.config.ts` or `antelope.test.ts` that loads a preview, such as a playground's. */
 export interface ConfigPin {
   /** The config's path from the package directory. */
   file: string;
@@ -73,7 +73,7 @@ export interface PackageSource {
 
 /** A preview pin npm does not install that a release keeps, with the reason it cannot move to a stable range. */
 export interface KeptPin {
-  /** `devDependency`, or the path of the `antelope.config.ts` that loads it. */
+  /** `devDependency`, or the path of the `antelope.config.ts` or `antelope.test.ts` that loads it. */
   where: string;
   name: string;
   spec: string;

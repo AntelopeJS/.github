@@ -520,7 +520,7 @@ jobs:
           const tracked = (name) => top === null ? [] : git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
           const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
           const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
-          const configs = tracked('antelope.config.ts').map((file) => [file, fs.readFileSync(file, 'utf8')])
+          const configs = [...tracked('antelope.config.ts'), ...tracked('antelope.test.ts')].map((file) => [file, fs.readFileSync(file, 'utf8')])
           const configPins = configs.flatMap(([file, config]) => (config.match(/\{[^{}]*\}/g) ?? []).flatMap((source) => {
             const name = sourcePackage.exec(source)?.[2]
             const spec = sourceVersion.exec(source)?.[3] ?? ''
@@ -529,12 +529,12 @@ jobs:
           const names = Object.keys(ranges)
           const missing = names.filter((name) => previewFields(name).length === 0 && !configPins.some((pin) => pin.name === name))
           if (missing.length) {
-            console.error(`dependency-ranges names packages that neither package.json nor a tracked antelope.config.ts pins to a preview: ${missing.join(', ')}`)
+            console.error(`dependency-ranges names packages that neither package.json nor a tracked antelope.config.ts or antelope.test.ts pins to a preview: ${missing.join(', ')}`)
             process.exit(1)
           }
           const runtime = names.filter((name) => previewFields(name).some((field) => field !== 'devDependencies'))
           if (process.env.MODE === 'repin' && (names.length === 0 || runtime.length)) {
-            console.error(`A dispatch without release-version publishes nothing, so it only moves devDependency and antelope.config.ts preview pins to the ranges of dependency-ranges${runtime.length ? `, and a runtime pin needs a release: ${runtime.join(', ')}` : ''}`)
+            console.error(`A dispatch without release-version publishes nothing, so it only moves devDependency, antelope.config.ts and antelope.test.ts preview pins to the ranges of dependency-ranges${runtime.length ? `, and a runtime pin needs a release: ${runtime.join(', ')}` : ''}`)
             process.exit(1)
           }
           if (names.length) {
@@ -562,8 +562,31 @@ jobs:
               const pinned = config.replace(/\{[^{}]*\}/g, pinSource)
               if (pinned !== config) fs.writeFileSync(file, pinned)
             }
-            for (const { file, name, spec } of configPins.filter((pin) => Object.hasOwn(ranges, pin.name))) {
-              fs.rmSync(path.join(path.dirname(file), 'antelope-lock', `${name}@${spec}`), { recursive: true, force: true })
+            const lockFolder = (file) => {
+              let folder = path.dirname(file)
+              if (path.basename(file) === 'antelope.test.ts') {
+                while (folder !== top && !fs.existsSync(path.join(folder, 'package.json'))) folder = path.dirname(folder)
+              }
+              return folder
+            }
+            const moved = configPins.filter((pin) => Object.hasOwn(ranges, pin.name))
+            for (const { file, name, spec } of moved) {
+              fs.rmSync(path.join(lockFolder(file), 'antelope-lock', `${name}@${spec}`), { recursive: true, force: true })
+            }
+            const tested = new Map()
+            for (const { file, name } of moved.filter((pin) => path.basename(pin.file) === 'antelope.test.ts')) {
+              const folder = lockFolder(file)
+              tested.set(folder, new Set([...(tested.get(folder) ?? []), name]))
+            }
+            for (const [index, [folder, moduleNames]] of [...tested].entries()) {
+              if (git(['ls-files', '--', 'antelope-lock'], folder) === '') continue
+              const project = path.join(process.env.RUNNER_TEMP, 'test-module-locks', String(index))
+              const modules = Object.fromEntries([...moduleNames].map((name, at) => [`module-${at}`, { source: { type: 'package', package: name, version: ranges[name] } }]))
+              fs.mkdirSync(project, { recursive: true })
+              fs.mkdirSync(path.join(folder, 'antelope-lock'), { recursive: true })
+              fs.symlinkSync(path.join(folder, 'antelope-lock'), path.join(project, 'antelope-lock'))
+              fs.writeFileSync(path.join(project, 'antelope.config.ts'), `export default ${JSON.stringify({ name: 'test-module-locks', modules }, null, 2)}\n`)
+              fs.writeFileSync(path.join(project, 'module'), path.relative(top, folder) || '.')
             }
             const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `message=fix(deps): depend on the stable ${list}\n`)
@@ -657,7 +680,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Record the module lock of each project whose antelope.config.ts pin moved
+      - name: Record the module lock of each project whose antelope.config.ts or antelope.test.ts pin moved
         if: steps.ranges.outputs.message != ''
         env:
           MODE: ${{ steps.mode.outputs.mode }}
@@ -665,28 +688,34 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}
         run: |
           set -euo pipefail
-          projects=()
+          builds=()
           while IFS= read -r -d '' config; do
             project=$(dirname "$config")
             if [ -n "$(git ls-files -- "$project/antelope-lock")" ]; then
-              projects+=("$project")
+              builds+=("$project" "$project")
             fi
           done < <(git diff -z --name-only -- ':(glob)**/antelope.config.ts')
-          [ "${#projects[@]}" -gt 0 ] || exit 0
+          for project in "$RUNNER_TEMP"/test-module-locks/*; do
+            [ ! -f "$project/module" ] || builds+=("$(cat "$project/module")" "$project")
+          done
+          [ "${#builds[@]}" -gt 0 ] || exit 0
           if [ "$MODE" = repin ]; then
             pnpm --dir "$INSTALL_DIRECTORY" install --frozen-lockfile --ignore-scripts --reporter=silent
           fi
-          for project in "${projects[@]}"; do
-            folder=$project
+          set -- "${builds[@]}"
+          while [ "$#" -gt 0 ]; do
+            module=$1 project=$2
+            shift 2
+            folder=$module
             until [ -x "$folder/node_modules/.bin/ajs" ]; do
               if [ "$folder" = . ]; then
-                echo "::warning::No node_modules/.bin/ajs in $project or a folder above it, so this run records no module lock there and the module locks refresh records it."
+                echo "::warning::No node_modules/.bin/ajs in $module or a folder above it, so this run records no module lock there and the module locks refresh records it."
                 continue 2
               fi
               folder=$(dirname "$folder")
             done
             "$folder/node_modules/.bin/ajs" project build --modules-only -p "$project" < /dev/null >&2 ||
-              echo "::warning::ajs project build --modules-only -p $project failed, so this run records no module lock there and the module locks refresh records it."
+              echo "::warning::ajs project build --modules-only -p $project failed, so this run records no module lock in $module and the module locks refresh records it."
           done
 
       - name: Stage stable dependencies
@@ -695,7 +724,7 @@ jobs:
           LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
           git add --update -- ':(glob)**/package.json'
-          git ls-files -z -- ':(glob)**/antelope.config.ts' | xargs -0 -r git add --update --
+          git ls-files -z -- ':(glob)**/antelope.config.ts' ':(glob)**/antelope.test.ts' | xargs -0 -r git add --update --
           git ls-files -z --modified --deleted --others --exclude-standard -- ':(glob)**/antelope-lock/**' | xargs -0 -r git add --all --
           git add -- "$LOCKFILE"
           git add --update -- ':(glob)**/pnpm-lock.yaml'

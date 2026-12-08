@@ -164,11 +164,12 @@ function readRequirements(system: System, repository: string, revision: string |
 }
 
 /**
- * The previews the module sources of every tracked `antelope.config.ts` under the directory load at a revision: each
- * innermost `{ ... }` that names a `package` and a preview `version`, as the stable run's "Apply dependency ranges" step reads them.
+ * The previews the module sources of every tracked `antelope.config.ts` and `antelope.test.ts` under the directory load
+ * at a revision: each innermost `{ ... }` that names a `package` and a preview `version`, as the stable run's "Apply
+ * dependency ranges" step reads them.
  */
 function readConfigPins(system: System, repository: string, revision: string, place: Place): ConfigPin[] {
-  return trackedFiles(system, repository, revision, place, "antelope.config.ts").flatMap(({ file, text }) =>
+  return ["antelope.config.ts", "antelope.test.ts"].flatMap((name) => trackedFiles(system, repository, revision, place, name)).flatMap(({ file, text }) =>
     [...text.matchAll(configBlockPattern)].flatMap(([block]) => {
       const name = sourcePackagePattern.exec(block)?.[2];
       const spec = sourceVersionPattern.exec(block)?.[2];

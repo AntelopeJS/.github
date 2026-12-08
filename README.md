@@ -256,8 +256,9 @@ dependency order.
   does not install it. The plan lists the package as
   `repins previews, publishes nothing` with each pin and its range,
   and `go` commits the ranges without a release.
-- The plan also reads each tracked `antelope.config.ts` under the package's
-  directory, such as a playground's. A module source whose `package` is a
+- The plan also reads each tracked `antelope.config.ts` and `antelope.test.ts`
+  under the package's directory, such as a playground's or a module's test
+  configuration. A module source whose `package` is a
   listed package and whose `version` is a preview pin moves like a
   `devDependencies` pin, also when no `package.json` pins that package. The
   plan shows the file on its line, such as
@@ -304,13 +305,13 @@ dependency order.
   or does not hold the pinned commit. It also happens when the pin is not an exact version
   or names no commit. A refusal reaches every package that pins a preview of
   the refused one in those fields.
-- A `devDependencies` or `antelope.config.ts` preview never blocks a release. It moves like any other
+- A `devDependencies`, `antelope.config.ts` or `antelope.test.ts` preview never blocks a release. It moves like any other
   pin when it can. Otherwise the package keeps it, and the plan gives the
   reason on a line such as
   `keeps devDependency @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`
   or `keeps playground/antelope.config.ts @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`.
 - The order follows `dependencies`, `peerDependencies`,
-  `optionalDependencies` and the `devDependencies` and `antelope.config.ts` sources that pin a preview. When
+  `optionalDependencies` and the `devDependencies`, `antelope.config.ts` and `antelope.test.ts` sources that pin a preview. When
   they form a cycle, the plan orders its packages again on the first three
   fields alone. A cycle that remains is refused, and the plan names its
   packages. A left-out package is never part of a cycle.
@@ -380,14 +381,16 @@ A stable run then does the following.
 3. It fails when a value of `dependency-ranges` is not a stable semver range.
    It writes each range into the dependency fields of `package.json` where
    that name holds a preview. A stable spec of the same name in another field
-   stays as it is. It fails when no field and no tracked `antelope.config.ts` holds a preview of the name. It
+   stays as it is. It fails when no field and no tracked `antelope.config.ts` or `antelope.test.ts` holds a preview of the name. It
    writes the same ranges into every other tracked `package.json` of the
    repository that holds a preview of the name, workspace member or not, so
-   every manifest names one range. In each tracked `antelope.config.ts`, it
-   writes the range into the `version` of a module source whose `package` is
-   that name and whose `version` is a preview, so a project loads the module
-   at the range its manifests name, and deletes the
-   `antelope-lock/<name>@<preview>/` folder next to it.
+   every manifest names one range. In each tracked `antelope.config.ts` and
+   `antelope.test.ts`, it writes the range into the `version` of a module
+   source whose `package` is that name and whose `version` is a preview, so a
+   project loads the module at the range its manifests name. It deletes the
+   `antelope-lock/<name>@<preview>/` folder next to that `antelope.config.ts`,
+   or next to the closest `package.json` above that `antelope.test.ts`, where
+   `ajs module test` records the locks of a test configuration.
 4. It fails when `dependencies`, `peerDependencies` or `optionalDependencies`
    still hold a prerelease spec, or a spec that does not resolve from the
    registry other than `workspace:`. A `devDependencies` preview gives a
@@ -400,10 +403,15 @@ A stable run then does the following.
    `antelope.config.ts` it wrote and that commits an `antelope-lock/` folder,
    it runs `ajs project build --modules-only` with the `node_modules/.bin/ajs`
    of that folder or the closest folder above it, which records the
-   [module lock](#module-locks) of the stable version. When that `ajs` is
-   missing or fails, it warns and the [module locks
+   [module lock](#module-locks) of the stable version. For a module whose
+   `antelope.test.ts` it wrote and whose folder commits an `antelope-lock/`
+   folder, it runs the same build on a project under `$RUNNER_TEMP` that
+   loads only the moved packages at their ranges and whose `antelope-lock/`
+   links to the module's, since no `ajs` command installs the modules of a
+   test configuration without running its tests. When
+   that `ajs` is missing or fails, it warns and the [module locks
    refresh](#module-locks-refresh) records the lock instead. It stages each
-   `package.json` and `antelope.config.ts` it wrote, the `antelope-lock/`
+   `package.json`, `antelope.config.ts` and `antelope.test.ts` it wrote, the `antelope-lock/`
    files it deleted or wrote and the lockfile, so the release commit holds
    them and npm records `release-commit` as the `gitHead` of the version.
 6. It writes the release notes of the cycle in changelogen's format: the
@@ -444,7 +452,7 @@ A dispatch without `release-version` is a repin run. It needs `release-commit`
 and refuses a branch that moved past it, like a stable run. It refuses a
 `dependency-ranges` that is empty or names a preview in `dependencies`,
 `peerDependencies` or `optionalDependencies`, which only a release may move.
-It writes the ranges into every `package.json` and `antelope.config.ts` as step 3 does, updates the lockfile
+It writes the ranges into every `package.json`, `antelope.config.ts` and `antelope.test.ts` as step 3 does, updates the lockfile
 with `pnpm install --lockfile-only`, records the module locks as step 5 does
 after a `pnpm install --frozen-lockfile --ignore-scripts` when there is one to
 record, pushes the same
@@ -465,7 +473,7 @@ keeps working unchanged.
 | Input | Default | Description |
 | ----- | ------- | ----------- |
 | `registry` | required | `public` publishes to npmjs with provenance, `private` to `https://npm.antelopejs.cloud/` with `NPM_ANTELOPE_TOKEN`. Only `release-npm.yml` takes it. |
-| `release-version` | `""` | Stable `M.m.p` version a `workflow_dispatch` run releases. The release train sets it. Empty, a dispatch only moves `devDependencies` and `antelope.config.ts` pins. A preview ignores it. |
+| `release-version` | `""` | Stable `M.m.p` version a `workflow_dispatch` run releases. The release train sets it. Empty, a dispatch only moves `devDependencies`, `antelope.config.ts` and `antelope.test.ts` pins. A preview ignores it. |
 | `release-commit` | `""` | Commit SHA a `workflow_dispatch` run releases, 40 hexadecimal characters. The release train sets it to the commit it planned. A stable run fails when the branch moved past it. A preview ignores it. |
 | `dependency-ranges` | `"{}"` | JSON object mapping a dependency name to the stable range that replaces its preview pin. The release train sets it. |
 | `install-core` | `false`, and `true` for `release-npm-private.yml` | Install the AntelopeJS CLI before releasing. |
