@@ -173,6 +173,14 @@ package does not count either, so a root package beside `packages/*` gets
 only its own commits. Each numbered line of the plan names the repository and
 the commit it read, such as `AntelopeJS/mongodb@3f9a2c1`.
 
+A package with no stable tag releases its first version from the version of
+its `package.json` without its prerelease part: `0.0.0`, `0.0.1`, `0.2.0` and
+`0.2.0-0` start at `0.0.0`, `0.0.1`, `0.2.0` and `0.2.0`. Set the starting
+version in `package.json` before the first release; no placeholder version, no
+manual bump and no second pull request is needed. A stable run whose
+`package.json` already holds that version writes it as a prerelease of itself
+first, so release-it bumps it instead of stopping on `Version not changed`.
+
 The merge queue lands each pull request on the default branch as one squash
 commit, so the plan lists the commits of the cycle instead. It reads the last
 100 pull requests merged into the default branch. A pull request merged since

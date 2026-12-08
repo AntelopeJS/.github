@@ -983,5 +983,15 @@ jobs:
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
 
+          node <<'NODE'
+          const fs = require('node:fs')
+          const text = fs.readFileSync('package.json', 'utf8')
+          const manifest = JSON.parse(text)
+          if (manifest.version === process.env.RELEASE_VERSION) {
+            const indent = /^[\t ]+(?=\S)/m.exec(text)?.[0] ?? 2
+            fs.writeFileSync('package.json', `${JSON.stringify({ ...manifest, version: `${manifest.version}-0` }, null, indent)}${text.endsWith('\n') ? '\n' : ''}`)
+          }
+          NODE
+
           prerelease_tags='*.*.*-*'
           pnpm exec release-it --config "$RUNNER_TEMP/release-it.json" --ci --verbose "--git.requireBranch=$GITHUB_REF_NAME" "--git.tagExclude=$prerelease_tags" "--increment=$RELEASE_VERSION"
