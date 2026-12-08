@@ -1,0 +1,26 @@
+name: CI gates
+description: Run gates of antelopejs-ci, the entry point a repository runs before it pushes, with the inputs ci-node.yml received
+
+inputs:
+  gates:
+    description: Space-separated gates to run, such as docs or skills
+    required: true
+  ci-inputs:
+    description: The toJSON(inputs) of ci-node.yml, which the gates read in place of the caller's workflow
+    required: true
+  diff-base:
+    description: The commit the change is compared with; empty compares with HEAD^1
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run the gates
+      shell: bash
+      env:
+        GATES: ${{ inputs.gates }}
+        ANTELOPEJS_CI_INPUTS: ${{ inputs.ci-inputs }}
+        ANTELOPEJS_DIFF_BASE: ${{ inputs.diff-base || 'HEAD^1' }}
+      run: |
+        read -ra gates <<< "$GATES"
+        node "$GITHUB_ACTION_PATH/../../../scripts/ci-gates/bin.mjs" "${gates[@]}"

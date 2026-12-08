@@ -27,15 +27,15 @@ export PATH="$tools/node_modules/.bin:$tools/shellcheck-v0.11.0:$PATH"
 
 ## What to run for your change
 
-`<dir>` is the `scripts/` folder that owns the change: `ci-metrics`, `ci-tier`, `ci-verdict`, `module-locks` or `release-train`. Each test row runs one file with at most 4 workers. Name the test file next to the code you changed.
+`<dir>` is the `scripts/` folder that owns the change: `ci-gates`, `ci-metrics`, `ci-tier`, `ci-verdict`, `module-locks` or `release-train`. Each test row runs one file with at most 4 workers. Name the test file next to the code you changed.
 
 | Change | Command |
 | --- | --- |
-| A TypeScript file under `scripts/` | `pnpm exec oxlint <files>` then `tsc -p scripts/<dir>/tsconfig.json --typeRoots "$tools/node_modules/@types"` |
+| A TypeScript file under `scripts/`, or `scripts/ci-gates/*.mjs` | `pnpm exec oxlint <files>` then `tsc -p scripts/<dir>/tsconfig.json --typeRoots "$tools/node_modules/@types"` |
 | A test or source of `release-train` | `RELEASE_IT="$tools/node_modules/release-it/bin/release-it.js" node --test --test-concurrency=4 scripts/release-train/<file>.test.ts` |
 | A test or source of `module-locks` | `LOG_LEVEL=warn RENOVATE_MODULES="$tools/node_modules" node --test --test-concurrency=4 scripts/module-locks/<file>.test.ts` |
 | A test or source of `ci-tier` | `PNPM="$tools/pnpm10/node_modules/.bin/pnpm" node --test --test-concurrency=4 scripts/ci-tier/<file>.test.ts` |
-| A test or source of `ci-metrics` or `ci-verdict` | `node --test --test-concurrency=4 scripts/<dir>/<file>.test.ts` |
+| A test or source of `ci-gates`, `ci-metrics` or `ci-verdict` | `node --test --test-concurrency=4 scripts/<dir>/<file>.test.ts` |
 | A workflow under `.github/workflows/` | Lint: `"$tools/actionlint" <files>`, adding `-ignore SC2016` only for `ci-node.yml` and `ci-tier-checks.yml`, as `ci-tier-checks.yml` does. Test: `RELEASE_IT="$tools/node_modules/release-it/bin/release-it.js" node --test --test-concurrency=4 'scripts/release-train/workflows*.test.ts' scripts/release-train/caller.test.ts`, which read every workflow (runners, gates, publish steps, app tokens and their permissions). Then run each test that names the file, `grep -l '<file>.yml' scripts/*/*.test.ts`, with its folder's row: `ci-node.yml` alone is read by tests in `ci-tier`, `ci-verdict`, `module-locks` and `release-train`. |
 | `scripts/release-train/frozen-caller.yml` | `RELEASE_IT="$tools/node_modules/release-it/bin/release-it.js" node --test --test-concurrency=4 scripts/release-train/caller.test.ts` |
 | `renovate.json5` | `LOG_LEVEL=warn renovate-config-validator --strict --no-global renovate.json5`, then the `module-locks` row with `renovate-preset.test.ts` |
@@ -52,7 +52,7 @@ No test needs a service. The tests stub git, GitHub and npm themselves.
 
 Read these results on your pull request. Rerun only the scoped row of a check that failed, to reproduce it.
 
-- `Checks` (`checks.yml`, on pull requests and the merge queue). Five legs run on Linux: `ci-metrics`, `ci-tier`, `ci-verdict`, `module-locks` and `release-train`. Each leg typechecks, tests and actionlints its folder, and `release-train` also runs `pnpm run checks`. The `checks` job fails when a leg did not succeed. It is the check the merge queue requires.
+- `Checks` (`checks.yml`, on pull requests and the merge queue). Six legs run on Linux: `ci-gates`, `ci-metrics`, `ci-tier`, `ci-verdict`, `module-locks` and `release-train`. Each leg typechecks, tests and actionlints its folder, and `release-train` also runs `pnpm run checks`. The `checks` job fails when a leg did not succeed. It is the check the merge queue requires.
 - `ci-metrics-nightly.yml`, `verdict-conformance.yml` and `template-demo-sync.yml` also run on a pull request that touches their paths, and nightly or hourly on schedule.
 - The schedule-only runs: `link-rot.yml`, `templates-fresh-clone.yml` and `renovate-sweep.yml`.
 - How a reusable workflow behaves inside a caller (Windows legs, browser suites, releases). Nothing here runs it. It reaches callers only when Antony moves the `v2` tag.

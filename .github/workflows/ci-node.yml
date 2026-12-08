@@ -397,10 +397,10 @@ jobs:
 
       - name: Check documentation
         if: steps.leg.outputs.work == 'true' && inputs.docs-files != '' && (matrix.part == 'all' || matrix.part == 'checks')
-        uses: AntelopeJS/tooling-configs/actions/docs@7f547df8b86e9506a25ce690e4c7cdcbf85daf2f # v0.10.22 + #556
+        uses: AntelopeJS/.github/.github/actions/ci-gates@v2
         with:
-          files: ${{ inputs.docs-files }}
-          typescript-project: ${{ inputs.docs-typescript-project }}
+          gates: docs
+          ci-inputs: ${{ toJSON(inputs) }}
 
       - name: Start services
         id: services
@@ -426,23 +426,11 @@ jobs:
 
       - name: Skill eval, offline
         if: steps.leg.outputs.work == 'true' && env.PRIMARY_LEG == 'true' && (matrix.part == 'all' || matrix.part == 'checks')
-        env:
-          ANTELOPEJS_DIFF_BASE: ${{ steps.tier.outputs.base }}
-        run: |
-          mapfile -t dirs < <(git ls-files ':(glob)package.json' ':(glob)**/package.json' | node -e 'const fs = require("fs"); const path = require("path"); for (const file of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) { const skills = JSON.parse(fs.readFileSync(file, "utf8")).antelopeJs?.skills; for (const dir of Array.isArray(skills) ? skills : []) console.log(path.posix.join(path.posix.dirname(file), dir)); }')
-          if [ "${#dirs[@]}" -eq 0 ]; then
-            exit 0
-          fi
-          if [ -z "$(git diff --name-only "${ANTELOPEJS_DIFF_BASE:-HEAD^1}" HEAD -- "${dirs[@]}")" ]; then
-            exit 0
-          fi
-          args=()
-          for dir in "${dirs[@]}"; do
-            args+=(--skills "$dir")
-          done
-          cli="github:AntelopeJS/agent-skills#main"
-          npx -y "$cli" evals check "${args[@]}"
-          npx -y "$cli" evals --published "${args[@]}" --min-recall 0.5 --min-precision 0.5
+        uses: AntelopeJS/.github/.github/actions/ci-gates@v2
+        with:
+          gates: skills
+          ci-inputs: ${{ toJSON(inputs) }}
+          diff-base: ${{ steps.tier.outputs.base }}
 
       - name: Run tests
         id: tests

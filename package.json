@@ -3,14 +3,24 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.26.0",
+  "bin": {
+    "antelopejs-ci": "scripts/ci-gates/bin.mjs"
+  },
+  "files": [
+    "scripts/ci-gates/bin.mjs",
+    "scripts/ci-gates/gates.mjs",
+    "scripts/ci-gates/gitleaks.toml"
+  ],
   "scripts": {
     "checks": "oxlint"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@antelopejs/tooling-configs": "~0.10.23",
     "@types/node": "26.6.11",
     "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "yaml": "2.9.1"
+    "oxlint-tsgolint": "7.0.2009"
   }
 }
