@@ -368,14 +368,17 @@ A stable run then does the following.
    stays as it is. It fails when no field holds a preview of the name. It
    writes the same ranges into every other tracked `package.json` of the
    repository that holds a preview of the name, workspace member or not, so
-   every manifest names one range.
+   every manifest names one range. In each tracked `antelope.config.ts`, it
+   writes the range into the `version` of a module source whose `package` is
+   that name and whose `version` is a preview, so a project loads the module
+   at the range its manifests name.
 4. It fails when `dependencies`, `peerDependencies` or `optionalDependencies`
    still hold a prerelease spec, or a spec that does not resolve from the
    registry other than `workspace:`. A `devDependencies` preview gives a
    warning and stays.
 5. When it wrote ranges, it updates the lockfile with
-   `pnpm install --no-frozen-lockfile` and stages each `package.json` it
-   wrote and the lockfile, so the release commit holds them and npm records `release-commit`
+   `pnpm install --no-frozen-lockfile` and stages each `package.json` and
+   `antelope.config.ts` it wrote and the lockfile, so the release commit holds them and npm records `release-commit`
    as the `gitHead` of the version. Otherwise it installs with
    `pnpm install --frozen-lockfile`. It then builds each workspace package
    under `packages/interface-*` that has a `build` script, so a
@@ -418,7 +421,7 @@ A dispatch without `release-version` is a repin run. It needs `release-commit`
 and refuses a branch that moved past it, like a stable run. It refuses a
 `dependency-ranges` that is empty or names a preview in `dependencies`,
 `peerDependencies` or `optionalDependencies`, which only a release may move.
-It writes the ranges into every `package.json` as step 3 does, updates the lockfile
+It writes the ranges into every `package.json` and `antelope.config.ts` as step 3 does, updates the lockfile
 with `pnpm install --lockfile-only`, pushes the same
 `fix(deps): depend on the stable <names>` commit to the default branch, and
 publishes nothing. The plan and the release
