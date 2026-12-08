@@ -144,10 +144,10 @@ describe("release-npm.yml", () => {
     assert.equal(runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: "{}" }).outputs, "");
     const stable = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: '{"@antelopejs/core":">=0.7.0 <0.8.0"}' });
     assert.equal(stable.status, 1);
-    assert.match(stable.stderr, /does not pin to a preview: @antelopejs\/core$/m);
+    assert.match(stable.stderr, /pins to a preview: @antelopejs\/core$/m);
     const absent = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: '{"@antelopejs/nope":"~1.0.0"}' });
     assert.equal(absent.status, 1);
-    assert.match(absent.stderr, /does not pin to a preview: @antelopejs\/nope$/m);
+    assert.match(absent.stderr, /pins to a preview: @antelopejs\/nope$/m);
     for (const range of ["file:../x", "github:AntelopeJS/x#next", "0.7.0-next.1.gabc1234", "latest", `${Array.from({ length: 40 }, () => "1").join("      ")}!`]) {
       const invalid = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/core": range }) });
       assert.deepEqual([invalid.status, invalid.stderr], [1, `dependency-ranges must map each name to a stable version range:\n@antelopejs/core ${range}\n`]);
@@ -420,5 +420,20 @@ describe("release-npm.yml", () => {
     };
     assert.deepEqual(git(bare, "show", "--format=", "--name-only", "main").split("\n").sort(), Object.keys(expected).sort());
     for (const [file, content] of Object.entries(expected)) assert.equal(`${git(bare, "show", `main:${file}`)}\n`, content, file);
+  });
+
+  test("Apply dependency ranges moves a preview that only an antelope.config.ts pins, and still refuses a name nothing pins", () => {
+    const config = (version: string) => `export default {\n  modules: {\n    automation: { source: { type: "package", package: "@antelopejs/dms-automation", version: "${version}" } },\n  },\n};\n`;
+    const { directory } = repository("release-config-only", {
+      "package.json": `${JSON.stringify({ name: "@antelopejs/dms-lang", version: "0.4.0" }, null, 2)}\n`,
+      "playground/antelope.config.ts": config("0.12.1-next.266.gc88c5e7"),
+    });
+    const applied = runStep(text, "Apply dependency ranges", directory, { MODE: "repin", DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/dms-automation": ">=0.13.0 <0.14.0" }) });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(applied.outputs, "message=fix(deps): depend on the stable @antelopejs/dms-automation\n");
+    assert.equal(readText(join(directory, "playground/antelope.config.ts")), config(">=0.13.0 <0.14.0"));
+    const absent = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: '{"@antelopejs/nope":"~1.0.0"}' });
+    assert.equal(absent.status, 1);
+    assert.match(absent.stderr, /pins to a preview: @antelopejs\/nope$/m);
   });
 });

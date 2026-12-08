@@ -34,7 +34,7 @@ function registerPinTests(): void {
       [
         "Release plan from main, 1 package: 1 to repin",
         "",
-        `1. @antelopejs/dms-api repins devDependencies, publishes nothing  AntelopeJS/dms-api@${at("dms-api")}`,
+        `1. @antelopejs/dms-api repins previews, publishes nothing  AntelopeJS/dms-api@${at("dms-api")}`,
         "     @antelopejs/x 0.2.1-next.3.gabc1234 -> >=0.2.1 <0.3.0",
         "Unchanged: @antelopejs/x, only chore commits since 0.2.1",
         "",
@@ -113,6 +113,27 @@ function registerPinTests(): void {
   });
 }
 
+function registerConfigPinTests(): void {
+  test("a release moves the preview an antelope.config.ts loads, and keeps one it cannot move without blocking", () => {
+    const mongo = source("mongodb", "1.9.0", []);
+    const lang = {
+      ...source("dms-lang", "0.4.0", ["fix: x"]),
+      configPins: [
+        { file: "playground/antelope.config.ts", name: "@antelopejs/mongodb", spec: "1.8.16-next.266.gabc1234" },
+        { file: "e2e/playground/antelope.config.ts", name: "@antelopejs/dms-automation", spec: "0.12.1-next.266.gabc1234" },
+      ],
+    };
+    const result = plan([lang, mongo]);
+    const found = entry(result.entries, "dms-lang");
+    assert.deepEqual(found.status === "release" && [found.reasons, found.ranges, found.kept], [
+      [],
+      { "@antelopejs/mongodb": ">=1.9.0 <1.10.0" },
+      [{ where: "e2e/playground/antelope.config.ts", name: "@antelopejs/dms-automation", spec: "0.12.1-next.266.gabc1234", reason: "which this train does not list" }],
+    ]);
+    assert.match(renderPlan(result), /^ {5}@antelopejs\/mongodb 1\.8\.16-next\.266\.gabc1234 -> >=1\.9\.0 <1\.10\.0 in playground\/antelope\.config\.ts\n {5}keeps e2e\/playground\/antelope\.config\.ts @antelopejs\/dms-automation@0\.12\.1-next\.266\.gabc1234, which this train does not list$/m);
+  });
+}
+
 function registerPinReleaseTests(): void {
   test("moves a pin of the preview cut from a release commit to that stable release, whose tag holds the commit", () => {
     const dependent = source("e", "0.1.0", ["fix: e"], { dependencies: { "@antelopejs/p": "1.2.5-next.40.g20d3668" } });
@@ -149,7 +170,7 @@ function registerPinReleaseTests(): void {
     );
     const dms = entry(entries, "dms-database");
     assert.deepEqual(dms.status === "release" && dms.kept, [
-      { name: "@antelopejs/mongodb", spec: "1.8.7-next.40.gabc1234", reason: "which is refused" },
+      { where: "devDependency", name: "@antelopejs/mongodb", spec: "1.8.7-next.40.gabc1234", reason: "which is refused" },
     ]);
     const refused = entry(entries, "app");
     assert.deepEqual(refused.status === "refused" && refused.reasons, [
@@ -190,8 +211,8 @@ function registerPinReleaseTests(): void {
       reasons: [],
       ranges: {},
       kept: [
-        { name: "@antelopejs/a", spec: "0.1.1-next.1.gabc1234", reason: "which releases after it" },
-        { name: "@antelopejs/z", spec: "0.3.0-next.2.gabc1234", reason: "which this train does not list" },
+        { where: "devDependency", name: "@antelopejs/a", spec: "0.1.1-next.1.gabc1234", reason: "which releases after it" },
+        { where: "devDependency", name: "@antelopejs/z", spec: "0.3.0-next.2.gabc1234", reason: "which this train does not list" },
       ],
       siblings: [],
     });
@@ -216,4 +237,5 @@ function registerPinReleaseTests(): void {
 describe("computePlan", () => {
   registerPinTests();
   registerPinReleaseTests();
+  registerConfigPinTests();
 });

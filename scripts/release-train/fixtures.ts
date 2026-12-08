@@ -246,7 +246,7 @@ export const expectedPlan = (): string => [
   `2. @antelopejs/mongodb 1.8.6 -> 1.8.7 (patch)  AntelopeJS/mongodb@${short(tip(mongodb))}`,
   "     fix(database): close the change feed",
   `     @antelopejs/interface-database 0.4.3-next.12.g${short(commits.cursor)} -> >=0.5.0 <0.6.0`,
-  `3. @antelopejs/dms-database repins devDependencies, publishes nothing  AntelopeJS/dms-database@${short(tip(dmsDatabase))}`,
+  `3. @antelopejs/dms-database repins previews, publishes nothing  AntelopeJS/dms-database@${short(tip(dmsDatabase))}`,
   `     @antelopejs/mongodb 1.8.7-next.40.g${short(commits.feed)} -> >=1.8.7 <1.9.0`,
   `4. @antelopejs/dms-automation 0.11.1 -> 0.11.2 (patch)  AntelopeJS/dms:packages/automation@${short(tip(dms))}`,
   "     perf(automation): faster",

@@ -517,15 +517,23 @@ jobs:
             process.exit(1)
           }
           const previewFields = (name) => fields.filter((field) => Object.hasOwn(pkg[field] ?? {}, name) && isPreview(pkg[field][name]))
+          const tracked = (name) => top === null ? [] : git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
+          const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
+          const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
+          const configs = tracked('antelope.config.ts').map((file) => [file, fs.readFileSync(file, 'utf8')])
+          const configPreviews = new Set(configs.flatMap(([, config]) => (config.match(/\{[^{}]*\}/g) ?? []).flatMap((source) => {
+            const name = sourcePackage.exec(source)?.[2]
+            return name !== undefined && isPreview(sourceVersion.exec(source)?.[3] ?? '') ? [name] : []
+          })))
           const names = Object.keys(ranges)
-          const missing = names.filter((name) => previewFields(name).length === 0)
+          const missing = names.filter((name) => previewFields(name).length === 0 && !configPreviews.has(name))
           if (missing.length) {
-            console.error(`dependency-ranges names packages that package.json does not pin to a preview: ${missing.join(', ')}`)
+            console.error(`dependency-ranges names packages that neither package.json nor a tracked antelope.config.ts pins to a preview: ${missing.join(', ')}`)
             process.exit(1)
           }
           const runtime = names.filter((name) => previewFields(name).some((field) => field !== 'devDependencies'))
           if (process.env.MODE === 'repin' && (names.length === 0 || runtime.length)) {
-            console.error(`A dispatch without release-version publishes nothing, so it only moves devDependency preview pins to the ranges of dependency-ranges${runtime.length ? `, and a runtime pin needs a release: ${runtime.join(', ')}` : ''}`)
+            console.error(`A dispatch without release-version publishes nothing, so it only moves devDependency and antelope.config.ts preview pins to the ranges of dependency-ranges${runtime.length ? `, and a runtime pin needs a release: ${runtime.join(', ')}` : ''}`)
             process.exit(1)
           }
           if (names.length) {
@@ -543,17 +551,13 @@ jobs:
               }
             }
             pinStable('package.json', pkg)
-            const tracked = (name) => top === null ? [] : git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
             for (const file of tracked('package.json')) for (const manifest of parsed(file)) pinStable(file, manifest)
-            const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
-            const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
             const pinSource = (source) => {
               const name = sourcePackage.exec(source)?.[2]
               if (name === undefined || !Object.hasOwn(ranges, name)) return source
               return source.replace(sourceVersion, (match, key, quote, spec) => (isPreview(spec) ? `${key}${ranges[name]}` : match))
             }
-            for (const file of tracked('antelope.config.ts')) {
-              const config = fs.readFileSync(file, 'utf8')
+            for (const [file, config] of configs) {
               const pinned = config.replace(/\{[^{}]*\}/g, pinSource)
               if (pinned !== config) fs.writeFileSync(file, pinned)
             }

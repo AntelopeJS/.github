@@ -26,6 +26,7 @@ export function source(
     stableSiblings: {},
     requirements: [],
     stableRequirements: [],
+    configPins: [],
     commits,
     notes: commits,
   };

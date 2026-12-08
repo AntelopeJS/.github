@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { requirementFields, type Requirement } from "./floors.ts";
-import { commitLevel, dependencyFields, highestLevel, revertedCommits, withoutReverts, type Commit, type Manifest, type PackageSource } from "./plan.ts";
-import { compareCore, parseVersion } from "./version.ts";
+import { commitLevel, dependencyFields, highestLevel, revertedCommits, withoutReverts, type Commit, type ConfigPin, type Manifest, type PackageSource } from "./plan.ts";
+import { compareCore, isPreviewSpec, parseVersion } from "./version.ts";
 import { isJsonObject, isString, parseJson, readJson, type Json } from "./json.ts";
 import { exec, type System } from "./system.ts";
 
@@ -42,6 +42,9 @@ export interface Place {
 
 const remotePattern = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
 const releaseSubjectPattern = /^(?:(?:chore\(release\)|release): |fix\(deps\): depend on the stable )/;
+const configBlockPattern = /\{[^{}]*\}/g;
+const sourcePackagePattern = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/;
+const sourceVersionPattern = /["']?\bversion["']?\s*:\s*(["'`])([^"'`]+)\1/;
 
 /** Clones or fetches the repository of a target, or reads a local checkout as it is. */
 export function openCheckout(target: Target, system: System): Checkout {
@@ -146,19 +149,32 @@ function requirementsOf(text: string, file: string, own: string): Requirement[] 
   });
 }
 
-/**
- * The requirements every tracked `package.json` under the directory declares at a revision, less those of the
- * `nested` directories. None without a revision.
- */
-function readRequirements(system: System, repository: string, revision: string | null, place: Place, own: string): Requirement[] {
-  const { directory, nested } = place;
-  if (revision === null) return [];
+/** Each tracked file of a name under the directory at a revision, less those of the `nested` directories, with its text. */
+function trackedFiles(system: System, repository: string, revision: string, { directory, nested }: Place, name: string): { file: string; text: string }[] {
   return exec(system, "git", ["-C", repository, "ls-tree", "-r", "-z", "--name-only", revision, "--", directory])
     .split("\0")
-    .filter((file) => posix.basename(file) === "package.json" && !nested.some((inner) => file.startsWith(`${inner}/`)))
-    .flatMap((file) =>
-      requirementsOf(exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]), posix.relative(directory, file), own),
-    );
+    .filter((file) => posix.basename(file) === name && !nested.some((inner) => file.startsWith(`${inner}/`)))
+    .map((file) => ({ file: posix.relative(directory, file), text: exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]) }));
+}
+
+/** The requirements every tracked `package.json` under the directory declares at a revision. None without a revision. */
+function readRequirements(system: System, repository: string, revision: string | null, place: Place, own: string): Requirement[] {
+  if (revision === null) return [];
+  return trackedFiles(system, repository, revision, place, "package.json").flatMap(({ file, text }) => requirementsOf(text, file, own));
+}
+
+/**
+ * The previews the module sources of every tracked `antelope.config.ts` under the directory load at a revision: each
+ * innermost `{ ... }` that names a `package` and a preview `version`, as the stable run's "Apply dependency ranges" step reads them.
+ */
+function readConfigPins(system: System, repository: string, revision: string, place: Place): ConfigPin[] {
+  return trackedFiles(system, repository, revision, place, "antelope.config.ts").flatMap(({ file, text }) =>
+    [...text.matchAll(configBlockPattern)].flatMap(([block]) => {
+      const name = sourcePackagePattern.exec(block)?.[2];
+      const spec = sourceVersionPattern.exec(block)?.[2];
+      return name === undefined || spec === undefined || !isPreviewSpec(spec) ? [] : [{ file, name, spec }];
+    }),
+  );
 }
 
 function readTagName(system: System, repository: string, revision: string, directory: string): string {
@@ -325,7 +341,8 @@ export function readSource(system: System, from: Checkout, { branch, name: revis
   const notes = cycle === null ? kept : cycle.notes;
   const requirements = readRequirements(system, repository, revision, place, manifest.name);
   const stableRequirements = readRequirements(system, repository, tag, place, manifest.name);
-  return { slug: from.slug, directory, branch, head, tagName, manifest, stable: stable?.version ?? null, stableManifest, stableSiblings, requirements, stableRequirements, commits, notes };
+  const configPins = readConfigPins(system, repository, revision, place);
+  return { slug: from.slug, directory, branch, head, tagName, manifest, stable: stable?.version ?? null, stableManifest, stableSiblings, requirements, stableRequirements, configPins, commits, notes };
 }
 
 /** Whether a commit is an ancestor of, or equal to, another commit of the checkout. */
