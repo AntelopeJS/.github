@@ -421,6 +421,59 @@ describe("release-npm.yml", () => {
     assert.deepEqual(git(bare, "show", "--format=", "--name-only", "main").split("\n").sort(), Object.keys(expected).sort());
     for (const [file, content] of Object.entries(expected)) assert.equal(`${git(bare, "show", `main:${file}`)}\n`, content, file);
   });
+});
+
+describe("release-npm.yml antelope.config.ts pins", () => {
+  test("a repin run replaces the module lock of the preview an antelope.config.ts loads with the lock of its stable version", () => {
+    const preview = "1.8.16-next.266.gc88c5e7";
+    const range = ">=1.9.0 <1.10.0";
+    const config = (mongodb: string) => `export default {\n  modules: {\n    mongodb: { source: { type: "package", package: "@antelopejs/mongodb", version: "${mongodb}" } },\n  },\n};\n`;
+    const bare = join(root, "repin-lock-origin.git");
+    const seed = join(root, "repin-lock-seed");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+    git(root, "clone", "--quiet", bare, seed);
+    commitFiles(seed, "chore: load the mongodb preview", {
+      "package.json": `${JSON.stringify({ name: "@antelopejs/dms", version: "0.26.0" }, null, 2)}\n`,
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+      "e2e/playground/antelope.config.ts": config(preview),
+      [`e2e/playground/antelope-lock/@antelopejs/mongodb@${preview}/pnpm-lock.yaml`]: "preview lock\n",
+      "e2e/playground/antelope-lock/@antelopejs/api@1.7.13/pnpm-lock.yaml": "api lock\n",
+      "playground/antelope.config.ts": config(preview),
+    });
+    git(seed, "push", "--quiet", "origin", "main");
+    const runner = join(root, "repin-lock-runner");
+    git(root, "clone", "--quiet", bare, runner);
+    const bin = join(root, "repin-lock-bin");
+    const calls = join(root, "repin-lock-ajs-calls");
+    mkdirSync(bin);
+    mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
+    const ajs = join(runner, "node_modules", ".bin", "ajs");
+    writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(
+      ajs,
+      `#!/bin/sh\n[ "$1 $2 $3 $4" = "project build --modules-only -p" ] || exit 1\necho "$5" >> '${calls}'\nmkdir -p "$5/antelope-lock/@antelopejs/mongodb@1.9.0"\necho 'stable lock' > "$5/antelope-lock/@antelopejs/mongodb@1.9.0/pnpm-lock.yaml"\n`,
+    );
+    for (const file of [join(bin, "pnpm"), ajs]) chmodSync(file, 0o755);
+    const env = { ...hermeticGit, RUNNER_TEMP: join(root, "repin-lock-temp"), GITHUB_TOKEN: "token", MODE: "repin", INSTALL_DIRECTORY: ".", PATH: `${bin}:${process.env.PATH ?? ""}` };
+    mkdirSync(env.RUNNER_TEMP);
+    assert.equal(runStep(text, "Configure release identity", runner, env).status, 0);
+    const ranges = runStep(text, "Apply dependency ranges", runner, { ...env, DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/mongodb": range }) });
+    assert.equal(ranges.status, 0, ranges.stderr);
+    for (const step of ["Install dependencies", "Record the module lock of each project whose antelope.config.ts pin moved"]) {
+      const result = runStep(text, step, runner, env);
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
+    const pushed = runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: ranges.outputs.replace(/^message=/, "").trim(), GITHUB_REF_NAME: "main" });
+    assert.equal(pushed.status, 0, pushed.stderr);
+    assert.deepEqual(git(bare, "show", "--format=", "--name-status", "main").split("\n").sort(), [
+      "A\te2e/playground/antelope-lock/@antelopejs/mongodb@1.9.0/pnpm-lock.yaml",
+      `D\te2e/playground/antelope-lock/@antelopejs/mongodb@${preview}/pnpm-lock.yaml`,
+      "M\te2e/playground/antelope.config.ts",
+      "M\tplayground/antelope.config.ts",
+    ]);
+    assert.equal(readText(calls), "e2e/playground\n");
+  });
 
   test("Apply dependency ranges moves a preview that only an antelope.config.ts pins, and still refuses a name nothing pins", () => {
     const config = (version: string) => `export default {\n  modules: {\n    automation: { source: { type: "package", package: "@antelopejs/dms-automation", version: "${version}" } },\n  },\n};\n`;
