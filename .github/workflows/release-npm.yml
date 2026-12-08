@@ -480,6 +480,7 @@ jobs:
               return words.every((word) => comparatorPattern.test(word))
             })
           const isPreview = (spec) => /\d+\.\d+\.\d+-/.test(spec)
+          const reserialize = (text, value) => `${JSON.stringify(value, null, /^[\t ]+(?=\S)/m.exec(text)?.[0] ?? 2)}${text.endsWith('\n') ? '\n' : ''}`
           let ranges = null
           try {
             ranges = JSON.parse(process.env.DEPENDENCY_RANGES || '{}')
@@ -531,7 +532,7 @@ jobs:
             const pinStable = (file, manifest) => {
               const pinned = fields.flatMap((field) => names.filter((name) => isPreview(manifest[field]?.[name] ?? '')).map((name) => [field, name]))
               for (const [field, name] of pinned) manifest[field][name] = ranges[name]
-              if (pinned.length) fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
+              if (pinned.length) fs.writeFileSync(file, reserialize(fs.readFileSync(file, 'utf8'), manifest))
             }
             const parsed = (file) => {
               try {
@@ -799,8 +800,9 @@ jobs:
           trap 'cp "$manifest" package.json' EXIT
           GIT_HEAD=$(git rev-parse HEAD) node <<'NODE'
           const fs = require('node:fs')
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-          fs.writeFileSync('package.json', `${JSON.stringify({ ...pkg, gitHead: process.env.GIT_HEAD }, null, 2)}\n`)
+          const reserialize = (text, value) => `${JSON.stringify(value, null, /^[\t ]+(?=\S)/m.exec(text)?.[0] ?? 2)}${text.endsWith('\n') ? '\n' : ''}`
+          const text = fs.readFileSync('package.json', 'utf8')
+          fs.writeFileSync('package.json', reserialize(text, { ...JSON.parse(text), gitHead: process.env.GIT_HEAD }))
           NODE
           destination=$(mktemp -d "$RUNNER_TEMP/pack.XXXXXX")
           pnpm pack --pack-destination "$destination" > /dev/null
@@ -843,7 +845,9 @@ jobs:
           const fs = require('node:fs')
           const path = require('node:path')
           const { isDeepStrictEqual } = require('node:util')
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const reserialize = (text, value) => `${JSON.stringify(value, null, /^[\t ]+(?=\S)/m.exec(text)?.[0] ?? 2)}${text.endsWith('\n') ? '\n' : ''}`
+          const manifestText = fs.readFileSync('package.json', 'utf8')
+          const pkg = JSON.parse(manifestText)
           const pins = JSON.parse(process.env.PINS || '{}')
           const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
           const packed = (command, args, cwd) => {
@@ -889,7 +893,7 @@ jobs:
               if (spec.startsWith('workspace:') && Object.hasOwn(pins, name)) pkg[field][name] = specOf(name)
             }
           }
-          fs.writeFileSync('package.json', `${JSON.stringify({ ...pkg, version: process.env.VERSION }, null, 2)}\n`)
+          fs.writeFileSync('package.json', reserialize(manifestText, { ...pkg, version: process.env.VERSION }))
           NODE
           bash "$RUNNER_TEMP/publish.sh" "$TAG"
 
@@ -910,6 +914,7 @@ jobs:
           const { execFileSync } = require('node:child_process')
           const fs = require('node:fs')
           const path = require('node:path')
+          const reserialize = (text, value) => `${JSON.stringify(value, null, /^[\t ]+(?=\S)/m.exec(text)?.[0] ?? 2)}${text.endsWith('\n') ? '\n' : ''}`
           const own = fs.realpathSync('.')
           const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
           const workspace = path.resolve(top, process.env.WORKSPACE_DIRECTORY)
@@ -927,8 +932,8 @@ jobs:
           } else {
             for (const directory of directories) {
               const file = path.join(directory, 'package.json')
-              const pkg = JSON.parse(fs.readFileSync(file, 'utf8'))
-              fs.writeFileSync(file, `${JSON.stringify({ ...pkg, version: process.env.VERSION }, null, 2)}\n`)
+              const text = fs.readFileSync(file, 'utf8')
+              fs.writeFileSync(file, reserialize(text, { ...JSON.parse(text), version: process.env.VERSION }))
             }
             fs.writeFileSync(list, directories.map((directory) => path.relative(own, directory) || '.').join('\n'))
           }

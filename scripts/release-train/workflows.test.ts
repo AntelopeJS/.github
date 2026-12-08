@@ -154,6 +154,19 @@ describe("release-npm.yml", () => {
     }
   });
 
+  test("Apply dependency ranges keeps the indentation and the final newline of the manifest it rewrites", () => {
+    const original = { name: "@antelopejs/x", dependencies: { "@antelopejs/core": "0.6.0-next.1.gabc1234", "left-pad": "^1.3.0" } };
+    const ranges = JSON.stringify({ "@antelopejs/core": ">=0.6.0 <0.7.0" });
+    const stable = { name: "@antelopejs/x", dependencies: { "@antelopejs/core": ">=0.6.0 <0.7.0", "left-pad": "^1.3.0" } };
+    for (const [label, indent, end] of [["tab", "\t", "\n"], ["4 spaces", "    ", "\n"], ["tab without a final newline", "\t", ""], ["2 spaces", "  ", "\n"]] as const) {
+      const directory = packageDirectory(`release-indent-${label.replaceAll(" ", "-")}`, original);
+      writeFileSync(join(directory, "package.json"), `${JSON.stringify(original, null, indent)}${end}`);
+      const applied = runStep(text, "Apply dependency ranges", directory, { DEPENDENCY_RANGES: ranges });
+      assert.equal(applied.status, 0, applied.stderr);
+      assert.equal(readText(join(directory, "package.json")), `${JSON.stringify(stable, null, indent)}${end}`, label);
+    }
+  });
+
   test("Apply dependency ranges refuses the release while a runtime preview remains after it rewrote another, and names the remaining one", () => {
     const directory = packageDirectory(`release-remaining`, {
       name: "@antelopejs/x",
