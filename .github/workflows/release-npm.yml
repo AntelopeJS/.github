@@ -521,12 +521,13 @@ jobs:
           const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
           const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
           const configs = tracked('antelope.config.ts').map((file) => [file, fs.readFileSync(file, 'utf8')])
-          const configPreviews = new Set(configs.flatMap(([, config]) => (config.match(/\{[^{}]*\}/g) ?? []).flatMap((source) => {
+          const configPins = configs.flatMap(([file, config]) => (config.match(/\{[^{}]*\}/g) ?? []).flatMap((source) => {
             const name = sourcePackage.exec(source)?.[2]
-            return name !== undefined && isPreview(sourceVersion.exec(source)?.[3] ?? '') ? [name] : []
-          })))
+            const spec = sourceVersion.exec(source)?.[3] ?? ''
+            return name !== undefined && isPreview(spec) ? [{ file, name, spec }] : []
+          }))
           const names = Object.keys(ranges)
-          const missing = names.filter((name) => previewFields(name).length === 0 && !configPreviews.has(name))
+          const missing = names.filter((name) => previewFields(name).length === 0 && !configPins.some((pin) => pin.name === name))
           if (missing.length) {
             console.error(`dependency-ranges names packages that neither package.json nor a tracked antelope.config.ts pins to a preview: ${missing.join(', ')}`)
             process.exit(1)
@@ -560,6 +561,9 @@ jobs:
             for (const [file, config] of configs) {
               const pinned = config.replace(/\{[^{}]*\}/g, pinSource)
               if (pinned !== config) fs.writeFileSync(file, pinned)
+            }
+            for (const { file, name, spec } of configPins.filter((pin) => Object.hasOwn(ranges, pin.name))) {
+              fs.rmSync(path.join(path.dirname(file), 'antelope-lock', `${name}@${spec}`), { recursive: true, force: true })
             }
             const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `message=fix(deps): depend on the stable ${list}\n`)
@@ -653,6 +657,38 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Record the module lock of each project whose antelope.config.ts pin moved
+        if: steps.ranges.outputs.message != ''
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          INSTALL_DIRECTORY: ${{ steps.workspace.outputs.install-directory }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}
+        run: |
+          set -euo pipefail
+          projects=()
+          while IFS= read -r -d '' config; do
+            project=$(dirname "$config")
+            if [ -n "$(git ls-files -- "$project/antelope-lock")" ]; then
+              projects+=("$project")
+            fi
+          done < <(git diff -z --name-only -- ':(glob)**/antelope.config.ts')
+          [ "${#projects[@]}" -gt 0 ] || exit 0
+          if [ "$MODE" = repin ]; then
+            pnpm --dir "$INSTALL_DIRECTORY" install --frozen-lockfile --ignore-scripts --reporter=silent
+          fi
+          for project in "${projects[@]}"; do
+            folder=$project
+            until [ -x "$folder/node_modules/.bin/ajs" ]; do
+              if [ "$folder" = . ]; then
+                echo "::warning::No node_modules/.bin/ajs in $project or a folder above it, so this run records no module lock there and the module locks refresh records it."
+                continue 2
+              fi
+              folder=$(dirname "$folder")
+            done
+            "$folder/node_modules/.bin/ajs" project build --modules-only -p "$project" < /dev/null >&2 ||
+              echo "::warning::ajs project build --modules-only -p $project failed, so this run records no module lock there and the module locks refresh records it."
+          done
+
       - name: Stage stable dependencies
         if: steps.ranges.outputs.message != ''
         env:
@@ -660,6 +696,7 @@ jobs:
         run: |
           git add --update -- ':(glob)**/package.json'
           git ls-files -z -- ':(glob)**/antelope.config.ts' | xargs -0 -r git add --update --
+          git ls-files -z --modified --deleted --others --exclude-standard -- ':(glob)**/antelope-lock/**' | xargs -0 -r git add --all --
           git add -- "$LOCKFILE"
           git add --update -- ':(glob)**/pnpm-lock.yaml'
 

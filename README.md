@@ -386,18 +386,26 @@ A stable run then does the following.
    every manifest names one range. In each tracked `antelope.config.ts`, it
    writes the range into the `version` of a module source whose `package` is
    that name and whose `version` is a preview, so a project loads the module
-   at the range its manifests name.
+   at the range its manifests name, and deletes the
+   `antelope-lock/<name>@<preview>/` folder next to it.
 4. It fails when `dependencies`, `peerDependencies` or `optionalDependencies`
    still hold a prerelease spec, or a spec that does not resolve from the
    registry other than `workspace:`. A `devDependencies` preview gives a
    warning and stays.
 5. When it wrote ranges, it updates the lockfile with
-   `pnpm install --no-frozen-lockfile` and stages each `package.json` and
-   `antelope.config.ts` it wrote and the lockfile, so the release commit holds them and npm records `release-commit`
-   as the `gitHead` of the version. Otherwise it installs with
+   `pnpm install --no-frozen-lockfile`. Otherwise it installs with
    `pnpm install --frozen-lockfile`. It then builds each workspace package
    under `packages/interface-*` that has a `build` script, so a
-   `before:init` lint that reads their types finds them.
+   `before:init` lint that reads their types finds them. In each folder whose
+   `antelope.config.ts` it wrote and that commits an `antelope-lock/` folder,
+   it runs `ajs project build --modules-only` with the `node_modules/.bin/ajs`
+   of that folder or the closest folder above it, which records the
+   [module lock](#module-locks) of the stable version. When that `ajs` is
+   missing or fails, it warns and the [module locks
+   refresh](#module-locks-refresh) records the lock instead. It stages each
+   `package.json` and `antelope.config.ts` it wrote, the `antelope-lock/`
+   files it deleted or wrote and the lockfile, so the release commit holds
+   them and npm records `release-commit` as the `gitHead` of the version.
 6. It writes the release notes of the cycle in changelogen's format: the
    compare link, one line per task with one block per commit type and the
    oldest first, the breaking changes and the contributors. It reads the tasks
@@ -437,7 +445,9 @@ and refuses a branch that moved past it, like a stable run. It refuses a
 `dependency-ranges` that is empty or names a preview in `dependencies`,
 `peerDependencies` or `optionalDependencies`, which only a release may move.
 It writes the ranges into every `package.json` and `antelope.config.ts` as step 3 does, updates the lockfile
-with `pnpm install --lockfile-only`, pushes the same
+with `pnpm install --lockfile-only`, records the module locks as step 5 does
+after a `pnpm install --frozen-lockfile --ignore-scripts` when there is one to
+record, pushes the same
 `fix(deps): depend on the stable <names>` commit to the default branch, and
 publishes nothing. The plan and the release
 notes skip that commit, so it releases nothing by itself.
