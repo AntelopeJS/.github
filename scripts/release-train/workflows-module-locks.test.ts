@@ -121,10 +121,10 @@ describe("release-npm.yml antelope.test.ts pins", () => {
     assert.equal(pushed.status, 0, pushed.stderr);
     assert.deepEqual(git(bare, "show", "--format=", "--name-status", "main").split("\n").sort(), [
       "A\tantelope-lock/@antelopejs/dms@0.26.0/package-lock.json",
-      `D\tantelope-lock/@antelopejs/dms@${preview}/package-lock.json`,
-      "M\tantelope.test.ts",
       "A\tpackages/mail/antelope-lock/@antelopejs/dms@0.26.0/package-lock.json",
+      `D\tantelope-lock/@antelopejs/dms@${preview}/package-lock.json`,
       `D\tpackages/mail/antelope-lock/@antelopejs/dms@${preview}/package-lock.json`,
+      "M\tantelope.test.ts",
       "M\tpackages/mail/src/test/antelope.test.ts",
     ]);
     for (const file of ["antelope.test.ts", "packages/mail/src/test/antelope.test.ts"]) assert.equal(`${git(bare, "show", `main:${file}`)}\n`, config(range), file);
