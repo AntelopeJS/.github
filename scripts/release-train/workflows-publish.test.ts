@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import { parseObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
-import { afterBump, checkout, commitFiles, evaluate, fakeNpm, git, hermeticGit, packageDirectory, repository, root, runStep, stepOf, text } from "./workflows-helpers.ts";
+import { afterBump, commitFiles, evaluate, fakeNpm, git, hermeticGit, packageDirectory, packagePath, repository, root, runStep, stepOf, text } from "./workflows-helpers.ts";
 import type { Evaluated, StepResult } from "./workflows-helpers.ts";
 
 const realNpm = realpathSync(spawnSync("sh", ["-c", "command -v npm"], { encoding: "utf8" }).stdout.trim());
@@ -59,7 +59,7 @@ describe("release-npm.yml", () => {
     mkdirSync(bin);
     writeFileSync(join(bin, "pnpm"), '#!/bin/sh\necho "$@"\n');
     chmodSync(join(bin, "pnpm"), 0o755);
-    const published = runStep(text, "Publish stable release", checkout, {
+    const published = runStep(text, "Publish stable release", packagePath, {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       RELEASE_VERSION: "0.5.0",
       GITHUB_TOKEN: "token",
@@ -71,6 +71,34 @@ describe("release-npm.yml", () => {
       `exec release-it --config ${join(root, "release-it.json")} --ci --verbose --git.requireBranch=main --git.tagExclude=*.*.*-* --increment=0.5.0\n`,
     );
   });
+
+  for (const start of ["0.0.0", "0.0.1", "0.2.0-0"]) {
+    test(`a package with no tag releases the core of its package.json version ${start} as its first release`, () => {
+      const first = start.replace(/-.*$/, "");
+      const bare = join(root, `release-first-${start}.git`);
+      git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+      const runner = join(root, `release-first-${start}-runner`);
+      git(root, "clone", "--quiet", bare, runner);
+      commitFiles(runner, "feat: first", {
+        "package.json": `${JSON.stringify({ name: "@antelopejs/x", version: start }, null, 2)}\n`,
+        ".release-it.json": JSON.stringify({ git: { tagName: "v${version}" }, github: { release: false } }),
+      });
+      git(runner, "push", "--quiet", "origin", "main");
+      mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
+      symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
+      const env = { ...hermeticGit, PATH: `${recordingNpm}:${ghOnly}:${process.env.PATH ?? ""}`, NPM_PUBLISH_LOG: join(root, `release-first-${start}.log`), RELEASE_VERSION: first };
+      for (const [step, extra] of [
+        ["Configure release identity", {}],
+        ["Write the publish script", {}],
+        ["Write release notes", { FAKE_PULLS: "[]", GITHUB_REPOSITORY: "AntelopeJS/x", DEFAULT_BRANCH: "main" }],
+        ["Publish stable release", { GITHUB_TOKEN: "token", GITHUB_REF_NAME: "main" }],
+      ] as const) {
+        const result = runStep(text, step, runner, { ...env, ...extra });
+        assert.equal(result.status, 0, `${step}\n${result.stdout}${result.stderr}`);
+      }
+      assert.equal(JSON.parse(git(bare, "show", `v${first}:package.json`)).version, first);
+    });
+  }
 
   test("Publish stable release prints the stdout and stderr of a hook that fails", () => {
     const { directory } = repository(`release-failing-hook`, {
