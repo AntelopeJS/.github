@@ -88,7 +88,7 @@ on:
         default: ""
         type: string
       e2e-script:
-        description: "The package script that runs the Playwright suite of the @antelopejs/dms e2e kit, such as e2e; empty runs no E2E job. A ready pull request runs its @smoke tests in one E2E job, a draft none, and a pull request labelled ci:full, the merge queue, the nightly and a manual run every test in e2e-shards E2E jobs, whose reports E2E report merges"
+        description: "The package script that runs the Playwright suite of the @antelopejs/dms e2e kit, such as e2e; empty runs no E2E job. A ready pull request runs its @smoke tests in one E2E job, a draft none, and a pull request in the full tier, the merge queue, the nightly and a manual run every test in e2e-shards E2E jobs, whose reports E2E report merges"
         default: ""
         type: string
       e2e-shards:
@@ -898,8 +898,6 @@ jobs:
           TIER: ${{ steps.tier.outputs.tier }}
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
-          SELECTION: ${{ vars.CI_SELECTION }}
           SHARDS: ${{ inputs.e2e-shards }}
         run: |
           if [[ ! "$SHARDS" =~ ^[1-9][0-9]*$ ]]; then
@@ -909,7 +907,7 @@ jobs:
           suite=full
           if [[ "$TIER" == none || ( "$EVENT" == pull_request && "$DRAFT" == true ) ]]; then
             suite=none
-          elif [[ "$EVENT" == push || ( "$EVENT" == pull_request && "$FULL_LABEL" != true && "$SELECTION" != full ) ]]; then
+          elif [[ "$EVENT" == push || ( "$EVENT" == pull_request && "$TIER" == fast ) ]]; then
             suite=smoke
           fi
           shards='[""]'
