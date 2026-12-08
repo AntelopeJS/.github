@@ -589,12 +589,27 @@ jobs:
           RANGES_APPLIED: ${{ steps.ranges.outputs.message != '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}
         run: |
+          pnpm_install() {
+            local delay="${INSTALL_RETRY_SECONDS:-10}" log="$RUNNER_TEMP/pnpm-install.log" attempt status
+            for attempt in 1 2 3 4 5 6 7 8; do
+              status=0
+              pnpm install "$@" >"$log" 2>&1 || status=$?
+              cat "$log"
+              [ "$status" -ne 0 ] || return 0
+              if [ "$attempt" -eq 8 ] || ! grep -Eq '(^|[^0-9])404([^0-9]|$)|ETARGET|No matching version' "$log"; then
+                return "$status"
+              fi
+              echo "::warning::npm does not serve a dependency yet (attempt $attempt of 8), retrying in ${delay}s"
+              sleep "$delay"
+              delay=$((delay * 2 > 60 ? 60 : delay * 2))
+            done
+          }
           if [ "$MODE" = repin ]; then
-            pnpm install --lockfile-only
+            pnpm_install --lockfile-only
           elif [ "$RANGES_APPLIED" = true ]; then
-            pnpm install --no-frozen-lockfile
+            pnpm_install --no-frozen-lockfile
           else
-            pnpm install --frozen-lockfile
+            pnpm_install --frozen-lockfile
           fi
 
       - name: Lock each project outside the install workspace whose manifest moved to the stable range
