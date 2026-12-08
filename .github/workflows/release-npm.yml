@@ -543,8 +543,20 @@ jobs:
               }
             }
             pinStable('package.json', pkg)
-            const manifests = top === null ? [] : git(['ls-files', '-z', '--', ':(glob)**/package.json'], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
-            for (const file of manifests) for (const manifest of parsed(file)) pinStable(file, manifest)
+            const tracked = (name) => top === null ? [] : git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
+            for (const file of tracked('package.json')) for (const manifest of parsed(file)) pinStable(file, manifest)
+            const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
+            const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
+            const pinSource = (source) => {
+              const name = sourcePackage.exec(source)?.[2]
+              if (name === undefined || !Object.hasOwn(ranges, name)) return source
+              return source.replace(sourceVersion, (match, key, quote, spec) => (isPreview(spec) ? `${key}${ranges[name]}` : match))
+            }
+            for (const file of tracked('antelope.config.ts')) {
+              const config = fs.readFileSync(file, 'utf8')
+              const pinned = config.replace(/\{[^{}]*\}/g, pinSource)
+              if (pinned !== config) fs.writeFileSync(file, pinned)
+            }
             const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `message=fix(deps): depend on the stable ${list}\n`)
           }
@@ -628,6 +640,7 @@ jobs:
           LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
           git add --update -- ':(glob)**/package.json'
+          git ls-files -z -- ':(glob)**/antelope.config.ts' | xargs -0 -r git add --update --
           git add -- "$LOCKFILE"
           git add --update -- ':(glob)**/pnpm-lock.yaml'
 

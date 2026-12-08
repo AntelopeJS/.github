@@ -15,7 +15,7 @@ interface ModeInputs {
   preview: string;
 }
 
-function lockfile(spec: string, version: string): string {
+function lockfile(spec: string, version: string, name = "@antelopejs/interface-database"): string {
   return [
     "lockfileVersion: '9.0'",
     "",
@@ -23,13 +23,13 @@ function lockfile(spec: string, version: string): string {
     "",
     "  .:",
     "    dependencies:",
-    "      '@antelopejs/interface-database':",
+    `      '${name}':`,
     `        specifier: ${spec}`,
     `        version: ${version}`,
     "",
     "packages:",
     "",
-    `  '@antelopejs/interface-database@${version}':`,
+    `  '${name}@${version}':`,
     "    resolution: {integrity: sha512-x}",
     "",
   ].join("\n");
@@ -355,5 +355,70 @@ describe("release-npm.yml", () => {
     assert.equal(runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" }).status, 0);
     assert.equal(`${git(bare, "show", `main:${outer}/pnpm-lock.yaml`)}\n`, `${range}\n`);
     assert.equal(`${git(bare, "show", "main:packages/other/pnpm-lock.yaml")}\n`, "other\n");
+  });
+});
+
+describe("release-npm.yml", () => {
+  test("a repin run moves the preview pin of package.json, each antelope.config.ts and the lockfile to the stable range", () => {
+    const range = ">=1.9.0 <1.10.0";
+    const manifest = (spec: string) => `${JSON.stringify({ name: "@antelopejs/dms", version: "0.26.0", devDependencies: { "@antelopejs/mongodb": spec } }, null, 2)}\n`;
+    const playground = (mongodb: string) =>
+      [
+        'import { defineConfig } from "@antelopejs/interface-core/config";',
+        "",
+        "export default defineConfig({",
+        "  modules: {",
+        '    playground: { source: { type: "local", path: "." } },',
+        "    mongodb: {",
+        "      source: {",
+        '        type: "package",',
+        '        package: "@antelopejs/mongodb",',
+        `        version: "${mongodb}",`,
+        "      },",
+        '      config: { url: process.env.MONGO_URL ?? "mongodb://localhost:27017" },',
+        "    },",
+        '    api: { source: { type: "package", package: "@antelopejs/api", version: "1.7.13-next.204.g50cf018" } },',
+        '    "auth-jwt": { source: { type: "package", package: "@antelopejs/auth-jwt", version: "^1.1.3" } },',
+        "  },",
+        "});",
+        "",
+      ].join("\n");
+    const e2e = (mongodb: string) => `export default {\n  modules: {\n    mongodb: { source: { 'version': '${mongodb}', 'type': 'package', 'package': '@antelopejs/mongodb' } },\n  },\n};\n`;
+    const bare = join(root, "repin-config-origin.git");
+    const seed = join(root, "repin-config-seed");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+    git(root, "clone", "--quiet", bare, seed);
+    commitFiles(seed, "chore: pin the mongodb preview", {
+      "package.json": manifest("1.8.16-next.266.gc88c5e7"),
+      "pnpm-lock.yaml": lockfile("1.8.16-next.266.gc88c5e7", "1.8.16-next.266.gc88c5e7", "@antelopejs/mongodb"),
+      "playground/antelope.config.ts": playground("1.8.16-next.266.gc88c5e7"),
+      "e2e/playground/antelope.config.ts": e2e("1.8.16-next.266.gd45e3b5"),
+    });
+    git(seed, "push", "--quiet", "origin", "main");
+    const runner = join(root, "repin-config-runner");
+    git(root, "clone", "--quiet", bare, runner);
+    const bin = join(root, "repin-config-bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\n[ "$*" = "install --lockfile-only" ] && cat > pnpm-lock.yaml <<'LOCK'\n${lockfile(range, "1.9.0", "@antelopejs/mongodb")}LOCK\n`);
+    chmodSync(join(bin, "pnpm"), 0o755);
+    const env = { ...hermeticGit, RUNNER_TEMP: join(root, "repin-config-temp"), GITHUB_TOKEN: "token", MODE: "repin", PATH: `${bin}:${process.env.PATH ?? ""}` };
+    mkdirSync(env.RUNNER_TEMP);
+    assert.equal(runStep(text, "Configure release identity", runner, env).status, 0);
+    const ranges = runStep(text, "Apply dependency ranges", runner, { ...env, DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/mongodb": range }) });
+    assert.equal(ranges.status, 0, ranges.stderr);
+    const message = ranges.outputs.replace(/^message=/, "").trim();
+    const installed = runStep(text, "Install dependencies", runner, env);
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.equal(runStep(text, "Stage stable dependencies", runner, { ...env, LOCKFILE: "pnpm-lock.yaml" }).status, 0);
+    const pushed = runStep(text, "Push the stable ranges", runner, { ...env, MESSAGE: message, GITHUB_REF_NAME: "main" });
+    assert.equal(pushed.status, 0, pushed.stderr);
+    const expected = {
+      "package.json": manifest(range),
+      "pnpm-lock.yaml": lockfile(range, "1.9.0", "@antelopejs/mongodb"),
+      "playground/antelope.config.ts": playground(range),
+      "e2e/playground/antelope.config.ts": e2e(range),
+    };
+    assert.deepEqual(git(bare, "show", "--format=", "--name-only", "main").split("\n").sort(), Object.keys(expected).sort());
+    for (const [file, content] of Object.entries(expected)) assert.equal(`${git(bare, "show", `main:${file}`)}\n`, content, file);
   });
 });
