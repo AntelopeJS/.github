@@ -907,7 +907,7 @@ It reads the `with:` of the job of `.github/workflows/*.yml` that calls
 | ---- | ------------ | ----- |
 | `setup` | `setup-commands` | the `Run setup commands` step |
 | `docs` | the docs check of `AntelopeJS/tooling-configs` on `docs-files`, at the commit `scripts/ci-gates/gates.mjs` pins, with Vale when the repository opts in to the Docs standard: the 3000-word cap, the `DMS` and `AntelopeJS` spellings, links and TypeScript fences | the `Check documentation` step, through this gate |
-| `checks` | `pnpm run checks`: lint with the line caps, dependency-cruiser when `lint` runs it, typecheck, `sync:check`, the tests and every other step of `antelopejs-checks` | the `Run checks` and `Run tests` steps |
+| `checks` | `pnpm run checks` with `ci:gates` added to `ANTELOPEJS_CHECKS_SKIP`, since the other gates run here (it needs an `@antelopejs/tooling-configs` release that knows the `ci:gates` step): lint with the line caps, dependency-cruiser when `lint` runs it, typecheck, `sync:check`, the tests and every other step of `antelopejs-checks` | the `Run checks` and `Run tests` steps |
 | `skills` | the offline skill evals, when a skill changed since the diff base | the `Skill eval, offline` step, through this gate |
 | `extra` | `extra-commands` | the `Run extra commands` step |
 | `module-locks` | fails on an `antelope-lock/` file the run wrote and nobody committed, when `module-locks` is set | the `Check that the module locks are committed` step |

@@ -37,6 +37,16 @@ describe("a run", () => {
     assert.equal(read(join(bin, "pnpm.log")), "run checks\n");
   });
 
+  test("skips the ci:gates step of pnpm run checks, keeping the steps the caller skips", async () => {
+    const { cwd } = repo("skip", { ".github/workflows/ci.yml": ciCaller("extra-commands: echo checked") });
+    const bin = join(root, "skip-bin");
+    write(bin, { pnpm: `#!/usr/bin/env bash\necho "$ANTELOPEJS_CHECKS_SKIP" >> "${join(bin, "skips.log")}"\n` }, 0o755);
+    const path = { PATH: `${bin}:${process.env.PATH}` };
+    assert.deepEqual(await run(["checks"], cwd, env(join(root, "skip-cache"), path)), { code: 0, output: "" });
+    assert.deepEqual(await run(["checks"], cwd, env(join(root, "skip-cache"), { ...path, ANTELOPEJS_CHECKS_SKIP: "test, lint" })), { code: 0, output: "" });
+    assert.equal(read(join(bin, "skips.log")), "ci:gates\ntest,lint,ci:gates\n");
+  });
+
   test("runs every gate after a failure and names each one that failed", async () => {
     const { cwd } = repo("failures", { ".github/workflows/ci.yml": ciCaller("extra-commands: exit 4") });
     const bin = fakes("failures", { pnpm: 1 });
