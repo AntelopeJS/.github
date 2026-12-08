@@ -593,7 +593,7 @@ jobs:
             local delay="${INSTALL_RETRY_SECONDS:-10}" log="$RUNNER_TEMP/pnpm-install.log" attempt status
             for attempt in 1 2 3 4 5 6 7 8; do
               status=0
-              pnpm install "$@" >"$log" 2>&1 || status=$?
+              "$@" >"$log" 2>&1 || status=$?
               cat "$log"
               [ "$status" -ne 0 ] || return 0
               if [ "$attempt" -eq 8 ] || ! grep -Eq '(^|[^0-9])404([^0-9]|$)|ETARGET|No matching version' "$log"; then
@@ -605,11 +605,11 @@ jobs:
             done
           }
           if [ "$MODE" = repin ]; then
-            pnpm_install --lockfile-only
+            pnpm_install pnpm install --lockfile-only
           elif [ "$RANGES_APPLIED" = true ]; then
-            pnpm_install --no-frozen-lockfile
+            pnpm_install pnpm install --no-frozen-lockfile
           else
-            pnpm_install --frozen-lockfile
+            pnpm_install pnpm install --frozen-lockfile
           fi
 
       - name: Lock each project outside the install workspace whose manifest moved to the stable range
