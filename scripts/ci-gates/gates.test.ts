@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { DOCS_ACTION, GITLEAKS, GITLEAKS_CONFIG, parseInputs, run } from "./gates.mjs";
+import { ciCaller, fakes, read, repo, root, write } from "./helpers/repo.ts";
+
+const env = (cache: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ ...process.env, ANTELOPEJS_CI_INPUTS: "", ANTELOPEJS_DIFF_BASE: "", ANTELOPEJS_CI_CACHE: cache, ...extra });
+
+describe("the inputs", () => {
+  test("come from the with: of the workflow job that calls ci-node.yml", async () => {
+    const { cwd } = repo("caller", {
+      ".github/workflows/release.yml": "on: push\njobs:\n  release:\n    uses: AntelopeJS/.github/.github/workflows/release-npm.yml@v2\n    with:\n      extra-commands: exit 9\n",
+      ".github/workflows/ci.yml": ciCaller("extra-commands: |\n  echo extra ran\n  exit 3"),
+    });
+    const result = await run(["extra"], cwd, env(join(root, "caller-cache")));
+    assert.equal(result.code, 1);
+    assert.equal(result.output, "✖ extra exited 3\nextra ran\nantelopejs-ci: extra failed.\n");
+  });
+
+  test("come from ANTELOPEJS_CI_INPUTS, the JSON of ci-node.yml's inputs, when CI sets it", async () => {
+    const { cwd } = repo("json-inputs", { ".github/workflows/ci.yml": ciCaller("extra-commands: exit 3") });
+    const inputs = JSON.stringify({ "extra-commands": "true", "docs-files": "", "module-locks": false });
+    assert.deepEqual(await run(["extra"], cwd, env(join(root, "json-cache"), { ANTELOPEJS_CI_INPUTS: inputs })), { code: 0, output: "" });
+  });
+
+  test("refuse an expression only GitHub evaluates", () => {
+    assert.throws(() => parseInputs({ "docs-files": "${{ inputs.docs }}" }), /docs-files input is the expression/);
+    assert.deepEqual(parseInputs({ "module-locks": true }), { docsFiles: "", docsTypescriptProject: "", setupCommands: "", extraCommands: "", moduleLocks: true });
+  });
+});
+
+describe("a run", () => {
+  test("prints nothing when every gate it runs passes", async () => {
+    const { cwd } = repo("quiet", { ".github/workflows/ci.yml": ciCaller("setup-commands: echo set up\nextra-commands: echo checked") });
+    const bin = fakes("quiet", { pnpm: 0 });
+    assert.deepEqual(await run(["setup", "checks", "extra"], cwd, env(join(root, "quiet-cache"), { PATH: `${bin}:${process.env.PATH}` })), { code: 0, output: "" });
+    assert.equal(read(join(bin, "pnpm.log")), "run checks\n");
+  });
+
+  test("runs every gate after a failure and names each one that failed", async () => {
+    const { cwd } = repo("failures", { ".github/workflows/ci.yml": ciCaller("extra-commands: exit 4") });
+    const bin = fakes("failures", { pnpm: 1 });
+    const result = await run(["extra", "checks"], cwd, env(join(root, "failures-cache"), { PATH: `${bin}:${process.env.PATH}` }));
+    assert.equal(result.code, 1);
+    assert.equal(result.output, "✖ checks exited 1\npnpm said no\n✖ extra exited 4\nantelopejs-ci: checks, extra failed.\n");
+  });
+
+  test("refuses a gate it does not know", async () => {
+    const { cwd } = repo("unknown", {});
+    assert.deepEqual(await run(["lint"], cwd, env(join(root, "unknown-cache"))), {
+      code: 2,
+      output: "Unknown gate lint. The gates: setup, docs, checks, skills, extra, module-locks, secrets.\n",
+    });
+  });
+});
+
+describe("the docs gate", () => {
+  test("runs the pinned docs action's check on the caller's docs-files and TypeScript project", async () => {
+    const { cwd } = repo("docs", { ".github/workflows/ci.yml": ciCaller("docs-files: |\n  README.md\n  docs\ndocs-typescript-project: docs/tsconfig.json") });
+    const cache = join(root, "docs-cache");
+    const log = join(root, "docs-check.log");
+    write(cache, {
+      [`docs-${DOCS_ACTION.commit}/actions/docs/check.mjs`]: [
+        'import { appendFileSync } from "node:fs";',
+        'if (process.argv[2] === "--print-standard") { console.log("false"); process.exit(0); }',
+        `appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), vale: process.env.VALE_BIN ?? null }));`,
+        'console.log("docs/guide.md: 3100 words, above the 3000 the Docs standard allows");',
+        "process.exit(1);",
+      ].join("\n"),
+    });
+    const result = await run(["docs"], cwd, env(cache));
+    assert.equal(result.output, "✖ docs exited 1\ndocs/guide.md: 3100 words, above the 3000 the Docs standard allows\nantelopejs-ci: docs failed.\n");
+    assert.deepEqual(JSON.parse(read(log)), { args: ["--files", "README.md\ndocs\n", "--typescript-project", "docs/tsconfig.json"], vale: null });
+  });
+
+  test("passes a repository whose workflow lists no docs-files", async () => {
+    const { cwd } = repo("no-docs", { ".github/workflows/ci.yml": ciCaller("extra-commands: true") });
+    assert.deepEqual(await run(["docs"], cwd, env(join(root, "no-docs-cache"))), { code: 0, output: "" });
+  });
+});
+
+describe("the secrets gate", () => {
+  test("scans the commits since the remote default branch with the org rules", async () => {
+    const { cwd, base } = repo("secrets", {});
+    const cache = join(root, "secrets-cache");
+    const platform = `${process.platform}_${process.arch}`;
+    assert.ok(GITLEAKS.sha256.has(platform), `no pinned gitleaks for ${platform}`);
+    const log = join(root, "gitleaks.log");
+    write(cache, { [`gitleaks-${GITLEAKS.version}-${platform}/gitleaks`]: `#!/usr/bin/env bash\necho "$*" > "${log}"\necho "Finding: sk-ant-REDACTED"\nexit 1\n` }, 0o755);
+    const result = await run(["secrets"], cwd, env(cache));
+    assert.equal(result.output, "✖ secrets exited 1\nFinding: sk-ant-REDACTED\nantelopejs-ci: secrets failed.\n");
+    assert.equal(read(log), `git --no-banner --no-color --redact --verbose --exit-code 1 --config ${GITLEAKS_CONFIG} --log-opts=${base}..HEAD .\n`);
+  });
+});
+
+describe("the module-locks gate", () => {
+  test("fails on an antelope-lock/ file that is not committed when the caller sets module-locks", async () => {
+    const { cwd } = repo("locks", { ".github/workflows/ci.yml": ciCaller("module-locks: true") });
+    write(cwd, { "antelope-lock/api.json": "{}\n" });
+    const result = await run(["module-locks"], cwd, env(join(root, "locks-cache")));
+    assert.equal(result.code, 1);
+    assert.match(result.output, /^✖ module-locks exited 1\n\?\? antelope-lock\/api\.json\nThese antelope-lock\/ files are not committed/);
+  });
+});

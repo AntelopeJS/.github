@@ -31,6 +31,13 @@
       matchStrings: ['"(?<depName>@antelopejs/[^"]+)":\\s*"(?<currentValue>[^"]+)"'],
       datasourceTemplate: 'npm',
     },
+    {
+      customType: 'regex',
+      description: 'The tooling-configs docs action that the docs gate of antelopejs-ci runs, pinned by tag and commit',
+      managerFilePatterns: ['/^scripts/ci-gates/gates\\.mjs$/'],
+      matchStrings: ['repository: "(?<depName>AntelopeJS/tooling-configs)", tag: "(?<currentValue>[^"]+)", commit: "(?<currentDigest>[0-9a-f]{40})"'],
+      datasourceTemplate: 'github-tags',
+    },
   ],
   packageRules: [
     {

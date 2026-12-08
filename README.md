@@ -759,8 +759,8 @@ It accepts these optional inputs:
 | Input | Default | Description |
 | ----- | ------- | ----------- |
 | `node-versions` | `""` | JSON array of Node.js versions; each runs in its own jobs. Empty uses `.nvmrc`. |
-| `docs-files` | `""` | Newline-separated files passed to the docs action as `files`; empty skips the step. |
-| `docs-typescript-project` | `""` | TypeScript project passed to the docs action as `typescript-project`. |
+| `docs-files` | `""` | Newline-separated files the `docs` gate of [`antelopejs-ci`](#run-the-ci-gates-before-you-push) checks; empty skips the step. |
+| `docs-typescript-project` | `""` | TypeScript project the `docs` gate typechecks the TypeScript fences with. |
 | `services-compose-file` | `""` | Compose file resolving to a regular file inside the repository; empty skips services. With it, the tests run in a job of their own. |
 | `cache-paths` | `""` | Newline-separated paths cached with `actions/cache`, such as downloaded binaries; empty skips the cache step. The job that runs the tests uses the cache; a `Node <version>` job that runs only the checks does not. With `extra-commands-job`, the extra-commands job also uses it, under its own key. On Windows, the job restores the cache a second time. Tar creates a Windows symlink as a file link when its target is not extracted yet, so the second pass, with every target present, recreates pnpm's links as directory links. |
 | `cache-key-files` | `pnpm-lock.yaml` | Newline-separated globs hashed into the cache key, next to the runner OS and Node.js version. |
@@ -865,6 +865,47 @@ successful start, cleanup runs with `docker compose down -v` even if checks,
 tests or extra commands fail. See the [checks
 contract](CONTRIBUTING.md#the-pnpm-run-checks-contract) and [caller
 examples](CONTRIBUTING.md#shared-ci-and-maintenance-workflows).
+
+### Run the CI gates before you push
+
+`antelopejs-ci` runs on your machine the gates CI runs, with the versions and
+the configuration CI uses. Run it from the root of any AntelopeJS repository:
+
+```sh
+npx -y --loglevel=error github:AntelopeJS/.github#v2
+```
+
+It reads the `with:` of the job of `.github/workflows/*.yml` that calls
+`ci-node.yml`, then runs each gate in this order:
+
+| Gate | What it runs | In CI |
+| ---- | ------------ | ----- |
+| `setup` | `setup-commands` | the `Run setup commands` step |
+| `docs` | the docs check of `AntelopeJS/tooling-configs` on `docs-files`, at the commit `scripts/ci-gates/gates.mjs` pins, with Vale when the repository opts in to the Docs standard: the 3000-word cap, the `DMS` and `AntelopeJS` spellings, links and TypeScript fences | the `Check documentation` step, through this gate |
+| `checks` | `pnpm run checks`: lint with the line caps, dependency-cruiser when `lint` runs it, typecheck, `sync:check`, the tests and every other step of `antelopejs-checks` | the `Run checks` and `Run tests` steps |
+| `skills` | the offline skill evals, when a skill changed since the diff base | the `Skill eval, offline` step, through this gate |
+| `extra` | `extra-commands` | the `Run extra commands` step |
+| `module-locks` | fails on an `antelope-lock/` file the run wrote and nobody committed, when `module-locks` is set | the `Check that the module locks are committed` step |
+| `secrets` | gitleaks 8.30.1 on the commits since the diff base, with `scripts/ci-gates/gitleaks.toml`: gitleaks' rules plus fake `sk-ant-` keys and literal passwords in workflows | none: GitGuardian checks each pull request as a GitHub App |
+
+Name gates to run only those, such as
+`npx -y --loglevel=error github:AntelopeJS/.github#v2 docs secrets`. `ANTELOPEJS_CHECKS_SKIP=test`
+leaves the tests to CI, as it does for `pnpm run checks`. The diff base is
+where `HEAD` left the remote default branch, or `ANTELOPEJS_DIFF_BASE` when set.
+A run prints only the gates that failed, with their output, and exits 1 when
+one did. It keeps the docs check, Vale and gitleaks under
+`~/.cache/antelopejs-ci`, downloaded once per pinned version.
+
+It does not run what needs a pull request or a runner of its own: the pull
+request title, the formal checks, the E2E suite, `Stress`, the Windows legs, and
+the jobs a caller's `ci.yml` declares beside `ci-node.yml`, such as
+template-dms-adonis's `demo-drift`. The docs gate needs Linux or Windows, as
+Vale's installer does.
+
+`ci-node.yml` runs the `docs` and `skills` gates through the
+[`ci-gates`](.github/actions/ci-gates/action.yml) action, which passes the
+workflow's `toJSON(inputs)` in place of the caller's workflow, so CI and a local
+run share one implementation of each gate.
 
 ### Formal checks
 
