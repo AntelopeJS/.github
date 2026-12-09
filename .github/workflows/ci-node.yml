@@ -118,13 +118,14 @@ concurrency:
 
 jobs:
   # Every job runs on GitHub's ubuntu-latest for a public CALLING repository, and on Blacksmith's 2 vCPU Ubuntu
-  # 24.04 runner for any other, unless the caller's variable RUNNER_CI names another label. A schedule payload
+  # 24.04 runner for any other of an AntelopeJS or Altab-S-R-L caller (any other owner has no Blacksmith app, so
+  # its jobs would queue forever: it gets ubuntu-latest), unless the caller's variable RUNNER_CI names another label. A schedule payload
   # carries no repository: eligibility reads the visibility through the API, and the jobs that wait for it
   # (node, stress, formal, gate) read its output. A job that finds no visibility lands on Blacksmith.
   eligibility:
     name: Windows and Stress eligibility
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || (inputs.windows && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch') && (inputs.windows-merge-queue || inputs.windows-pull-requests))
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -169,7 +170,7 @@ jobs:
   shards:
     name: Extra shards
     if: (inputs.extra-commands-job && inputs.extra-commands != '' && inputs.extra-commands-shards > 1) || inputs.test-shards > 1
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -210,7 +211,7 @@ jobs:
     # Linux legs as every job, Windows legs on windows-latest for a public caller and on Blacksmith's 2 vCPU
     # Windows Server 2025 runner otherwise, unless the caller's variable RUNNER_CI_WINDOWS names another label.
     # Windows legs run only for a calling repository whose visibility eligibility reads as public.
-    runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'windows-latest' || 'blacksmith-2vcpu-windows-2025')) || (vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404')) }}
+    runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'windows-latest' || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-windows-2025' || 'windows-latest'))) || (vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'))) }}
     permissions:
       contents: read
     strategy:
@@ -646,7 +647,7 @@ jobs:
     name: Stress
     needs: [eligibility, node]
     if: ${{ !cancelled() && needs.node.outputs.tier == 'nightly' && needs.eligibility.outputs.stress == 'true' }}
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -771,7 +772,7 @@ jobs:
     name: Formal
     needs: [eligibility]
     if: ${{ !cancelled() && needs.eligibility.result != 'failure' && inputs.formal-checks != '' && inputs.formal-checks != '[]' }}
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -870,7 +871,7 @@ jobs:
   e2e-suite:
     name: E2E suite
     if: inputs.e2e-script != ''
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -924,7 +925,7 @@ jobs:
     name: E2E
     needs: [eligibility, e2e-suite]
     if: ${{ !cancelled() && needs.eligibility.result != 'failure' && needs.e2e-suite.result == 'success' && needs.e2e-suite.outputs.suite != 'none' }}
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1047,7 +1048,7 @@ jobs:
     name: E2E report
     needs: [eligibility, e2e-suite, e2e]
     if: ${{ !cancelled() && needs.e2e-suite.outputs.suite == 'full' && needs.e2e.result != 'skipped' }}
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1095,7 +1096,7 @@ jobs:
     name: checks
     if: ${{ !cancelled() }}
     needs: [eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report]
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}
     defaults:
