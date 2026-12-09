@@ -53,6 +53,12 @@
       enabled: false,
     },
     {
+      description: "antelopejs-sync writes ci.yml, release.yml and next-sync.yml, and sync:check fails on a Renovate edit of them, as on the setup-node v7.2.0 pull requests; their action pins move in tooling-configs, so Renovate leaves them alone. AntelopeJS/.github's own next-sync.yml is the shared workflow, written by hand",
+      matchRepositories: ['!AntelopeJS/.github'],
+      matchFileNames: ['.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/next-sync.yml'],
+      enabled: false,
+    },
+    {
       matchManagers: ['github-actions'],
       matchUpdateTypes: ['pin', 'pinDigest', 'digest', 'patch', 'minor'],
       groupName: 'GitHub Actions',
@@ -129,6 +135,12 @@
       description: "cloud's Renovate targets develop, an integration branch whose merge queue merges a green pull request, so its updates merge on green there; main stays with a person. matchBaseBranches needs baseBranchPatterns in this preset, so the rule reads baseBranch instead",
       matchRepositories: ['AntelopeJS/cloud'],
       matchJsonata: ["baseBranch = 'develop'"],
+      automerge: true,
+    },
+    {
+      description: "In the Altab-S-R-L repositories only the AntelopeJS packages merge on green, through GitHub's auto-merge and the merge queue as in AntelopeJS; a person merges every third-party update",
+      matchRepositories: ['Altab-S-R-L/**'],
+      matchPackageNames: ['@antelopejs/**'],
       automerge: true,
     },
     {
