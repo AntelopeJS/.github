@@ -188,6 +188,11 @@ calls `bot-branch-cleanup.yml` on the `closed` type of `pull_request`, so the
 head branch goes with the pull request instead of staying behind. See [bot
 branch cleanup](README.md#bot-branch-cleanup) for the caller.
 
+A repository that publishes an interface calls `interface-consumers.yml` from
+its `ci.yml`, so a pull request that changes the interface's public files
+builds every repository that consumes it. See [interface
+consumers](README.md#interface-consumers) for the caller job.
+
 ## Release channels
 
 Work reaches the npm `next` dist-tag when a maintainer dispatches a preview,

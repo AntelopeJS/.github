@@ -1,0 +1,15 @@
+name: Interface consumers script
+description: Give the path of scripts/interface-consumers/interface-consumers.ts at the ref of this action, which interface-consumers.yml runs
+
+outputs:
+  script:
+    description: The absolute path of interface-consumers.ts
+    value: ${{ steps.script.outputs.script }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the script path
+      id: script
+      shell: bash
+      run: echo "script=$(realpath "$GITHUB_ACTION_PATH/../../../scripts/interface-consumers/interface-consumers.ts")" >> "$GITHUB_OUTPUT"

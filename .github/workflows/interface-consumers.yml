@@ -1,0 +1,143 @@
+name: Interface consumers
+
+on:
+  workflow_call:
+    inputs:
+      interface-directory:
+        description: The directory of the interface package, relative to the repository root
+        type: string
+        default: "."
+      paths:
+        description: Newline-separated git pathspecs of the interface's public files. A pull request or merge group that changes none of them checks no consumer. Empty means the src directory and the package.json of the interface directory
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  # The public, unarchived repositories of the organization whose manifests depend on the interface, and the
+  # interface as this change packs it. Only a pull request or a merge group that changes the public files runs it.
+  discover:
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    outputs:
+      repositories: ${{ steps.discover.outputs.repositories }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Tell whether the change, against the first parent it lands on, touches the public files
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          DIRECTORY: ${{ inputs.interface-directory }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          if [[ "$EVENT" != pull_request && "$EVENT" != merge_group ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t pathspecs < <(sed '/^[[:space:]]*$/d' <<< "$PATHS")
+          if [ "${#pathspecs[@]}" -eq 0 ]; then
+            pathspecs=("$DIRECTORY/src" "$DIRECTORY/package.json")
+          fi
+          if git diff --quiet HEAD^ HEAD -- "${pathspecs[@]}"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.changed.outputs.changed == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - if: steps.changed.outputs.changed == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Pack the interface
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          DIRECTORY: ${{ inputs.interface-directory }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter "./$DIRECTORY"
+          pnpm --dir "$DIRECTORY" pack --pack-destination "$RUNNER_TEMP/interface"
+
+      - if: steps.changed.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interface-tarball
+          path: ${{ runner.temp }}/interface/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+      - if: steps.changed.outputs.changed == 'true'
+        id: script
+        uses: AntelopeJS/.github/.github/actions/interface-consumers@v2
+
+      - name: List the repositories that depend on the interface
+        if: steps.changed.outputs.changed == 'true'
+        id: discover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          DIRECTORY: ${{ inputs.interface-directory }}
+          SCRIPT: ${{ steps.script.outputs.script }}
+          QUERY: >-
+            query($owner: String!, $endCursor: String) { organization(login: $owner) { repositories(first: 100, after: $endCursor)
+            { nodes { name isArchived visibility } pageInfo { hasNextPage endCursor } } } }
+        run: |
+          names=$(gh api graphql --paginate -f owner="$OWNER" -f query="$QUERY" \
+            --jq '.data.organization.repositories.nodes[] | select((.isArchived | not) and .visibility == "PUBLIC") | .name')
+          mapfile -t candidates <<< "$names"
+          repositories=$(node "$SCRIPT" discover "$DIRECTORY" "$RUNNER_TEMP/discover" "${candidates[@]}")
+          echo "repositories=${repositories}" >> "$GITHUB_OUTPUT"
+
+  # Each consumer, resolved against the packed interface, builds and typechecks.
+  consumer:
+    needs: discover
+    if: needs.discover.outputs.repositories != '' && needs.discover.outputs.repositories != '[]'
+    name: consumer (${{ matrix.repository }})
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: ${{ fromJSON(needs.discover.outputs.repositories) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            package.json
+            ${{ inputs.interface-directory }}/package.json
+          sparse-checkout-cone-mode: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: interface-tarball
+          path: ${{ runner.temp }}/interface
+
+      - id: script
+        uses: AntelopeJS/.github/.github/actions/interface-consumers@v2
+
+      - name: Build and typecheck the consumer against the packed interface
+        env:
+          DIRECTORY: ${{ inputs.interface-directory }}
+          REPOSITORY: ${{ matrix.repository }}
+          SCRIPT: ${{ steps.script.outputs.script }}
+        run: node "$SCRIPT" check "$DIRECTORY" "$RUNNER_TEMP"/interface/*.tgz "$RUNNER_TEMP/consumers" "$REPOSITORY"
