@@ -1367,9 +1367,9 @@ The preset:
   after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
   a removed one instead. `dms-mockup-testing` has neither a merge queue nor
   auto-merge (GitHub Actions is disabled there), so that check still merges
-  its updates. The `Altab-S-R-L` repositories lack both as well, so that
-  check merges an `@antelopejs` update there once every check is green, and
-  every third-party update there stays manual. A
+  its updates. In the `Altab-S-R-L` repositories only an `@antelopejs`
+  update gets auto-merge, which the merge queue merges the same way, and
+  every third-party update stays manual. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in

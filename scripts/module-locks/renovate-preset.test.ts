@@ -366,8 +366,9 @@ test("in the Altab-S-R-L repositories the AntelopeJS packages merge on green and
   assert.equal((await rules(action)).automerge, false);
 });
 
-test("Renovate merges a green AntelopeJS packages update itself in the Altab-S-R-L repositories, which have neither a merge queue nor GitHub's auto-merge", async () => {
-  assert.equal(await renovateMerges("Altab-S-R-L/omnitec-dashboard"), true);
+test("an AntelopeJS packages update of an Altab-S-R-L repository merges through GitHub's auto-merge and the merge queue, never through Renovate's own check", async () => {
+  assert.equal(getPlatformPrOptions(await branchOf("Altab-S-R-L/omnitec-dashboard")).usePlatformAutomerge, true);
+  assert.equal(await renovateMerges("Altab-S-R-L/omnitec-dashboard"), false);
 });
 
 test("Renovate proposes no change to a workflow antelopejs-sync writes, whose action pins move in tooling-configs, and still updates a hand-written one", async () => {
