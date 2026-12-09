@@ -360,6 +360,10 @@ test("a person merges in k8s-gitops-infra, antelope-hardening and antelope-compl
   assert.deepEqual(await automerges("AntelopeJS/cloud", "main"), [false, false, false]);
 });
 
+test("a person merges in the Altab-S-R-L repositories", async () => {
+  for (const baseBranch of ["main", "develop"]) assert.deepEqual(await automerges("Altab-S-R-L/omnitec-dashboard", baseBranch), [false, false, false], baseBranch);
+});
+
 test("cloud's updates into develop merge on green", async () => {
   assert.deepEqual(await automerges("AntelopeJS/cloud", "develop"), [true, true, true]);
 });

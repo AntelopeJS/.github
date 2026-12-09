@@ -122,7 +122,7 @@
     },
     {
       description: "Every update merges on green. GitHub's auto-merge puts a green pull request in the merge queue; a person merges in these repositories, and in cloud outside develop",
-      matchRepositories: ['!AntelopeJS/cloud', '!AntelopeJS/k8s-gitops-infra', '!AntelopeJS/antelope-hardening', '!AntelopeJS/antelope-compliance'],
+      matchRepositories: ['!AntelopeJS/cloud', '!AntelopeJS/k8s-gitops-infra', '!AntelopeJS/antelope-hardening', '!AntelopeJS/antelope-compliance', '!Altab-S-R-L/**'],
       automerge: true,
     },
     {
