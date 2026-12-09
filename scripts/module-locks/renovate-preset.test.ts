@@ -483,9 +483,9 @@ async function replayDms1374(): Promise<string[]> {
   return queued.map((at) => new Date(at).toISOString());
 }
 
-test("the merge queue takes a head at most three times: Renovate arms auto-merge on its pushes and the sweep re-arms it, as replayed on AntelopeJS/dms#1374", async () => {
+test("the merge queue takes a head once: the sweep never re-arms a head the queue removed, as replayed on AntelopeJS/dms#1374", async () => {
   assert.equal(getPlatformPrOptions(await branchOf("AntelopeJS/dms")).usePlatformAutomerge, true, "Renovate arms GitHub's auto-merge when it opens a pull request or pushes to it");
-  assert.deepEqual(await replayDms1374(), ["2026-11-30T23:42:19.000Z", "2026-12-01T00:29:00.000Z", "2026-12-01T01:29:00.000Z"]);
+  assert.deepEqual(await replayDms1374(), ["2026-11-30T23:42:19.000Z"]);
 });
 
 test("Renovate still merges a green update itself in a repository with neither a merge queue nor GitHub's auto-merge, and leaves it to the merge queue in antelopejs-cloud-analyse", async () => {
