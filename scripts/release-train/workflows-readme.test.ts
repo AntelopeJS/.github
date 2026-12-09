@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, test } from "node:test";
+import { readText } from "./helpers/read.ts";
+import { commitFiles, git, hermeticGit, fakeNpm, root, runStep, text } from "./workflows-helpers.ts";
+
+const releaseIt = process.env.RELEASE_IT ?? "";
+assert.ok(existsSync(releaseIt), "RELEASE_IT names the bin/release-it.js of release-it 19, which the stable run tests drive");
+
+const realNpm = realpathSync(spawnSync("sh", ["-c", "command -v npm"], { encoding: "utf8" }).stdout.trim());
+const registryNpm = join(root, "readme-npm", "bin");
+mkdirSync(registryNpm, { recursive: true });
+symlinkSync(join(dirname(realNpm), "..", "node_modules"), join(registryNpm, "..", "node_modules"));
+writeFileSync(
+  join(registryNpm, "npm"),
+  [
+    "#!/bin/sh",
+    'if [ "$1" = publish ]; then exit 0; fi',
+    'if [ "$1" = view ] && [ "$3" = dist-tags.latest ]; then',
+    '  echo "$2" >> "$NPM_VIEW_LOG"',
+    '  case "$2" in',
+    "    @antelopejs/stripe) echo 1.3.0; exit 0 ;;",
+    "    @antelopejs/payment-subscriptions) echo 0.0.8; exit 0 ;;",
+    '    *) echo "npm error code E404" >&2; exit 1 ;;',
+    "  esac",
+    "fi",
+    `exec '${realNpm}' "$@"`,
+    "",
+  ].join("\n"),
+);
+chmodSync(join(registryNpm, "npm"), 0o755);
+const ghOnly = join(root, "readme-gh");
+mkdirSync(ghOnly);
+symlinkSync(join(fakeNpm, "gh"), join(ghOnly, "gh"));
+
+const source = (name: string, version: string, quote = '"'): string =>
+  `      source: {\n        type: ${quote}package${quote},\n        package: ${quote}${name}${quote},\n        version: ${quote}${version}${quote},\n      },\n`;
+
+const readme = (ranges: Record<string, string>, playground: string) => ({
+  "README.md": [
+    "# mongodb\n\n```typescript [antelope.config.ts]\nexport default defineConfig({\n  modules: {\n",
+    ...Object.entries(ranges).map(([name, version]) => `    "${name}": {\n${source(name, version)}    },\n`),
+    "  },\n});\n```\n",
+  ].join(""),
+  "playground/README.md": `# playground\n\n\`\`\`ts\nconst x = {\n${source("@antelopejs/mongodb", playground, "'")}};\n\`\`\`\n`,
+});
+
+describe("release-npm.yml", () => {
+  test("a stable run gives each README config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
+    const bare = join(root, "release-readme.git");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
+    const seed = join(root, "release-readme-seed");
+    git(root, "clone", "--quiet", bare, seed);
+    const kept = { "@antelopejs/payment-subscriptions": ">=0.0.5 <0.1.0", "@antelopejs/unpublished": "~0.1.0", "@antelopejs/edge": "latest", lodash: "~1.0.0" };
+    commitFiles(seed, "feat: first", {
+      ".gitignore": "node_modules\n",
+      "package.json": `${JSON.stringify({ name: "@antelopejs/mongodb", version: "1.8.6" }, null, 2)}\n`,
+      "pnpm-workspace.yaml": 'packages:\n  - "./"\n  - "playground"\n',
+      "playground/package.json": `${JSON.stringify({ name: "playground", private: true }, null, 2)}\n`,
+      ".release-it.json": JSON.stringify({ git: { tagName: "v${version}" }, github: { release: false } }),
+      ...readme({ "@antelopejs/mongodb": "~1.8.6", "@antelopejs/stripe": "~1.2.2", ...kept }, "^1.8.0"),
+    });
+    git(seed, "tag", "v1.8.6");
+    commitFiles(seed, "feat: x", { "index.js": "x\n" });
+    git(seed, "push", "--quiet", "origin", "main", "--tags");
+    const runner = join(root, "release-readme-runner");
+    git(root, "clone", "--quiet", bare, runner);
+    mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
+    symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
+    const views = join(root, "release-readme-views.log");
+    writeFileSync(views, "");
+    const env = { ...hermeticGit, PATH: `${registryNpm}:${ghOnly}:${process.env.PATH ?? ""}`, NPM_VIEW_LOG: views, RELEASE_VERSION: "1.9.0" };
+    let hooks = "";
+    for (const [step, extra] of [
+      ["Configure release identity", {}],
+      ["Write the publish script", {}],
+      ["Write the README ranges script", {}],
+      ["Write release notes", { FAKE_PULLS: "[]", GITHUB_REPOSITORY: "AntelopeJS/mongodb", DEFAULT_BRANCH: "main" }],
+      ["Publish stable release", { GITHUB_TOKEN: "token", GITHUB_REF_NAME: "main" }],
+    ] as const) {
+      const result = runStep(text, step, runner, { ...env, ...extra });
+      assert.equal(result.status, 0, `${step}\n${result.stdout}${result.stderr}`);
+      hooks = result.stderr;
+    }
+    const released = readme({ "@antelopejs/mongodb": "~1.9.0", "@antelopejs/stripe": "~1.3.0", ...kept }, "~1.9.0");
+    assert.deepEqual(
+      Object.keys(released).map((file) => git(bare, "show", `v1.9.0:${file}`)),
+      Object.values(released).map((content) => content.trimEnd()),
+    );
+    assert.deepEqual(readText(views).split("\n").filter(Boolean).toSorted(), ["@antelopejs/payment-subscriptions", "@antelopejs/stripe", "@antelopejs/unpublished"]);
+    assert.match(hooks, /::warning::The README version ranges of @antelopejs\/unpublished stay as they are: npm view @antelopejs\/unpublished failed\. npm error code E404/);
+    assert.equal(git(runner, "status", "--porcelain"), "");
+  });
+});

@@ -90,6 +90,7 @@ describe("release-npm.yml", () => {
       for (const [step, extra] of [
         ["Configure release identity", {}],
         ["Write the publish script", {}],
+        ["Write the README ranges script", {}],
         ["Write release notes", { FAKE_PULLS: "[]", GITHUB_REPOSITORY: "AntelopeJS/x", DEFAULT_BRANCH: "main" }],
         ["Publish stable release", { GITHUB_TOKEN: "token", GITHUB_REF_NAME: "main" }],
       ] as const) {
@@ -117,6 +118,7 @@ describe("release-npm.yml", () => {
 
   test("the after:bump hooks change and stage nothing in a package without sync or a docs-version script", () => {
     const { directory } = repository("release-bare-hooks", { "package.json": JSON.stringify({ name: "@antelopejs/x", version: "0.4.3" }) });
+    assert.equal(runStep(text, "Write the README ranges script", directory).status, 0);
     for (const hook of afterBump(directory)) {
       const result = spawnSync("bash", ["-c", hook], { cwd: directory, encoding: "utf8", env: { ...process.env, ...hermeticGit } });
       assert.equal(result.status, 0, `${hook}\n${result.stdout}${result.stderr}`);
@@ -214,6 +216,7 @@ describe("release-npm.yml", () => {
       ["Configure release identity", runner, {}],
       ["Apply dependency ranges", x, {}],
       ["Write the publish script", x, {}],
+      ["Write the README ranges script", x, {}],
       ["Write release notes", x, { FAKE_PULLS: "[]", GITHUB_REPOSITORY: "AntelopeJS/x", DEFAULT_BRANCH: "main" }],
       ["Publish stable release", x, { GITHUB_TOKEN: "token", GITHUB_REF_NAME: "main" }],
     ] as const) {
