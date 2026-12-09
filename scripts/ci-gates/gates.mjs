@@ -263,13 +263,24 @@ function secrets({ root, base, cache, env }) {
 }
 
 /**
+ * `skip`, the comma-separated steps of `ANTELOPEJS_CHECKS_SKIP`, with `ci:gates` added: `pnpm run checks` runs
+ * that step, and this run already runs the other gates of its own.
+ * @param {string | undefined} skip
+ * @returns {string}
+ */
+function skipCiGates(skip) {
+  const steps = (skip ?? "").split(",").map((step) => step.trim()).filter((step) => step !== "");
+  return [...new Set([...steps, "ci:gates"])].join(",");
+}
+
+/**
  * Every gate, in the order a run without arguments runs them.
  * @type {Map<string, (context: Context) => Outcome | undefined>}
  */
 const RUNS = new Map([
   ["setup", ({ root, inputs, env }) => (inputs.setupCommands === "" ? undefined : bash(inputs.setupCommands, root, env))],
   ["docs", docs],
-  ["checks", ({ root, env }) => bash("pnpm run checks", root, env)],
+  ["checks", ({ root, env }) => bash("pnpm run checks", root, { ...env, ANTELOPEJS_CHECKS_SKIP: skipCiGates(env.ANTELOPEJS_CHECKS_SKIP) })],
   ["skills", ({ root, base, env }) => bash(SKILL_EVALS, root, { ...env, ANTELOPEJS_DIFF_BASE: base })],
   ["extra", ({ root, inputs, env }) => (inputs.extraCommands === "" ? undefined : bash(inputs.extraCommands, root, env))],
   ["module-locks", ({ root, inputs, env }) => (inputs.moduleLocks ? bash(MODULE_LOCKS, root, env) : undefined)],
