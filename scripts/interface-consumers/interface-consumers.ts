@@ -56,11 +56,18 @@ function dependsOn(url: string, packageName: string, checkout: string): boolean 
   });
 }
 
+/** The package an indented `<key>:` line selects, such as `b` for `a>b@^1`, or `undefined` for any other line. */
+function selectedPackage(line: string): string | undefined {
+  const key = /^\s+["']?([^"'\s:]+)["']?\s*:/.exec(line)?.[1];
+  const selector = key?.split(">").at(-1);
+  return selector?.match(/^(@[^@/]+\/)?[^@]+/)?.[0];
+}
+
 /** Points every resolution of the package in the checkout at the tarball, through the `overrides` of its `pnpm-workspace.yaml`. */
 function overrideWithTarball(checkout: string, packageName: string, tarball: string): void {
   const workspaceFile = path.join(checkout, "pnpm-workspace.yaml");
   const workspace = fs.existsSync(workspaceFile) ? fs.readFileSync(workspaceFile, "utf8") : "";
-  if (workspace.includes(packageName)) {
+  if (workspace.split("\n").some((line) => selectedPackage(line) === packageName)) {
     throw new Error(`${workspaceFile} already names ${packageName}: the override would be ambiguous.`);
   }
   const entry = `${JSON.stringify(packageName)}: ${JSON.stringify(`file:${tarball}`)}`;
