@@ -342,20 +342,36 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
 
+      - name: Skip the run while a Renovate AntelopeJS packages pull request is open
+        id: renovate
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          # Renovate's AntelopeJS packages pull request edits the same files (pnpm-lock.yaml, README.md, antelope.config.ts), so a refresh pull request opened beside it conflicts with it
+          open=$(gh pr list -R "$GITHUB_REPOSITORY" --base "$BASE" --state open --limit 200 --json number,headRefName,isCrossRepository --jq 'map(select((.isCrossRepository | not) and (.headRefName | startswith("renovate/antelopejs-packages")))) | map("#\(.number)") | join(", ")')
+          if [ -z "$open" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          message="Skipped: the Renovate AntelopeJS packages pull request ${open} is open on ${BASE}, and a refresh pull request would conflict with it on pnpm-lock.yaml, README.md and antelope.config.ts. The next run after it merges or closes refreshes the locks."
+          echo "::notice::${message}"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.STATE == 'changed'
+        if: steps.renovate.outputs.skip != 'true' && env.STATE == 'changed'
         with:
           ref: ${{ env.BASE }}
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: env.STATE != 'current'
+        if: steps.renovate.outputs.skip != 'true' && env.STATE != 'current'
         with:
           name: module-locks
           path: ${{ runner.temp }}/module-locks
 
       - name: Check the refresh patch
-        if: env.STATE == 'changed'
+        if: steps.renovate.outputs.skip != 'true' && env.STATE == 'changed'
         run: |
           out="$RUNNER_TEMP/module-locks"
           export GIT_INDEX_FILE="$out/check.index"
@@ -382,7 +398,7 @@ jobs:
           exit "$refused"
 
       - name: Push the refreshed locks
-        if: env.STATE == 'changed'
+        if: steps.renovate.outputs.skip != 'true' && env.STATE == 'changed'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
@@ -393,6 +409,7 @@ jobs:
           git push --no-verify -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
 
       - name: Open, update or close the pull request, and turn on its auto-merge
+        if: steps.renovate.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
