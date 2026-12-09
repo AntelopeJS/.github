@@ -434,7 +434,14 @@ A stable run then does the following.
    `package.json`. After the repository's own `after:bump` hooks, the config
    runs the workspace root's `sync` script, then
    `node scripts/check-docs-module-version.mts --write` in the package, each
-   when it exists, and stages every changed tracked file of the repository.
+   when it exists. It then rewrites each `@antelopejs/*` config example in
+   the `README.md` of the workspace root and of each workspace package whose
+   `version` range the `readme:version` step of `antelopejs-checks` refuses,
+   to the tilde on the newest version: the one in that package's
+   `package.json` for a package of the workspace, the `latest` dist-tag for
+   any other. A package whose `latest` npm cannot read keeps its range, with
+   a warning. Then it stages every changed tracked file of the repository,
+   so `readme:version` passes on the release commit.
    In place of
    release-it's own
    `npm publish`, a `before:npm:release` hook packs the package with
