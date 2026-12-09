@@ -876,6 +876,13 @@ in place of the payload in the jobs that wait for eligibility:
 runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
 ```
 
+`ci-node.yml` alone keeps Blacksmith for the `AntelopeJS` and `Altab-S-R-L`
+owners, the two with the Blacksmith app. Its `runs-on` ends in
+`(github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'`
+(`windows-latest` for a Windows leg), so a private repository of any other owner
+with no runner variable runs on GitHub's runners instead of queueing for a
+runner that does not exist.
+
 The Windows legs run only for a public repository, on `windows-latest`, unless
 `RUNNER_CI_WINDOWS` names another label. The npm release workflows keep a public repository's
 release on `ubuntu-latest` whatever `RUNNER_CI` says, because npm trusted
