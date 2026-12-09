@@ -80,7 +80,7 @@ function node(scene: Node = {}): Json {
         },
       }],
     },
-    removals: { nodes: (scene.removals ?? [QUEUE_REMOVAL]).map((at) => ({ createdAt: at })) },
+    removals: { nodes: (scene.removals ?? []).map((at) => ({ createdAt: at })) },
     timelineItems: scene.unreadTimeline === true ? null : { nodes: lastEvent(scene.last) },
   };
 }
@@ -127,13 +127,15 @@ describe("renovate-sweep", () => {
     assert.equal(moveOf(pull({ unreadTimeline: true, removals: [] }), current, NOW), "none");
   });
 
-  test("stops re-arming a head once the merge queue removed it three times, and leaves it for a person", () => {
+  test("asks Renovate to rebuild a green head the merge queue removed instead of queuing it again, as AntelopeJS/redis#100", () => {
     const earlier = "2026-11-20T11:37:34Z";
-    const later = ["2026-11-20T16:40:00Z", "2026-11-20T17:40:00Z"];
-    assert.equal(moveOf(pull({ removals: [earlier, earlier, QUEUE_REMOVAL] }), current, NOW), "rearm", "the earlier removals were of an older head");
-    assert.equal(moveOf(pull({ removals: [earlier, QUEUE_REMOVAL, later[0]] }), current, NOW), "rearm", "removed twice");
-    const thrice = [QUEUE_REMOVAL, ...later];
-    for (const last of [QUEUE_REMOVED, CLOSED]) assert.equal(moveOf(pull({ last, removals: thrice }), current, NOW), "none", last.type);
+    const ejected = [QUEUE_REMOVAL];
+    assert.equal(moveOf(pull({ removals: ejected }), current, NOW), "rebase");
+    assert.equal(moveOf(pull({ removals: [earlier, earlier, QUEUE_REMOVAL] }), current, NOW), "rebase");
+    assert.equal(moveOf(pull({ removals: [earlier, earlier] }), current, NOW), "rearm", "the earlier removals were of an older head");
+    assert.equal(moveOf(pull({ removals: ejected, author: "antony@example.com" }), current, NOW), "none", "a rebase would drop someone's commit");
+    assert.equal(moveOf(pull({ removals: ejected, body: BODY.replace("- [ ]", "- [x]") }), current, NOW), "none", "the request is waiting for Renovate");
+    assert.equal(moveOf(pull({ removals: ejected, mergeQueue: false }), current, NOW), "none");
   });
 
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {

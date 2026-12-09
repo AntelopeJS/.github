@@ -1421,10 +1421,13 @@ pull requests into `develop`, whose merge queue merges them:
   every update, gets it armed when its body says Renovate automerges it. A
   timeline GitHub does not answer arms nothing. Its base must be the default branch with a
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
-  Once the queue has removed the same head three times, the sweep stops
-  re-arming it and the pull request waits for a person until its head
-  changes, since the [preset](#renovate-preset) keeps Renovate from
-  queuing it again. A pull request a person dequeued, or whose auto-merge a person
+  Once the queue has removed a head, the sweep never queues that head again:
+  it ticks Renovate's rebase checkbox instead, so Renovate rebuilds the pull
+  request, its lockfile included, on the current base (a head whose lockfile
+  breaks only in the merge group, as `ERR_PNPM_BROKEN_LOCKFILE` on
+  `AntelopeJS/redis#100`, can only fail again). The new head gets auto-merge
+  once its checks pass. A head that is not Renovate's or the Renovate sync's
+  is left alone. A pull request a person dequeued, or whose auto-merge a person
   turned off, stays as it is;
 - a red one whose head lacks commits of its base gets Renovate's rebase
   checkbox ticked. Renovate rebases it on the current base, and its checks run
