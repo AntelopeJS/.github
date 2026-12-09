@@ -1367,7 +1367,9 @@ The preset:
   after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
   a removed one instead. `dms-mockup-testing` has neither a merge queue nor
   auto-merge (GitHub Actions is disabled there), so that check still merges
-  its updates. A
+  its updates. The `Altab-S-R-L` repositories lack both as well, so that
+  check merges an `@antelopejs` update there once every check is green, and
+  every third-party update there stays manual. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in
@@ -1398,6 +1400,10 @@ The preset:
   workspace importer to one version;
 - groups GitHub Actions updates, and `@antelopejs/tooling-configs` with the
   linters it pins, majors included;
+- updates nothing in `.github/workflows/ci.yml`, `release.yml` and
+  `next-sync.yml`, which `antelopejs-sync` writes and `sync:check` holds to
+  its output. Their action pins move in tooling-configs. This repository's
+  own `next-sync.yml` is the shared workflow and still gets updates;
 - updates nothing in template-dms-adonis's `demo/src`, `demo/content` and
   `demo/frontend-vue`, copies of template-dms-demo that the
   [template demo sync](#template-demo-sync) keeps in step;
