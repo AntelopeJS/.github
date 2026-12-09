@@ -197,7 +197,7 @@ test("each release app token asks only the permissions its job uses", () => {
     const text = read(`../../.github/workflows/${name}`);
     const steps = text.split(/\n {6}- /).filter((step) => /uses: actions\/create-github-app-token@/.test(step));
     assert.equal(steps.length, 1, name);
-    return [...(steps[0] ?? "").matchAll(/^ {10}(permission-[\w-]+: \w+)$/gm)].map(([, line]) => line ?? "");
+    return [...(steps[0] ?? "").matchAll(/^ {10}(permission-[\w-]+: \S.*)$/gm)].map(([, line]) => line ?? "");
   };
   assert.deepEqual(asked("release-npm.yml"), ["permission-contents: write", "permission-pull-requests: read"]);
   assert.deepEqual(asked("next-sync.yml"), ["permission-contents: write", "permission-workflows: write"]);
@@ -206,7 +206,7 @@ test("each release app token asks only the permissions its job uses", () => {
   assert.deepEqual(asked("template-demo-sync.yml"), ["permission-contents: write", "permission-pull-requests: write"]);
   assert.deepEqual(asked("renovate-sweep.yml"), ["permission-checks: read", "permission-contents: write", "permission-pull-requests: write", "permission-statuses: read"]);
   assert.deepEqual(asked("verdict-conformance.yml"), ["permission-contents: read"]);
-  assert.deepEqual(asked("ci-renovate-sync.yml"), ["permission-contents: write"]);
+  assert.deepEqual(asked("ci-renovate-sync.yml"), ["permission-contents: write", "permission-workflows: ${{ steps.apply.outputs.workflows }}"]);
 });
 
 describe("ci-renovate-sync.yml keeps the release app away from repository code", () => {

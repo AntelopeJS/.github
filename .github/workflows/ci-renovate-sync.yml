@@ -162,23 +162,32 @@ jobs:
           path: ${{ runner.temp }}/renovate-sync
 
       - name: Apply the sync output
+        id: apply
         env:
           PATCH: ${{ runner.temp }}/renovate-sync/renovate-sync.patch
         run: |
           git apply --index -- "$PATCH"
-          workflow_paths=$(git diff --cached --no-renames --name-only -z | { grep -ziE '^\.github/workflows/' || true; } | tr '\0' '\n')
-          if [ -n "$workflow_paths" ]; then
+          git diff --cached --no-renames --name-only -z | { grep -ziE '^\.github/workflows/' || true; } > "$RUNNER_TEMP/workflows"
+          workflow_paths=$(tr '\0' '\n' < "$RUNNER_TEMP/workflows")
+          refused=$workflow_paths
+          if [[ "$HEAD_REF" == renovate/* ]]; then
+            refused=$({ grep -zvxF -e .github/workflows/ci.yml -e .github/workflows/release.yml -e .github/workflows/next-sync.yml "$RUNNER_TEMP/workflows" || true; } | tr '\0' '\n')
+          fi
+          if [ -n "$refused" ]; then
             {
-              echo "### Renovate sync: the output changes a workflow"
+              echo "### Renovate sync: the output changes a workflow antelopejs-sync does not write"
               echo
-              echo "The sync and format output touches \`.github/workflows/\`. Nothing was pushed: the job that produced it ran the pull request's dependencies, so a workflow change needs a human commit."
+              echo "The sync and format output touches \`.github/workflows/\` beyond the \`ci.yml\`, \`release.yml\` and \`next-sync.yml\` that antelopejs-sync writes, or the branch is not a \`renovate/\` branch. Nothing was pushed: the job that produced it ran the pull request's dependencies, so that workflow change needs a human commit."
               echo
-              echo "Changed paths:"
+              echo "Refused paths:"
               echo
-              while IFS= read -r path; do echo "- $path"; done <<< "$workflow_paths"
+              while IFS= read -r path; do echo "- $path"; done <<< "$refused"
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::The sync output changes a workflow file; nothing pushed."
+            echo "::error::The sync output changes a workflow file antelopejs-sync does not write; nothing pushed."
             exit 1
+          fi
+          if [ -n "$workflow_paths" ]; then
+            echo "workflows=write" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create the push token
@@ -189,6 +198,8 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          # Empty unless the patch changes a workflow antelopejs-sync writes; the action skips an empty permission.
+          permission-workflows: ${{ steps.apply.outputs.workflows }}
 
       - name: Commit the sync output and push it with the app token
         env:
