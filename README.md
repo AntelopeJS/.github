@@ -1230,7 +1230,10 @@ that pull request, unless auto-merge is already on or the pull request is
 already in the queue, so the queue merges it once its checks pass. It never
 does so in `k8s-gitops-infra`, `antelope-hardening` and
 `antelope-compliance`, the repositories the Renovate preset leaves to a person.
-A pull request whose checks fail stays open. When nothing changed, it closes
+While a Renovate `AntelopeJS packages` pull request is open on that branch, the
+run opens, updates and closes nothing and says so in a notice, since both pull
+requests edit `pnpm-lock.yaml`, `README.md` and `antelope.config.ts` and would
+conflict. A pull request whose checks fail stays open. When nothing changed, it closes
 that pull request and deletes `antelopejs/module-locks`, or deletes the branch
 alone when a person closed its pull request unmerged; a repository that calls
 [bot branch cleanup](#bot-branch-cleanup) deletes it at the close itself. On a `pull_request` event it only refreshes and writes the
