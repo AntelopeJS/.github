@@ -751,7 +751,8 @@ jobs:
           const { execFileSync } = require('node:child_process')
           const npm = fs.realpathSync(execFileSync('sh', ['-c', 'command -v npm'], { encoding: 'utf8' }).trim())
           const { validRange } = require(path.join(path.dirname(npm), '..', 'node_modules', 'semver'))
-          const projects = JSON.parse(execFileSync('pnpm', ['--dir', process.argv[2], 'ls', '--recursive', '--depth', '-1', '--json'], { encoding: 'utf8' }))
+          const listing = execFileSync('pnpm', ['--dir', process.argv[2], 'ls', '--recursive', '--depth', '-1', '--json'], { encoding: 'utf8' })
+          const projects = JSON.parse(`[${listing.replace(/\]\s*\n\s*\[/g, ',')}]`).flat()
           const newest = new Map(projects.filter((project) => project.version).map((project) => [project.name, project.version]))
           const latest = (name) => {
             if (!newest.has(name)) {

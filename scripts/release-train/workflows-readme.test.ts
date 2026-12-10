@@ -93,4 +93,26 @@ describe("release-npm.yml", () => {
     assert.match(hooks, /::warning::The README version ranges of @antelopejs\/unpublished stay as they are: npm view @antelopejs\/unpublished failed\. npm error code E404/);
     assert.equal(git(runner, "status", "--porcelain"), "");
   });
+
+  test("the README ranges script reads the listing whether pnpm prints one array or one per workspace project", () => {
+    const bin = join(root, "readme-pnpm", "bin");
+    mkdirSync(bin, { recursive: true });
+    const workspace = join(root, "readme-pnpm", "workspace");
+    mkdirSync(join(workspace, "frontend-vue"), { recursive: true });
+    const project = (name: string, path: string) => `[\n  {\n    "name": "${name}",\n    "version": "0.10.1",\n    "path": "${path}"\n  }\n]\n`;
+    const listing = join(root, "readme-pnpm", "listing.txt");
+    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\ncat '${listing}'\n`);
+    chmodSync(join(bin, "pnpm"), 0o755);
+    writeFileSync(join(workspace, "README.md"), `\`\`\`ts\nconst x = {\n${source("@antelopejs/dms-api", "~0.9.0")}};\n\`\`\`\n`);
+    writeFileSync(join(workspace, "frontend-vue", "README.md"), `\`\`\`ts\nconst x = {\n${source("@antelopejs/dms-api", "~0.9.0")}};\n\`\`\`\n`);
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
+    assert.equal(runStep(text, "Write the README ranges script", workspace, env).status, 0);
+    for (const output of [project("@antelopejs/dms-api", workspace) + project("frontend-vue", join(workspace, "frontend-vue")), project("@antelopejs/dms-api", workspace).replace(/\]\n$/, `,\n  {"name": "frontend-vue", "path": "${join(workspace, "frontend-vue")}"}\n]\n`)]) {
+      writeFileSync(listing, output);
+      for (const file of ["README.md", "frontend-vue/README.md"]) writeFileSync(join(workspace, file), `\`\`\`ts\nconst x = {\n${source("@antelopejs/dms-api", "~0.9.0")}};\n\`\`\`\n`);
+      const result = spawnSync("node", [join(root, "readme-ranges.cjs"), workspace], { encoding: "utf8", env });
+      assert.equal(result.status, 0, result.stderr);
+      for (const file of ["README.md", "frontend-vue/README.md"]) assert.match(readText(join(workspace, file)), /version: "~0\.10\.1"/);
+    }
+  });
 });
