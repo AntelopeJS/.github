@@ -15,11 +15,12 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'AntelopeJS module versions in project configurations and test stacks',
+      description: 'AntelopeJS module versions in project configurations, test stacks and the README config examples',
       managerFilePatterns: [
         '/(^|/)antelope\\.config\\.ts$/',
         '/(^|/)antelope\\.test\\.ts$/',
         '/(^|/)src/test/antelope-modules\\.ts$/',
+        '/(^|/)README\\.md$/',
       ],
       matchStrings: ['package:\\s*["\'](?<depName>@antelopejs/[^"\']+)["\'],\\s*version:\\s*["\'](?<currentValue>[^"\']+)["\']'],
       datasourceTemplate: 'npm',
