@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { changedJob, changedOutput } from "./helpers/workflow.ts";
 
 const SCRIPT = path.join(import.meta.dirname, "interface-consumers.ts");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-consumers-"));
@@ -29,13 +30,16 @@ function writeFiles(directory: string, files: Record<string, string>): void {
   }
 }
 
+const commit = (directory: string, ...args: string[]) =>
+  sh("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", ...args], directory);
+
 /** A repository of the Fixture organization, one commit holding the files. */
 function repository(name: string, files: Record<string, string>): void {
   const directory = path.join(repositories, "Fixture", `${name}.git`);
   writeFiles(directory, files);
   sh("git", ["init", "--quiet", "--initial-branch=main"], directory);
   sh("git", ["add", "."], directory);
-  sh("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "init"], directory);
+  commit(directory, "-m", "init");
 }
 
 const INTERFACE_MANIFEST = JSON.stringify({
@@ -54,27 +58,33 @@ function packInterface(name: string, source: string) {
   return { directory, tarball: path.join(directory, "fixture-interface-1.0.0.tgz") };
 }
 
-const CONSUMER_MANIFEST = JSON.stringify({
-  name: "consumer",
-  private: true,
-  type: "module",
-  dependencies: { "@fixture/interface": "1.0.0" },
-  scripts: { typecheck: "node build.js" },
-});
+const current = packInterface("current", "export function greet() {}\n");
+const broken = packInterface("broken", "export function welcome() {}\n");
+
+/** A consumer whose default branch resolves the interface to the released one, `current`. */
+const consumerManifest = (name: string) =>
+  JSON.stringify({
+    name,
+    private: true,
+    type: "module",
+    dependencies: { "@fixture/interface": `file:${current.tarball}` },
+    scripts: { typecheck: "node build.js" },
+  });
 
 repository("consumer", {
-  "package.json": CONSUMER_MANIFEST,
+  "package.json": consumerManifest("consumer"),
   "build.js": 'import { greet } from "@fixture/interface";\ngreet();\n',
   "pnpm-workspace.yaml": 'overrides:\n  "@fixture/interface-catalog": 1.0.0\n  "@fixture/host>@fixture/interface": "$@fixture/interface"\n',
+});
+repository("red", {
+  "package.json": consumerManifest("red"),
+  "build.js": 'import { greet } from "@fixture/interface";\ngreet();\nundefinedHelper();\n',
 });
 repository("nested", {
   "package.json": JSON.stringify({ name: "nested", private: true }),
   "packages/app/package.json": JSON.stringify({ name: "app", devDependencies: { "@fixture/interface": "1.0.0" } }),
 });
 repository("other", { "package.json": JSON.stringify({ name: "other", dependencies: { "@fixture/unrelated": "1.0.0" } }) });
-
-const current = packInterface("current", "export function greet() {}\n");
-const broken = packInterface("broken", "export function welcome() {}\n");
 
 const runScript = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, env, encoding: "utf8" });
 
@@ -93,4 +103,45 @@ test("check fails when the packed interface drops an export the consumer imports
   const result = runScript("check", broken.directory, broken.tarball, path.join(root, "check-broken"), "consumer");
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not provide an export named 'greet'/);
+});
+
+test("check reports a consumer already red on its default branch and passes, whatever the packed interface does", () => {
+  const result = runScript("check", broken.directory, broken.tarball, path.join(root, "check-red"), "red");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^::warning::red is already red: its default branch fails without this change, so it is not counted\.$/m);
+});
+
+/** A checkout whose last commit touches `file`, as `actions/checkout` leaves a pull request with fetch-depth 2. */
+function checkoutTouching(name: string, file: string): string {
+  const directory = path.join(root, name);
+  writeFiles(directory, { "src/index.ts": "export {};\n", "README.md": "# interface\n" });
+  sh("git", ["init", "--quiet", "--initial-branch=main"], directory);
+  sh("git", ["add", "."], directory);
+  commit(directory, "-m", "base");
+  fs.appendFileSync(path.join(directory, file), "// changed\n");
+  commit(directory, "-am", "change");
+  return directory;
+}
+
+test("the changed job runs on every event, so a call that checks nothing ends in success and not skipped", () => {
+  assert.deepEqual(
+    changedJob().filter((line) => /^ {4}(if|needs):/.test(line)),
+    [],
+  );
+});
+
+test("the changed step checks no consumer on a schedule, a push or a dispatch, whatever the last commit touches", () => {
+  const checkout = checkoutTouching("event-schedule", "src/index.ts");
+  for (const event of ["schedule", "push", "workflow_dispatch"]) {
+    assert.equal(changedOutput(event, checkout, env), "changed=false\n", event);
+  }
+});
+
+test("the changed step checks the consumers of a pull request or a merge group that touches the public files, and only then", () => {
+  const touching = checkoutTouching("event-public", "src/index.ts");
+  const readme = checkoutTouching("event-readme", "README.md");
+  for (const event of ["pull_request", "merge_group"]) {
+    assert.equal(changedOutput(event, touching, env), "changed=true\n", event);
+    assert.equal(changedOutput(event, readme, env), "changed=false\n", event);
+  }
 });

@@ -1214,8 +1214,10 @@ The reusable `interface-consumers.yml` workflow builds the repositories that
 consume an interface against the interface as a pull request changes it, so a
 breaking change fails before it merges. It runs on a pull request or a merge
 group whose change, against the first parent it lands on, touches the
-interface's public files. On any other event, or when the change leaves them
-alone, it checks nothing and succeeds.
+interface's public files. On any other event, such as a schedule or a push, or
+when the change leaves them alone, it checks nothing and succeeds: its `changed`
+job runs on every event, so the call never ends skipped and a caller can list
+it in the `required` of its verdict.
 
 The `discover` job packs the interface with `pnpm pack`, which runs its
 `prepack` build, and lists the public, unarchived repositories of the
@@ -1225,8 +1227,11 @@ then gets a `consumer (<repository>)` job, which clones its default branch,
 points every resolution of the interface at the packed tarball through the
 `overrides` of its `pnpm-workspace.yaml`, installs, runs `checks:prepare` and
 `build` when it has them, and runs `typecheck`. A consumer that fails fails the
-call. `scripts/interface-consumers/interface-consumers.ts` does both steps, and
-the `interface-consumers` action gives the workflow its path.
+call, unless the same commit of its default branch fails without the tarball
+too: such a consumer is already red, and the job warns
+`<repository> is already red` and succeeds.
+`scripts/interface-consumers/interface-consumers.ts` does both steps, and the
+`interface-consumers` action gives the workflow its path.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
