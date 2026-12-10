@@ -5,9 +5,9 @@ import { HELD_REPOSITORIES, moveOf, parsePull, tickRebase, type Disarm, type Ren
 const usage = `usage: node scripts/module-locks/renovate-sweep-main.ts <organisation> [--dry-run]
 
 Re-arms auto-merge on each green Renovate pull request of the organisation that the merge queue removed, that closing
-turned auto-merge off on, or that nothing ever armed while its body says Renovate automerges it, until the queue removed
-its head three times. Ticks Renovate's rebase checkbox on each red one, not a major, whose base moved since its head was built a day or
-more ago.
+turned auto-merge off on, or that nothing ever armed while its body says Renovate automerges it, unless the queue removed
+its head: it ticks Renovate's rebase checkbox on that one, so the head is rebuilt before it is queued again. Ticks the box on
+each red one, not a major, whose base moved since its head was built a day or more ago.
 Prints one Markdown line per move; --dry-run prints them without making them.
 `;
 
@@ -164,7 +164,8 @@ for (const pull of search.pulls) {
       process.stdout.write(`- ${link}: re-arm auto-merge (green, ${DISARMS[pull.disarm]})\n`);
     } else if (move === "rebase") {
       if (!dryRun) requestRebase(pull);
-      process.stdout.write(`- ${link}: ask Renovate to rebase (red, behind ${pull.baseRef})\n`);
+      const why = pull.checks === "green" ? "green, removed from the merge queue" : `red, behind ${pull.baseRef}`;
+      process.stdout.write(`- ${link}: ask Renovate to rebase (${why})\n`);
     }
   } catch (error) {
     failed = 1;

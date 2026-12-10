@@ -56,6 +56,7 @@ export function afterBump(workspace: string): string[] {
   return [
     `pnpm --dir '${realpathSync(workspace)}' run --if-present sync`,
     "test ! -f scripts/check-docs-module-version.mts || node scripts/check-docs-module-version.mts --write",
+    `node '${join(root, "readme-ranges.cjs")}' '${realpathSync(workspace)}'`,
     "git add --update -- :/",
   ];
 }

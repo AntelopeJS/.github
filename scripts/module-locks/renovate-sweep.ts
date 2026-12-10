@@ -28,8 +28,8 @@ const FOREIGN_COMMIT_NOTES = ["does not recognize the last commit author", "cust
 /** The sweep asks Renovate to rebase a pull request at most this often: Renovate builds a new head for each rebase. */
 const REBASE_INTERVAL = 24 * 60 * 60 * 1000;
 
-/** The sweep stops re-arming a head the merge queue removed this many times, and leaves it for a person. */
-const REMOVAL_LIMIT = 3;
+/** The sweep never queues a head again once the merge queue removed it this many times: it asks Renovate to rebuild it. */
+const REMOVAL_LIMIT = 1;
 
 /** A row of the updates table Renovate opens its body with, for a major update. */
 const MAJOR_ROW = /^\|.*\| major \|/m;
@@ -185,25 +185,31 @@ export function parsePull(raw: Json): RenovatePull | null {
   };
 }
 
+/** The move for a green pull request: queue it, or have Renovate rebuild a head the queue removed. */
+function greenMove(pull: RenovatePull): Move {
+  const disarmed = pull.disarm !== "other" && !pull.autoMergeArmed && (pull.disarm !== "never" || pull.automerge);
+  if (!pull.queuedBase || !disarmed) return "none";
+  if (pull.headRemovals >= REMOVAL_LIMIT) return pull.botOnly && pull.rebaseBox === "unticked" ? "rebase" : "none";
+  return pull.conflicting ? "none" : "rearm";
+}
+
 /**
  * The move for a pull request at `now`, in milliseconds since the epoch. `behind` tells whether its head lacks
  * commits of its base; the sweep calls it only for a red pull request of bot commits, not a major, whose rebase
  * checkbox is unticked and whose head is a day old.
  *
  * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
- * when Renovate's body says it automerges, when nothing ever armed it, until the queue removed its head
- * `REMOVAL_LIMIT` times. A red one
+ * when Renovate's body says it automerges, when nothing ever armed it, as long as the queue never removed its head.
+ * A green one whose head the queue removed gets Renovate's rebase checkbox ticked instead, so Renovate rebuilds it,
+ * its lockfile included, on the current base: the same head is never queued twice, since a head whose lockfile breaks
+ * only in the merge group can only fail again. A red one
  * whose base moved since its head was built gets Renovate's rebase checkbox ticked, so Renovate rebases it on the newer
  * base and its checks run again. The rebase builds a new head, so the next request waits a day. A major gets no rebase:
  * its checks stay red until someone migrates it, so a rebase only spends a CI run.
  */
 export function moveOf(pull: RenovatePull, behind: () => boolean, now: number): Move {
   if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef)) return "none";
-  if (pull.checks === "green") {
-    const disarmed = pull.disarm !== "other" && !pull.autoMergeArmed && (pull.disarm !== "never" || pull.automerge);
-    const rearm = pull.queuedBase && disarmed && pull.headRemovals < REMOVAL_LIMIT && !pull.conflicting;
-    return rearm ? "rearm" : "none";
-  }
+  if (pull.checks === "green") return greenMove(pull);
   const dayOld = pull.headBuiltAt !== null && now - pull.headBuiltAt >= REBASE_INTERVAL;
   if (pull.checks === "red" && !pull.major && pull.botOnly && pull.rebaseBox === "unticked" && dayOld && behind()) return "rebase";
   return "none";

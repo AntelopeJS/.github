@@ -434,7 +434,14 @@ A stable run then does the following.
    `package.json`. After the repository's own `after:bump` hooks, the config
    runs the workspace root's `sync` script, then
    `node scripts/check-docs-module-version.mts --write` in the package, each
-   when it exists, and stages every changed tracked file of the repository.
+   when it exists. It then rewrites each `@antelopejs/*` config example in
+   the `README.md` of the workspace root and of each workspace package whose
+   `version` range the `readme:version` step of `antelopejs-checks` refuses,
+   to the tilde on the newest version: the one in that package's
+   `package.json` for a package of the workspace, the `latest` dist-tag for
+   any other. A package whose `latest` npm cannot read keeps its range, with
+   a warning. Then it stages every changed tracked file of the repository,
+   so `readme:version` passes on the release commit.
    In place of
    release-it's own
    `npm publish`, a `before:npm:release` hook packs the package with
@@ -876,6 +883,13 @@ in place of the payload in the jobs that wait for eligibility:
 runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
 ```
 
+`ci-node.yml` alone keeps Blacksmith for the `AntelopeJS` and `Altab-S-R-L`
+owners, the two with the Blacksmith app. Its `runs-on` ends in
+`(github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'`
+(`windows-latest` for a Windows leg), so a private repository of any other owner
+with no runner variable runs on GitHub's runners instead of queueing for a
+runner that does not exist.
+
 The Windows legs run only for a public repository, on `windows-latest`, unless
 `RUNNER_CI_WINDOWS` names another label. The npm release workflows keep a public repository's
 release on `ubuntu-latest` whatever `RUNNER_CI` says, because npm trusted
@@ -1117,8 +1131,9 @@ nothing from the repository: it checks out the head, applies the patch and
 pushes.
 
 With both secrets, the `push` job mints an installation token of that GitHub
-App, scoped to the calling repository with `contents: write`
-only, and pushes with it. The `renovate-sync` job, which installs and runs the bumped
+App, scoped to the calling repository with `contents: write`, plus
+`workflows: write` when the output changes a workflow antelopejs-sync writes,
+and pushes with it. The `renovate-sync` job, which installs and runs the bumped
 dependencies, never holds the key or the token. A push made with the app token
 starts the pull request's checks on the new head, so no job waits for another
 run.
@@ -1128,10 +1143,12 @@ push made with `GITHUB_TOKEN` starts no run whose checks the pull request's
 required status checks count, so a job would have to hold a runner while it
 waits for a dispatched run and copies its result.
 
-A sync output that touches `.github/workflows/` is never pushed: the job that
-produced it ran the pull request's dependencies, so the `push` job fails, lists
-the paths in its summary and a human pushes the workflow change. The app token
-holds no `workflows: write`. When the `format` script changes
+In `.github/workflows/`, the `push` job pushes only the three files
+antelopejs-sync writes, `ci.yml`, `release.yml` and `next-sync.yml`, and only
+on a `renovate/*` branch, so a tooling-configs bump that changes `ci.yml` lands
+with its sync. Any other workflow change is never pushed: the job that produced
+it ran the pull request's dependencies, so the `push` job fails, lists the
+refused paths in its summary and a human pushes the workflow change. When the `format` script changes
 more than whitespace and line breaks (a lint fix, a quote or comma rewrite, or
 a file it adds, deletes or changes the mode of), nothing is pushed and the job fails with the paths
 in its summary, so only a layout-only reformat lands without a human. On any
@@ -1191,6 +1208,43 @@ head whose sync output was not applied fails `ci / checks`.
 The status check context of `ci-node.yml`'s reporting job is `ci / checks`
 when the caller job id is `ci`.
 
+## Interface consumers
+
+The reusable `interface-consumers.yml` workflow builds the repositories that
+consume an interface against the interface as a pull request changes it, so a
+breaking change fails before it merges. It runs on a pull request or a merge
+group whose change, against the first parent it lands on, touches the
+interface's public files. On any other event, or when the change leaves them
+alone, it checks nothing and succeeds.
+
+The `discover` job packs the interface with `pnpm pack`, which runs its
+`prepack` build, and lists the public, unarchived repositories of the
+organization whose manifests, at any depth, declare the interface in a
+dependency field. The interface's own repository is never one. Each consumer
+then gets a `consumer (<repository>)` job, which clones its default branch,
+points every resolution of the interface at the packed tarball through the
+`overrides` of its `pnpm-workspace.yaml`, installs, runs `checks:prepare` and
+`build` when it has them, and runs `typecheck`. A consumer that fails fails the
+call. `scripts/interface-consumers/interface-consumers.ts` does both steps, and
+the `interface-consumers` action gives the workflow its path.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `interface-directory` | `.` | The directory of the interface package. Its `package.json` names the package and its GitHub `repository.url`. |
+| `paths` | empty | Newline-separated git pathspecs of the interface's public files. Empty means `<interface-directory>/src` and `<interface-directory>/package.json`. |
+
+The workflow takes no secret, and the calling job grants `contents: read`. The
+caller adds the job to its [verdict](#the-verdict-of-a-caller):
+
+```yaml
+  interface-consumers:
+    permissions:
+      contents: read
+    uses: AntelopeJS/.github/.github/workflows/interface-consumers.yml@v2
+    with:
+      interface-directory: packages/interface-dms
+```
+
 ## Module locks
 
 A project records the dependencies of each npm module it installs in
@@ -1230,7 +1284,10 @@ that pull request, unless auto-merge is already on or the pull request is
 already in the queue, so the queue merges it once its checks pass. It never
 does so in `k8s-gitops-infra`, `antelope-hardening` and
 `antelope-compliance`, the repositories the Renovate preset leaves to a person.
-A pull request whose checks fail stays open. When nothing changed, it closes
+While a Renovate `AntelopeJS packages` pull request is open on that branch, the
+run opens, updates and closes nothing and says so in a notice, since both pull
+requests edit `pnpm-lock.yaml`, `README.md` and `antelope.config.ts` and would
+conflict. A pull request whose checks fail stays open. When nothing changed, it closes
 that pull request and deletes `antelopejs/module-locks`, or deletes the branch
 alone when a person closed its pull request unmerged; a repository that calls
 [bot branch cleanup](#bot-branch-cleanup) deletes it at the close itself. On a `pull_request` event it only refreshes and writes the
@@ -1367,7 +1424,9 @@ The preset:
   after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
   a removed one instead. `dms-mockup-testing` has neither a merge queue nor
   auto-merge (GitHub Actions is disabled there), so that check still merges
-  its updates. A
+  its updates. In the `Altab-S-R-L` repositories only an `@antelopejs`
+  update gets auto-merge, which the merge queue merges the same way, and
+  every third-party update stays manual. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
 - bumps every `@antelopejs` package of a repository but the tooling configs in
@@ -1398,6 +1457,10 @@ The preset:
   workspace importer to one version;
 - groups GitHub Actions updates, and `@antelopejs/tooling-configs` with the
   linters it pins, majors included;
+- updates nothing in `.github/workflows/ci.yml`, `release.yml` and
+  `next-sync.yml`, which `antelopejs-sync` writes and `sync:check` holds to
+  its output. Their action pins move in tooling-configs. This repository's
+  own `next-sync.yml` is the shared workflow and still gets updates;
 - updates nothing in template-dms-adonis's `demo/src`, `demo/content` and
   `demo/frontend-vue`, copies of template-dms-demo that the
   [template demo sync](#template-demo-sync) keeps in step;
@@ -1421,10 +1484,13 @@ pull requests into `develop`, whose merge queue merges them:
   every update, gets it armed when its body says Renovate automerges it. A
   timeline GitHub does not answer arms nothing. Its base must be the default branch with a
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
-  Once the queue has removed the same head three times, the sweep stops
-  re-arming it and the pull request waits for a person until its head
-  changes, since the [preset](#renovate-preset) keeps Renovate from
-  queuing it again. A pull request a person dequeued, or whose auto-merge a person
+  Once the queue has removed a head, the sweep never queues that head again:
+  it ticks Renovate's rebase checkbox instead, so Renovate rebuilds the pull
+  request, its lockfile included, on the current base (a head whose lockfile
+  breaks only in the merge group, as `ERR_PNPM_BROKEN_LOCKFILE` on
+  `AntelopeJS/redis#100`, can only fail again). The new head gets auto-merge
+  once its checks pass. A head that is not Renovate's or the Renovate sync's
+  is left alone. A pull request a person dequeued, or whose auto-merge a person
   turned off, stays as it is;
 - a red one whose head lacks commits of its base gets Renovate's rebase
   checkbox ticked. Renovate rebases it on the current base, and its checks run

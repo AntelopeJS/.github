@@ -742,6 +742,62 @@ jobs:
           trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
           git push --quiet origin "HEAD:refs/heads/$GITHUB_REF_NAME"
 
+      - name: Write the README ranges script
+        if: steps.mode.outputs.mode == 'stable'
+        run: |
+          cat > "$RUNNER_TEMP/readme-ranges.cjs" <<'SCRIPT'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const { execFileSync } = require('node:child_process')
+          const npm = fs.realpathSync(execFileSync('sh', ['-c', 'command -v npm'], { encoding: 'utf8' }).trim())
+          const { validRange } = require(path.join(path.dirname(npm), '..', 'node_modules', 'semver'))
+          const projects = JSON.parse(execFileSync('pnpm', ['--dir', process.argv[2], 'ls', '--recursive', '--depth', '-1', '--json'], { encoding: 'utf8' }))
+          const newest = new Map(projects.filter((project) => project.version).map((project) => [project.name, project.version]))
+          const latest = (name) => {
+            if (!newest.has(name)) {
+              try {
+                newest.set(name, execFileSync('npm', ['view', name, 'dist-tags.latest'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim())
+              } catch (error) {
+                console.log(`::warning::The README version ranges of ${name} stay as they are: npm view ${name} failed. ${String(error.stderr ?? '').trim()}`)
+                newest.set(name, '')
+              }
+            }
+            return newest.get(name)
+          }
+          const VERSION = String.raw`v?(\d+)\.(\d+)\.(\d+)`
+          const syntaxes = [
+            [new RegExp(String.raw`^>=\s*${VERSION}\s+<\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$`), (floor, match) => [Number(match[4]), Number(match[5] ?? 0), Number(match[6] ?? 0)]],
+            [new RegExp(String.raw`^~${VERSION}$`), ([major, minor]) => [major, minor + 1, 0]],
+            [new RegExp(String.raw`^\^${VERSION}$`), ([major, minor, patch]) => (major > 0 ? [major + 1, 0, 0] : minor > 0 ? [0, minor + 1, 0] : [0, 0, patch + 1])],
+            [new RegExp(String.raw`^=?${VERSION}$`), ([major, minor, patch]) => [major, minor, patch + 1]],
+          ]
+          const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+          const capped = (range, release) => syntaxes.some(([pattern, ceiling]) => {
+            const match = pattern.exec(range)
+            if (match === null) return false
+            const floor = [match[1], match[2], match[3]].map(Number)
+            const top = ceiling(floor, match)
+            return compare(top, [floor[0], floor[1] + 1, 0]) === 0 && compare(release, floor) >= 0 && compare(release, top) < 0
+          })
+          const field = (body, key) => new RegExp(String.raw`(?<![\w$-])["']?${key}["']?\s*:\s*["']([^"'\n]+)["']`).exec(body)
+          for (const project of projects) {
+            const readme = path.join(project.path, 'README.md')
+            if (!fs.existsSync(readme)) continue
+            const text = fs.readFileSync(readme, 'utf8')
+            let written = text
+            for (const object of [...text.matchAll(/\{[^{}]*\}/g)].toReversed()) {
+              const name = field(object[0], 'package')?.[1]
+              const range = field(object[0], 'version')
+              if (!name?.startsWith('@antelopejs/') || range === null || validRange(range[1]) === null) continue
+              const release = new RegExp(`^${VERSION}`).exec(latest(name))
+              if (release === null || capped(range[1].trim(), [release[1], release[2], release[3]].map(Number))) continue
+              const end = object.index + range.index + range[0].length - 1
+              written = `${written.slice(0, end - range[1].length)}~${release.slice(1, 4).join('.')}${written.slice(end)}`
+            }
+            if (written !== text) fs.writeFileSync(readme, written)
+          }
+          SCRIPT
+
       - name: Write release notes
         if: steps.mode.outputs.mode == 'stable'
         working-directory: ${{ inputs.package-directory }}
@@ -875,6 +931,7 @@ jobs:
             'after:bump': [config.hooks?.['after:bump'] ?? []].flat().concat(
               `pnpm --dir '${workspace}' run --if-present sync`,
               'test ! -f scripts/check-docs-module-version.mts || node scripts/check-docs-module-version.mts --write',
+              `node '${RUNNER_TEMP}/readme-ranges.cjs' '${workspace}'`,
               'git add --update -- :/',
             ),
           }

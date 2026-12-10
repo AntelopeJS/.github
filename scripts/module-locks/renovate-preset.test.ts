@@ -116,7 +116,7 @@ test("a repository has at most three Renovate pull requests open at once", () =>
 
 test("third-party patches and minors open on Monday night, majors on the first night of the month, and AntelopeJS updates every night", async () => {
   const npm = { repository: "AntelopeJS/dms-media", manager: "npm", depName: "vue", currentVersion: "3.4.0", packageFile: "package.json" };
-  const action = { repository: "AntelopeJS/dms-media", manager: "github-actions", depName: "actions/checkout", currentVersion: "v7.0.1", packageFile: ".github/workflows/ci.yml" };
+  const action = { repository: "AntelopeJS/dms-media", manager: "github-actions", depName: "actions/checkout", currentVersion: "v7.0.1", packageFile: ".github/workflows/deploy.yml" };
   assert.deepEqual(await schedule({ ...npm, updateType: "patch" }), weekly);
   assert.deepEqual(await schedule({ ...npm, updateType: "minor" }), weekly);
   assert.deepEqual(await schedule({ ...npm, updateType: "major" }), monthly);
@@ -307,11 +307,11 @@ test("a third-party major keeps its own pull request, so a breaking one holds ba
 test("a tooling configs major arrives with the linter majors it pins", async () => {
   const npm = { repository: "AntelopeJS/interface-core", manager: "npm", currentVersion: "1.0.0", updateType: "major", packageFile: "package.json" };
   for (const depName of ["@antelopejs/tooling-configs", "oxfmt", "oxlint", "@oxlint/plugins"]) assert.equal(await branch({ ...npm, depName }), "renovate/antelopejs-tooling-configs", depName);
-  assert.equal(await branch({ ...npm, manager: "github-actions", depName: "AntelopeJS/tooling-configs", packageFile: ".github/workflows/ci.yml" }), "renovate/antelopejs-tooling-configs");
+  assert.equal(await branch({ ...npm, manager: "github-actions", depName: "AntelopeJS/tooling-configs", packageFile: ".github/workflows/deploy.yml" }), "renovate/antelopejs-tooling-configs");
 });
 
 test("every update type merges on its own, majors and third-party 0.x minors included", async () => {
-  const action = { repository: "AntelopeJS/dms-media", manager: "github-actions", depName: "pnpm/action-setup", packageFile: ".github/workflows/ci.yml" };
+  const action = { repository: "AntelopeJS/dms-media", manager: "github-actions", depName: "pnpm/action-setup", packageFile: ".github/workflows/deploy.yml" };
   const vue = { repository: "AntelopeJS/dms-media", manager: "npm", depName: "vue", packageFile: "package.json" };
   assert.equal((await rules({ ...testStack, updateType: "major" })).automerge, true);
   assert.equal((await rules({ ...vue, currentVersion: "3.4.0", updateType: "major" })).automerge, true);
@@ -340,7 +340,7 @@ test("a 0.x minor of an AntelopeJS package or of the tooling configs group merge
     assert.equal((await rules({ ...npm, depName })).groupName, "AntelopeJS tooling configs", depName);
     assert.equal((await rules({ ...npm, depName })).automerge, true, depName);
   }
-  const docsAction = { repository: "AntelopeJS/interface-core", manager: "github-actions", depName: "AntelopeJS/tooling-configs", currentVersion: "v0.10.6", updateType: "minor", packageFile: ".github/workflows/ci.yml" };
+  const docsAction = { repository: "AntelopeJS/interface-core", manager: "github-actions", depName: "AntelopeJS/tooling-configs", currentVersion: "v0.10.6", updateType: "minor", packageFile: ".github/workflows/deploy.yml" };
   assert.deepEqual(await rules(docsAction), { enabled: true, groupName: "AntelopeJS tooling configs", automerge: true, minimumReleaseAge: undefined });
 });
 
@@ -360,8 +360,24 @@ test("a person merges in k8s-gitops-infra, antelope-hardening and antelope-compl
   assert.deepEqual(await automerges("AntelopeJS/cloud", "main"), [false, false, false]);
 });
 
-test("a person merges in the Altab-S-R-L repositories", async () => {
-  for (const baseBranch of ["main", "develop"]) assert.deepEqual(await automerges("Altab-S-R-L/omnitec-dashboard", baseBranch), [false, false, false], baseBranch);
+test("in the Altab-S-R-L repositories the AntelopeJS packages merge on green and a person merges every third-party update", async () => {
+  for (const baseBranch of ["main", "develop"]) assert.deepEqual(await automerges("Altab-S-R-L/omnitec-dashboard", baseBranch), [true, false, false], baseBranch);
+  const action = { repository: "Altab-S-R-L/omnitec-dashboard", manager: "github-actions", depName: "actions/checkout", currentVersion: "v7.0.1", updateType: "minor", packageFile: ".github/workflows/deploy.yml" };
+  assert.equal((await rules(action)).automerge, false);
+});
+
+test("an AntelopeJS packages update of an Altab-S-R-L repository merges through GitHub's auto-merge and the merge queue, never through Renovate's own check", async () => {
+  assert.equal(getPlatformPrOptions(await branchOf("Altab-S-R-L/omnitec-dashboard")).usePlatformAutomerge, true);
+  assert.equal(await renovateMerges("Altab-S-R-L/omnitec-dashboard"), false);
+});
+
+test("Renovate proposes no change to a workflow antelopejs-sync writes, whose action pins move in tooling-configs, and still updates a hand-written one", async () => {
+  const setupNode = { repository: "AntelopeJS/dms-mailing", manager: "github-actions", depName: "actions/setup-node", currentVersion: "v7.1.0" };
+  for (const packageFile of [".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/next-sync.yml"]) {
+    for (const updateType of ["minor", "major", "digest", "pinDigest"]) assert.equal((await rules({ ...setupNode, updateType, packageFile })).enabled, false, `${packageFile} ${updateType}`);
+  }
+  assert.equal((await rules({ ...setupNode, updateType: "minor", packageFile: ".github/workflows/deploy.yml" })).enabled, true);
+  assert.equal((await rules({ ...setupNode, repository: "AntelopeJS/.github", updateType: "minor", packageFile: ".github/workflows/next-sync.yml" })).enabled, true, "the shared next-sync.yml of AntelopeJS/.github");
 });
 
 test("cloud's updates into develop merge on green", async () => {
@@ -483,9 +499,9 @@ async function replayDms1374(): Promise<string[]> {
   return queued.map((at) => new Date(at).toISOString());
 }
 
-test("the merge queue takes a head at most three times: Renovate arms auto-merge on its pushes and the sweep re-arms it, as replayed on AntelopeJS/dms#1374", async () => {
+test("the merge queue takes a head once: the sweep never re-arms a head the queue removed, as replayed on AntelopeJS/dms#1374", async () => {
   assert.equal(getPlatformPrOptions(await branchOf("AntelopeJS/dms")).usePlatformAutomerge, true, "Renovate arms GitHub's auto-merge when it opens a pull request or pushes to it");
-  assert.deepEqual(await replayDms1374(), ["2026-11-30T23:42:19.000Z", "2026-12-01T00:29:00.000Z", "2026-12-01T01:29:00.000Z"]);
+  assert.deepEqual(await replayDms1374(), ["2026-11-30T23:42:19.000Z"]);
 });
 
 test("Renovate still merges a green update itself in a repository with neither a merge queue nor GitHub's auto-merge, and leaves it to the merge queue in antelopejs-cloud-analyse", async () => {
@@ -502,7 +518,7 @@ test("a third-party release waits three days before it can merge on its own, a m
 });
 
 test("a digest pin or bump of a GitHub Action merges on its own at once, since a digest has no release date to wait on", async () => {
-  const checkout = { repository: "AntelopeJS/dms-api", manager: "github-actions", depName: "actions/checkout", currentVersion: "v7.0.1", packageFile: ".github/workflows/ci.yml" };
+  const checkout = { repository: "AntelopeJS/dms-api", manager: "github-actions", depName: "actions/checkout", currentVersion: "v7.0.1", packageFile: ".github/workflows/deploy.yml" };
   for (const updateType of ["pinDigest", "digest"]) {
     assert.deepEqual(await rules({ ...checkout, updateType }), { enabled: true, groupName: "GitHub Actions", automerge: true, minimumReleaseAge: undefined }, updateType);
   }
@@ -535,7 +551,9 @@ test("the custom managers read every shape a project or a test stack pins a modu
   assert.deepEqual(pins("src/test/antelope.test.ts", 'package: "@antelopejs/api",\n        version: "1.7.3",'), ["@antelopejs/api@1.7.3"]);
   assert.deepEqual(pins("packages/dms-mailing/src/test/antelope-modules.ts", 'package: "@antelopejs/nodemailer",\n    version: "0.0.12",'), ["@antelopejs/nodemailer@0.0.12"]);
   assert.deepEqual(pins("packages/dms-media/src/test/stack-modules.json", '{\n  "@antelopejs/mongodb": "1.8.4",\n  "@antelopejs/api": "1.7.5"\n}'), ["@antelopejs/mongodb@1.8.4", "@antelopejs/api@1.7.5"]);
-  assert.deepEqual(pins("scripts/ci-gates/gates.mjs", readText(new URL("../ci-gates/gates.mjs", import.meta.url))), ["AntelopeJS/tooling-configs@v0.11.2"]);
+  const [docsAction, ...others] = pins("scripts/ci-gates/gates.mjs", readText(new URL("../ci-gates/gates.mjs", import.meta.url)));
+  assert.match(docsAction ?? "", /^AntelopeJS\/tooling-configs@v\d+\.\d+\.\d+$/);
+  assert.deepEqual(others, []);
   assert.deepEqual(pins("package.json", '{ "@antelopejs/api": "1.7.5" }'), []);
   assert.deepEqual(pins("src/index.ts", 'package: "@antelopejs/api", version: "1.7.5"'), []);
 });
