@@ -1208,6 +1208,43 @@ head whose sync output was not applied fails `ci / checks`.
 The status check context of `ci-node.yml`'s reporting job is `ci / checks`
 when the caller job id is `ci`.
 
+## Interface consumers
+
+The reusable `interface-consumers.yml` workflow builds the repositories that
+consume an interface against the interface as a pull request changes it, so a
+breaking change fails before it merges. It runs on a pull request or a merge
+group whose change, against the first parent it lands on, touches the
+interface's public files. On any other event, or when the change leaves them
+alone, it checks nothing and succeeds.
+
+The `discover` job packs the interface with `pnpm pack`, which runs its
+`prepack` build, and lists the public, unarchived repositories of the
+organization whose manifests, at any depth, declare the interface in a
+dependency field. The interface's own repository is never one. Each consumer
+then gets a `consumer (<repository>)` job, which clones its default branch,
+points every resolution of the interface at the packed tarball through the
+`overrides` of its `pnpm-workspace.yaml`, installs, runs `checks:prepare` and
+`build` when it has them, and runs `typecheck`. A consumer that fails fails the
+call. `scripts/interface-consumers/interface-consumers.ts` does both steps, and
+the `interface-consumers` action gives the workflow its path.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `interface-directory` | `.` | The directory of the interface package. Its `package.json` names the package and its GitHub `repository.url`. |
+| `paths` | empty | Newline-separated git pathspecs of the interface's public files. Empty means `<interface-directory>/src` and `<interface-directory>/package.json`. |
+
+The workflow takes no secret, and the calling job grants `contents: read`. The
+caller adds the job to its [verdict](#the-verdict-of-a-caller):
+
+```yaml
+  interface-consumers:
+    permissions:
+      contents: read
+    uses: AntelopeJS/.github/.github/workflows/interface-consumers.yml@v2
+    with:
+      interface-directory: packages/interface-dms
+```
+
 ## Module locks
 
 A project records the dependencies of each npm module it installs in

@@ -20,6 +20,9 @@ jobs:
   ci-verdict:
     uses: ./.github/workflows/ci-verdict-checks.yml
 
+  interface-consumers:
+    uses: ./.github/workflows/interface-consumers-checks.yml
+
   module-locks:
     uses: ./.github/workflows/module-locks-checks.yml
 
@@ -27,7 +30,7 @@ jobs:
     uses: ./.github/workflows/release-train-checks.yml
 
   checks:
-    needs: [ci-gates, ci-metrics, ci-tier, ci-verdict, module-locks, release-train]
+    needs: [ci-gates, ci-metrics, ci-tier, ci-verdict, interface-consumers, module-locks, release-train]
     if: ${{ always() }}
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions: {}
