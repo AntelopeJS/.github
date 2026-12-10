@@ -63,25 +63,28 @@ function selectedPackage(line: string): string | undefined {
   return selector?.match(/^(@[^@/]+\/)?[^@]+/)?.[0];
 }
 
-/** Points every resolution of the package in the checkout at the tarball, through the `overrides` of its `pnpm-workspace.yaml`. */
+/**
+ * Points every resolution of the package in the checkout at the tarball, through the `overrides` of its
+ * `pnpm-workspace.yaml`: one entry for the package replaces the overrides the checkout already gives it.
+ */
 function overrideWithTarball(checkout: string, packageName: string, tarball: string): void {
   const workspaceFile = path.join(checkout, "pnpm-workspace.yaml");
   const workspace = fs.existsSync(workspaceFile) ? fs.readFileSync(workspaceFile, "utf8") : "";
-  if (workspace.split("\n").some((line) => selectedPackage(line) === packageName)) {
-    throw new Error(`${workspaceFile} already names ${packageName}: the override would be ambiguous.`);
-  }
   const entry = `${JSON.stringify(packageName)}: ${JSON.stringify(`file:${tarball}`)}`;
   const lines = workspace.split("\n");
-  const overrides = lines.findIndex((line) => /^overrides:\s*$/.test(line));
-  if (overrides === -1) {
+  const start = lines.findIndex((line) => /^overrides:\s*$/.test(line));
+  if (start === -1) {
     if (/^overrides:/m.test(workspace)) {
       throw new Error(`${workspaceFile} writes its overrides inline: write them as a block.`);
     }
     fs.writeFileSync(workspaceFile, `${workspace.trimEnd()}\noverrides:\n  ${entry}\n`);
     return;
   }
-  const indent = /^(\s+)\S/.exec(lines[overrides + 1] ?? "")?.[1] ?? "  ";
-  lines.splice(overrides + 1, 0, `${indent}${entry}`);
+  let end = start + 1;
+  while (end < lines.length && /^(\s|$)/.test(lines[end])) end += 1;
+  const others = lines.slice(start + 1, end).filter((line) => selectedPackage(line) !== packageName);
+  const indent = /^(\s+)\S/.exec(lines[start + 1] ?? "")?.[1] ?? "  ";
+  lines.splice(start + 1, end - start - 1, `${indent}${entry}`, ...others);
   fs.writeFileSync(workspaceFile, lines.join("\n"));
 }
 

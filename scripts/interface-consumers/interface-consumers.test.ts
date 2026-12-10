@@ -65,7 +65,7 @@ const CONSUMER_MANIFEST = JSON.stringify({
 repository("consumer", {
   "package.json": CONSUMER_MANIFEST,
   "build.js": 'import { greet } from "@fixture/interface";\ngreet();\n',
-  "pnpm-workspace.yaml": 'overrides:\n  "@fixture/interface-catalog": 1.0.0\n',
+  "pnpm-workspace.yaml": 'overrides:\n  "@fixture/interface-catalog": 1.0.0\n  "@fixture/host>@fixture/interface": "$@fixture/interface"\n',
 });
 repository("nested", {
   "package.json": JSON.stringify({ name: "nested", private: true }),
@@ -84,7 +84,7 @@ test("discover lists the repositories whose manifests depend on the interface, a
   assert.deepEqual(JSON.parse(result.stdout), ["consumer", "nested"]);
 });
 
-test("check passes when the consumer builds against the packed interface, beside an override of a package whose name extends the interface's", () => {
+test("check passes when the consumer builds against the packed interface, in place of its own overrides of the interface", () => {
   const result = runScript("check", current.directory, current.tarball, path.join(root, "check-current"), "consumer");
   assert.equal(result.status, 0, result.stderr);
 });
