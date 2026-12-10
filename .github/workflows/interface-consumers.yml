@@ -16,9 +16,9 @@ permissions:
   contents: read
 
 jobs:
-  # Whether a pull request or a merge group changes the public files, against the first parent it lands on.
+  # Whether a pull request or a merge group changes the public files, against the first parent it lands on. It runs
+  # on every event, so a call that checks nothing still ends in success, never skipped.
   changed:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:
       contents: read
@@ -34,9 +34,14 @@ jobs:
       - name: Tell whether the change touches the public files
         id: changed
         env:
+          EVENT: ${{ github.event_name }}
           DIRECTORY: ${{ inputs.interface-directory }}
           PATHS: ${{ inputs.paths }}
         run: |
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           mapfile -t pathspecs < <(sed '/^[[:space:]]*$/d' <<< "$PATHS")
           if [ "${#pathspecs[@]}" -eq 0 ]; then
             pathspecs=("$DIRECTORY/src" "$DIRECTORY/package.json")

@@ -88,14 +88,35 @@ function overrideWithTarball(checkout: string, packageName: string, tarball: str
   fs.writeFileSync(workspaceFile, lines.join("\n"));
 }
 
-/** Clones the repository, resolves the package to the tarball, then prepares it as `ci-node.yml` does and runs its `build` script, when it has one, and its `typecheck` script. */
-function checkConsumer(url: string, packageName: string, tarball: string, checkout: string): void {
-  run("git", ["clone", "--quiet", "--depth=1", url, checkout]);
-  overrideWithTarball(checkout, packageName, tarball);
+/** Installs the checkout, prepares it as `ci-node.yml` does and runs its `build` script, when it has one, and its `typecheck` script. */
+function buildAndTypecheck(checkout: string): void {
   run("pnpm", ["install", "--no-frozen-lockfile"], checkout);
   run("pnpm", ["run", "--if-present", "checks:prepare"], checkout);
   run("pnpm", ["run", "--if-present", "build"], checkout);
   run("pnpm", ["run", "typecheck"], checkout);
+}
+
+/**
+ * Clones the default branch of the repository and builds it with the package resolved to the tarball. When that
+ * fails, builds the same commit as it stands: a consumer that fails there too is already red, and the change is
+ * not its cause, so the check warns and passes.
+ */
+function checkConsumer(url: string, packageName: string, tarball: string, checkout: string): void {
+  run("git", ["clone", "--quiet", "--depth=1", url, checkout]);
+  overrideWithTarball(checkout, packageName, tarball);
+  try {
+    buildAndTypecheck(checkout);
+  } catch (failure) {
+    run("git", ["reset", "--quiet", "--hard"], checkout);
+    run("git", ["clean", "--quiet", "-fdx"], checkout);
+    try {
+      buildAndTypecheck(checkout);
+    } catch {
+      process.stdout.write(`::warning::${path.basename(checkout)} is already red: its default branch fails without this change, so it is not counted.\n`);
+      return;
+    }
+    throw failure;
+  }
 }
 
 const usage = [
