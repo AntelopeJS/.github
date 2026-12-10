@@ -550,6 +550,9 @@ test("the custom managers read every shape a project or a test stack pins a modu
   assert.deepEqual(pins("e2e/playground/antelope.config.ts", "package: '@antelopejs/api', version: '^1.7.5'"), ["@antelopejs/api@^1.7.5"]);
   assert.deepEqual(pins("src/test/antelope.test.ts", 'package: "@antelopejs/api",\n        version: "1.7.3",'), ["@antelopejs/api@1.7.3"]);
   assert.deepEqual(pins("packages/dms-mailing/src/test/antelope-modules.ts", 'package: "@antelopejs/nodemailer",\n    version: "0.0.12",'), ["@antelopejs/nodemailer@0.0.12"]);
+  assert.deepEqual(pins("README.md", '    stripe: {\n      source: {\n        type: "package",\n        package: "@antelopejs/stripe",\n        version: "~1.3.0",\n      },'), ["@antelopejs/stripe@~1.3.0"]);
+  assert.deepEqual(pins("packages/payment-subscriptions/README.md", 'package: "@antelopejs/stripe", version: "~1.3.0"'), ["@antelopejs/stripe@~1.3.0"]);
+  assert.deepEqual(pins("docs/README.md.bak", 'package: "@antelopejs/stripe", version: "~1.3.0"'), []);
   assert.deepEqual(pins("packages/dms-media/src/test/stack-modules.json", '{\n  "@antelopejs/mongodb": "1.8.4",\n  "@antelopejs/api": "1.7.5"\n}'), ["@antelopejs/mongodb@1.8.4", "@antelopejs/api@1.7.5"]);
   const [docsAction, ...others] = pins("scripts/ci-gates/gates.mjs", readText(new URL("../ci-gates/gates.mjs", import.meta.url)));
   assert.match(docsAction ?? "", /^AntelopeJS\/tooling-configs@v\d+\.\d+\.\d+$/);
