@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { changedJob, changedOutput } from "./helpers/workflow.ts";
+import { artifactName, changedJob, changedOutput, workflowJob } from "./helpers/workflow.ts";
 
 const SCRIPT = path.join(import.meta.dirname, "interface-consumers.ts");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-consumers-"));
@@ -143,5 +143,20 @@ test("the changed step checks the consumers of a pull request or a merge group t
   for (const event of ["pull_request", "merge_group"]) {
     assert.equal(changedOutput(event, touching, env), "changed=true\n", event);
     assert.equal(changedOutput(event, readme, env), "changed=false\n", event);
+  }
+});
+
+test("two callers in one run, one per interface directory, upload and download their own tarball", () => {
+  const dms = "packages/interface-dms";
+  const builder = "packages/interface-dms-builder";
+  for (const job of ["discover", "consumer"]) {
+    assert.equal(artifactName(job, "."), "interface-tarball", job);
+    assert.equal(artifactName(job, dms), "interface-tarball-packages-interface-dms", job);
+    assert.notEqual(artifactName(job, dms), artifactName(job, builder), job);
+  }
+  assert.equal(artifactName("discover", builder), artifactName("consumer", builder));
+  for (const job of ["discover", "consumer"]) {
+    assert.ok(workflowJob(job).includes("          name: ${{ steps.artifact.outputs.name }}"), job);
+    assert.ok(!workflowJob(job).includes("          name: interface-tarball"), job);
   }
 });
