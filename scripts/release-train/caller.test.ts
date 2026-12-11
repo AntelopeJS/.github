@@ -59,7 +59,7 @@ function entries(text: string, path: readonly string[]): Map<string, string[]> {
 
 const declared = [...entries(caller, ["workflow_dispatch", "inputs"]).keys()];
 
-function registerWrapperTests(registry: string): void {
+function wrapperOf(registry: string) {
   const file = `release-npm-${registry}.yml`;
   const entry = read(`../../.github/workflows/${file}`);
   const job =
@@ -72,6 +72,11 @@ function registerWrapperTests(registry: string): void {
             /(\n {6}RELEASE_APP_PRIVATE_KEY: .*\n)/,
             "$1      NPM_ANTELOPE_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}\n",
           );
+  return { file, entry, job };
+}
+
+function registerWrapperTests(registry: string): void {
+  const { file, entry, job } = wrapperOf(registry);
 
   test(`calls ${file} with inputs, secrets and permissions it accepts`, () => {
     assert.match(
@@ -153,6 +158,10 @@ function registerWrapperTests(registry: string): void {
     for (const [name, value] of secrets)
       assert.deepEqual(value, [`\${{ secrets.${name} }}`]);
   });
+}
+
+function registerDispatchTests(registry: string): void {
+  const { file, entry, job } = wrapperOf(registry);
 
   test(`${file} resolves the caller's preview and stable dispatches without any other input`, () => {
     const step = (() => {
@@ -340,7 +349,10 @@ describe("the frozen caller", () => {
     );
   });
 
-  for (const registry of ["public", "private"]) registerWrapperTests(registry);
+  for (const registry of ["public", "private"]) {
+    registerWrapperTests(registry);
+    registerDispatchTests(registry);
+  }
 });
 
 test("no workflow declares or reads RELEASE_GITHUB_TOKEN, and each workflow that writes to the repository mints an app token", () => {
