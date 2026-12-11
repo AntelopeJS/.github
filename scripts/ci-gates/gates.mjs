@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The docs action of tooling-configs that the docs gate runs, at the commit CI pins. Renovate updates this line. */
-export const DOCS_ACTION = { repository: "AntelopeJS/tooling-configs", tag: "v0.11.2", commit: "0f30b39e9d746a9a231349d80a0c542b38cf7f56" };
+export const DOCS_ACTION = { repository: "AntelopeJS/tooling-configs", tag: "v0.11.4", commit: "ab2f8350a50a8431174e0de92090d2afebd86e1b" };
 
 /** The gitleaks release the secrets gate runs, with the SHA-256 of its archive for each `<platform>_<arch>`. */
 export const GITLEAKS = {
