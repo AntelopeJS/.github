@@ -310,7 +310,9 @@ describe("the flaky test annotations", () => {
       failures.map(({ name }) => `test/many.test.js > ${name}`),
     );
   });
+});
 
+describe("the flaky test annotations of the extra commands and of both logs", () => {
   test("extra commands: a mocha integration timeout is named after its test", () => {
     expectLogs({ extra: fixture("extra-mocha-timeout") }, [
       "test/integration/media.test.ts > media integration > uploads > generates the thumbnails",
