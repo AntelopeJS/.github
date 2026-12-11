@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -126,10 +126,12 @@ describe("ci-renovate-sync.yml", () => {
     git(dir, "add", "-A");
     git(dir, "commit", "-qm", "format script");
     write(dir, { "node_modules/.bin/oxlint": "#!/usr/bin/env bash\necho 'export const a = 1;' > src/index.ts\n", "node_modules/.bin/oxfmt": "#!/usr/bin/env bash\ntrue\n" });
+    for (const tool of ["oxlint", "oxfmt"]) chmodSync(join(dir, "node_modules/.bin", tool), 0o755);
 
     const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
 
     assert.notEqual(sync.status, 0, sync.stdout);
+    assert.match(sync.stdout, /::error::The format script changes more than a formatter rewrites/);
     assert.equal(sync.outputs.changed, undefined);
   });
 
