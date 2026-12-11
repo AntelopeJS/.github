@@ -72,6 +72,25 @@ describe("next-sync.yml", () => {
   });
 });
 
+/** The `needs` list of the gate job, one entry per line as oxfmt formats a list over 80 columns. */
+const gateNeeds = new RegExp(
+  `^ {4}needs:\\n {6}\\[\\n${[
+    "eligibility",
+    "shards",
+    "node",
+    "stress",
+    "formal",
+    "e2e-suite",
+    "e2e",
+    "e2e-report",
+    "rehearsal-plan",
+    "rehearsal",
+  ]
+    .map((job) => ` {8}${job},\\n`)
+    .join("")} {6}\\]$`,
+  "m",
+);
+
 describe("ci-node.yml verdict", () => {
   const key = (job: string, name: string): string =>
     new RegExp(`^ {4}${name}: (.*)$`, "m").exec(jobText(job))?.[1] ?? "";
@@ -89,7 +108,7 @@ describe("ci-node.yml verdict", () => {
     );
     assert.match(
       jobText("gate"),
-      /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal\]$/m,
+      gateNeeds,
       "the gate waits for every other job",
     );
     assert.equal(
@@ -420,10 +439,7 @@ describe("ci-node.yml", () => {
       jobText("node"),
       /^ {4}needs: \[eligibility, shards\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && needs\.shards\.result != 'failure' \}\}$/m,
     );
-    assert.match(
-      jobText("gate"),
-      /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal\]$/m,
-    );
+    assert.match(jobText("gate"), gateNeeds);
     assert.match(
       jobText("formal"),
       /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && inputs\.formal-checks != '' && inputs\.formal-checks != '\[\]' \}\}$/m,
