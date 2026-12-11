@@ -20,7 +20,7 @@
     "size": "antelopejs-check-size",
     "suppressions": "antelopejs-suppressions",
     "suppressions:update": "antelopejs-suppressions --update",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b",
     "lint": "oxlint",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",

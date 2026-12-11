@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "scripts/ci-gates" },
+    { "path": "scripts/ci-metrics" },
+    { "path": "scripts/ci-tier" },
+    { "path": "scripts/ci-verdict" },
+    { "path": "scripts/interface-consumers" },
+    { "path": "scripts/module-locks" },
+    { "path": "scripts/release-train" }
+  ]
+}
