@@ -2,9 +2,30 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openCheckout, readSource, resolveRevision, workspacePackages, type Checkout, type Revision, type Target } from "./git.ts";
-import { awaitRegistry, commitSearch, mergedPulls, releaseRun, type RunOutcome } from "./github.ts";
-import { computePlan, renderPlan, type Holder, type PackageSource, type Plan, type Run } from "./plan.ts";
+import {
+  openCheckout,
+  resolveRevision,
+  type Checkout,
+  type Revision,
+  type Target,
+} from "./git-checkout.ts";
+import { readSource } from "./git.ts";
+import { workspacePackages } from "./git-manifests.ts";
+import {
+  awaitRegistry,
+  commitSearch,
+  mergedPulls,
+  releaseRun,
+  type RunOutcome,
+} from "./github.ts";
+import { computePlan } from "./plan.ts";
+import { renderPlan } from "./plan-render.ts";
+import {
+  type Holder,
+  type PackageSource,
+  type Plan,
+  type Run,
+} from "./plan-types.ts";
 import type { System } from "./system.ts";
 
 interface Command {
@@ -24,8 +45,14 @@ const slugPattern = /^[\w.-]+\/[\w.-]+$/;
 
 function parseDirectory(text: string, argument: string): string {
   const directory = posix.normalize(text.replace(/\/+$/, ""));
-  if (text === "" || posix.isAbsolute(directory) || directory.split("/").includes("..")) {
-    throw new Error(`The directory of ${argument} must be a relative path inside the repository.`);
+  if (
+    text === "" ||
+    posix.isAbsolute(directory) ||
+    directory.split("/").includes("..")
+  ) {
+    throw new Error(
+      `The directory of ${argument} must be a relative path inside the repository.`,
+    );
   }
   return directory;
 }
@@ -33,12 +60,15 @@ function parseDirectory(text: string, argument: string): string {
 function parseTarget(argument: string): Target {
   const colon = argument.indexOf(":");
   const location = colon === -1 ? argument : argument.slice(0, colon);
-  const directory = colon === -1 ? "." : parseDirectory(argument.slice(colon + 1), argument);
+  const directory =
+    colon === -1 ? "." : parseDirectory(argument.slice(colon + 1), argument);
   if (location.startsWith("/") || location.startsWith(".")) {
     return { kind: "path", path: resolve(location), directory };
   }
   if (!slugPattern.test(location)) {
-    throw new Error(`${argument} is neither owner/repo nor a path to a git checkout.\n${usage}`);
+    throw new Error(
+      `${argument} is neither owner/repo nor a path to a git checkout.\n${usage}`,
+    );
   }
   return { kind: "slug", slug: location, directory };
 }
@@ -48,12 +78,18 @@ function parseCommand(argv: readonly string[]): Command {
   if (action !== "plan" && action !== "go") throw new Error(usage);
   const { values, positionals } = parseArgs({
     args: rest,
-    options: { ref: { type: "string" }, exclude: { type: "string", multiple: true }, coordinated: { type: "string", multiple: true } },
+    options: {
+      ref: { type: "string" },
+      exclude: { type: "string", multiple: true },
+      coordinated: { type: "string", multiple: true },
+    },
     allowPositionals: true,
     strict: true,
   });
   if (values.ref !== undefined) {
-    throw new Error(`The release train reads only the default branch, so ${action} takes no --ref.`);
+    throw new Error(
+      `The release train reads only the default branch, so ${action} takes no --ref.`,
+    );
   }
   if (positionals.length === 0) throw new Error(usage);
   return {
@@ -74,33 +110,59 @@ function isInside(outer: string, inner: string): boolean {
 
 function buildPlan(command: Command, system: System): Plan {
   const sources: PackageSource[] = [];
-  const places = new Map<string, { from: Checkout; revision: Revision; source: PackageSource }>();
+  const places = new Map<
+    string,
+    { from: Checkout; revision: Revision; source: PackageSource }
+  >();
   const checkouts = new Map<string, Checkout>();
   const checkoutOf = (target: Target): Checkout => {
-    const from = checkouts.get(location(target)) ?? openCheckout(target, system);
+    const from =
+      checkouts.get(location(target)) ?? openCheckout(target, system);
     checkouts.set(location(target), from);
     return from;
   };
   const targets = command.targets.flatMap((target) => {
     const from = checkoutOf(target);
-    const packages = workspacePackages(system, from, resolveRevision(system, from), target.directory);
-    return packages === null ? [target] : packages.map((directory) => ({ ...target, directory }));
+    const packages = workspacePackages(
+      system,
+      from,
+      resolveRevision(system, from),
+      target.directory,
+    );
+    return packages === null
+      ? [target]
+      : packages.map((directory) => ({ ...target, directory }));
   });
   const pulls = mergedPulls(system);
   for (const target of targets) {
     const from = checkoutOf(target);
     const revision = resolveRevision(system, from);
     const nested = targets
-      .filter((other) => location(other) === location(target) && isInside(target.directory, other.directory))
+      .filter(
+        (other) =>
+          location(other) === location(target) &&
+          isInside(target.directory, other.directory),
+      )
       .map((other) => other.directory);
     const siblings = targets
-      .filter((other) => location(other) === location(target) && other.directory !== target.directory)
+      .filter(
+        (other) =>
+          location(other) === location(target) &&
+          other.directory !== target.directory,
+      )
       .map((other) => other.directory);
     const merged = pulls(from.slug, revision.branch);
     if (merged === null) {
-      throw new Error(`gh pr list --repo ${from.slug} --base ${revision.branch} failed, so the plan cannot read the commits of the cycle.`);
+      throw new Error(
+        `gh pr list --repo ${from.slug} --base ${revision.branch} failed, so the plan cannot read the commits of the cycle.`,
+      );
     }
-    const source = readSource(system, from, revision, { directory: target.directory, nested, siblings, merged });
+    const source = readSource(system, from, revision, {
+      directory: target.directory,
+      nested,
+      siblings,
+      merged,
+    });
     sources.push(source);
     places.set(source.manifest.name, { from, revision, source });
   }
@@ -109,7 +171,8 @@ function buildPlan(command: Command, system: System): Plan {
   if (duplicate !== undefined) throw new Error(`${duplicate} is listed twice.`);
   for (const option of ["exclude", "coordinated"] as const) {
     const unknown = command[option].find((name) => !names.includes(name));
-    if (unknown !== undefined) throw new Error(`--${option} ${unknown} names no listed package.`);
+    if (unknown !== undefined)
+      throw new Error(`--${option} ${unknown} names no listed package.`);
   }
   const ref = [...new Set(sources.map((source) => source.branch))].join(", ");
   const search = commitSearch(system, pulls);
@@ -118,9 +181,24 @@ function buildPlan(command: Command, system: System): Plan {
     if (place === undefined) return false;
     if (holder === "head") return search(place.from, place.revision, sha);
     const { stable, tagName } = place.source;
-    return stable !== null && search(place.from, { ...place.revision, name: `refs/tags/${tagName.replace("${version}", stable)}` }, sha);
+    return (
+      stable !== null &&
+      search(
+        place.from,
+        {
+          ...place.revision,
+          name: `refs/tags/${tagName.replace("${version}", stable)}`,
+        },
+        sha,
+      )
+    );
   };
-  return computePlan(sources, { ref, exclude: command.exclude, coordinated: command.coordinated, contains });
+  return computePlan(sources, {
+    ref,
+    exclude: command.exclude,
+    coordinated: command.coordinated,
+    contains,
+  });
 }
 
 function label(entry: Run): string {
@@ -132,13 +210,18 @@ function list(runs: readonly Run[]): string {
 }
 
 function runsOf(plan: Plan): Run[] {
-  return plan.entries.filter((entry) => entry.status === "release" || entry.status === "repin");
+  return plan.entries.filter(
+    (entry) => entry.status === "release" || entry.status === "repin",
+  );
 }
 
 function sameRuns(left: readonly Run[], right: readonly Run[]): boolean {
   const keys = (entries: readonly Run[]): string =>
     entries
-      .map((entry) => `${label(entry)} ${JSON.stringify(entry.ranges)} ${entry.status === "release" ? JSON.stringify(entry.siblings) : ""}`)
+      .map(
+        (entry) =>
+          `${label(entry)} ${JSON.stringify(entry.ranges)} ${entry.status === "release" ? JSON.stringify(entry.siblings) : ""}`,
+      )
       .join("\n");
   return keys(left) === keys(right);
 }
@@ -147,7 +230,12 @@ function published(done: readonly Run[], also: readonly Run[] = []): string {
   return `Published: ${list([...done, ...also].filter((run) => run.status === "release"))}.`;
 }
 
-function stopLines(outcome: Exclude<RunOutcome, { kind: "success" }>, entry: Run, done: readonly Run[], rest: readonly Run[]): string[] {
+function stopLines(
+  outcome: Exclude<RunOutcome, { kind: "success" }>,
+  entry: Run,
+  done: readonly Run[],
+  rest: readonly Run[],
+): string[] {
   if (outcome.kind === "failed") {
     return [
       `failed ${label(entry)} ${outcome.detail}`,
@@ -195,7 +283,9 @@ function go(plan: Plan, replan: () => Plan, system: System): number {
       );
       return 1;
     }
-    system.out(`${entry.status === "release" ? "published" : "repinned"} ${label(entry)}  ${outcome.url}\n`);
+    system.out(
+      `${entry.status === "release" ? "published" : "repinned"} ${label(entry)}  ${outcome.url}\n`,
+    );
     done.push(entry);
     pending = rest;
     const { slug, head } = entry.source;
@@ -213,7 +303,9 @@ function go(plan: Plan, replan: () => Plan, system: System): number {
       );
       return 1;
     }
-    const moved = next.filter((other) => other.source.slug === slug).every((other) => other.source.head !== head);
+    const moved = next
+      .filter((other) => other.source.slug === slug)
+      .every((other) => other.source.head !== head);
     if (!moved || !sameRuns(rest, next)) {
       system.err(
         [
@@ -228,11 +320,17 @@ function go(plan: Plan, replan: () => Plan, system: System): number {
     }
     pending = next;
   }
-  const refused = plan.entries.filter((entry) => entry.status === "refused").map((entry) => entry.source.manifest.name);
+  const refused = plan.entries
+    .filter((entry) => entry.status === "refused")
+    .map((entry) => entry.source.manifest.name);
   const repinned = done.filter((run) => run.status === "repin");
   system.out(`${published(done)}\n`);
-  if (repinned.length > 0) system.out(`Repinned, not published: ${repinned.map((run) => run.source.manifest.name).join(", ")}.\n`);
-  if (refused.length > 0) system.out(`Refused, not published: ${refused.join(", ")}.\n`);
+  if (repinned.length > 0)
+    system.out(
+      `Repinned, not published: ${repinned.map((run) => run.source.manifest.name).join(", ")}.\n`,
+    );
+  if (refused.length > 0)
+    system.out(`Refused, not published: ${refused.join(", ")}.\n`);
   return 0;
 }
 
@@ -242,7 +340,9 @@ export function main(argv: readonly string[], system: System): number {
     const command = parseCommand(argv);
     const plan = buildPlan(command, system);
     system.out(renderPlan(plan));
-    return command.action === "go" ? go(plan, () => buildPlan(command, system), system) : 0;
+    return command.action === "go"
+      ? go(plan, () => buildPlan(command, system), system)
+      : 0;
   } catch (error) {
     system.err(error instanceof Error ? error.message : String(error));
     return 1;
@@ -253,18 +353,32 @@ function nodeSystem(): System {
   const cacheRoot = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
   return {
     run: (command, args, options = {}) => {
-      const result = spawnSync(command, args, { cwd: options.cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+      const result = spawnSync(command, args, {
+        cwd: options.cwd,
+        encoding: "utf8",
+        maxBuffer: 1 << 26,
+      });
       return {
         status: result.status ?? 1,
         stdout: result.stdout ?? "",
-        stderr: result.error === undefined ? (result.stderr ?? "") : result.error.message,
+        stderr:
+          result.error === undefined
+            ? (result.stderr ?? "")
+            : result.error.message,
       };
     },
-    sleep: (milliseconds) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds),
+    sleep: (milliseconds) =>
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        milliseconds,
+      ),
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(`${text}\n`),
     cacheDirectory: join(cacheRoot, "antelopejs-release-train"),
   };
 }
 
-if (import.meta.main) process.exitCode = main(process.argv.slice(2), nodeSystem());
+if (import.meta.main)
+  process.exitCode = main(process.argv.slice(2), nodeSystem());

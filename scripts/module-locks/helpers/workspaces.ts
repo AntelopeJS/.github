@@ -33,7 +33,10 @@ export function workspacePnpm() {
   logs += 1;
   const log = join(root, `pnpm-${logs}.log`);
   return {
-    env: { PATH: `${workspaceStubs}:${stubs}:${process.env.PATH}`, PNPM_LOG: log },
+    env: {
+      PATH: `${workspaceStubs}:${stubs}:${process.env.PATH}`,
+      PNPM_LOG: log,
+    },
     calls: () => (existsSync(log) ? readText(log).trimEnd().split("\n") : []),
   };
 }

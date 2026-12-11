@@ -1,4 +1,13 @@
-import { isBoolean, isList, isNumber, isObject, isText, isTextOrNull, isTexts, type Json } from "./json.ts";
+import {
+  isBoolean,
+  isList,
+  isNumber,
+  isObject,
+  isText,
+  isTextOrNull,
+  isTexts,
+  type Json,
+} from "./json.ts";
 
 /** A job of a nightly run, of any attempt, as `jobs?filter=all` lists it. */
 export interface NightlyJob {
@@ -52,7 +61,15 @@ export interface NightlyDataset {
  * next nightly that ran the job failed it again. `pending`: nothing failed it again yet, and no later nightly ran it.
  * `infra`: the runner, billing or network failed, not the code.
  */
-export const verdicts = ["missed", "unqueued", "no-new-commit", "no-baseline", "flake", "pending", "infra"] as const;
+export const verdicts = [
+  "missed",
+  "unqueued",
+  "no-new-commit",
+  "no-baseline",
+  "flake",
+  "pending",
+  "infra",
+] as const;
 export type Verdict = (typeof verdicts)[number];
 export type Counts = Record<Verdict, number>;
 
@@ -91,58 +108,102 @@ export interface NightlyReport {
 }
 
 const dayMs = 86_400_000;
-const failed = (conclusion: string | null): boolean => conclusion === "failure" || conclusion === "timed_out";
-const setupSteps = new Set(["Set up job", "Set up runner", "Initialize containers", "Complete runner"]);
+const failed = (conclusion: string | null): boolean =>
+  conclusion === "failure" || conclusion === "timed_out";
+const setupSteps = new Set([
+  "Set up job",
+  "Set up runner",
+  "Initialize containers",
+  "Complete runner",
+]);
 const infraPattern =
   /spending limit|account payments|billing|runner has received a shutdown signal|lost communication with the server|no space left on device|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up|ERR_SOCKET_TIMEOUT|ERR_PNPM_META_FETCH_FAIL|npm ERR! network|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out/i;
 
 /** The range key of `commits`. */
-export const rangeKey = (base: string, head: string): string => `${base}...${head}`;
+export const rangeKey = (base: string, head: string): string =>
+  `${base}...${head}`;
 
 /** Whether a failure is the runner's, billing's or the network's rather than the code's. */
-export function failureKind(job: NightlyJob, annotations: readonly string[]): "infra" | "test" {
-  if (!job.started || (job.failedStep !== null && setupSteps.has(job.failedStep))) return "infra";
-  return annotations.some((annotation) => infraPattern.test(annotation)) ? "infra" : "test";
+export function failureKind(
+  job: NightlyJob,
+  annotations: readonly string[],
+): "infra" | "test" {
+  if (
+    !job.started ||
+    (job.failedStep !== null && setupSteps.has(job.failedStep))
+  )
+    return "infra";
+  return annotations.some((annotation) => infraPattern.test(annotation))
+    ? "infra"
+    : "test";
 }
 
 /** The jobs that failed in a nightly's first attempt, without the `checks` and `ubuntu` gates when another job failed. */
 export function failedJobs(nightly: Nightly): NightlyJob[] {
-  const first = (nightly.jobs ?? []).filter((job) => job.attempt === 1 && failed(job.conclusion));
-  const others = first.filter((job) => !/(^|\/ )(checks|ubuntu)$/.test(job.name));
+  const first = (nightly.jobs ?? []).filter(
+    (job) => job.attempt === 1 && failed(job.conclusion),
+  );
+  const others = first.filter(
+    (job) => !/(^|\/ )(checks|ubuntu)$/.test(job.name),
+  );
   return others.length > 0 ? others : first;
 }
 
 /** Whether ci-node.yml runs the job only in the Sunday nightly (UTC): the Windows legs and `Stress`. */
-const weeklyJob = (name: string): boolean => / on Windows$|(^|\/ )Stress$/.test(name);
+const weeklyJob = (name: string): boolean =>
+  / on Windows$|(^|\/ )Stress$/.test(name);
 
 /**
  * Whether a nightly ran the job. A nightly that did not succeed lists its jobs, a skipped job included. One that
  * succeeded lists none, so it ran every job but a weekly one, which it ran only on a Sunday.
  */
 function ranJob(nightly: Nightly, name: string): boolean {
-  if (nightly.jobs !== undefined) return nightly.jobs.some((job) => job.name === name && job.attempt === 1 && job.conclusion !== "skipped");
+  if (nightly.jobs !== undefined)
+    return nightly.jobs.some(
+      (job) =>
+        job.name === name && job.attempt === 1 && job.conclusion !== "skipped",
+    );
   return !weeklyJob(name) || new Date(nightly.startedAt).getUTCDay() === 0;
 }
 
 function passedJob(nightly: Nightly, name: string): boolean {
   if (!ranJob(nightly, name)) return false;
   if (nightly.conclusion === "success") return true;
-  return (nightly.jobs ?? []).some((job) => job.name === name && job.conclusion === "success");
+  return (nightly.jobs ?? []).some(
+    (job) => job.name === name && job.conclusion === "success",
+  );
 }
 
-function reproducedBy(nightly: Nightly, next: Nightly | undefined, job: NightlyJob): Failure["reproducedBy"] {
-  const rerun = nightly.jobs?.some((other) => other.name === job.name && other.attempt > 1 && failed(other.conclusion));
+function reproducedBy(
+  nightly: Nightly,
+  next: Nightly | undefined,
+  job: NightlyJob,
+): Failure["reproducedBy"] {
+  const rerun = nightly.jobs?.some(
+    (other) =>
+      other.name === job.name && other.attempt > 1 && failed(other.conclusion),
+  );
   if (rerun === true) return "rerun";
-  const again = next?.jobs?.some((other) => other.name === job.name && other.attempt === 1 && failed(other.conclusion));
+  const again = next?.jobs?.some(
+    (other) =>
+      other.name === job.name &&
+      other.attempt === 1 &&
+      failed(other.conclusion),
+  );
   return again === true ? "next-nightly" : null;
 }
 
-function verdictOf(failure: Omit<Failure, "verdict">, hasNext: boolean): Verdict {
+function verdictOf(
+  failure: Omit<Failure, "verdict">,
+  hasNext: boolean,
+): Verdict {
   if (failure.kind === "infra") return "infra";
   if (failure.reproducedBy === null) return hasNext ? "flake" : "pending";
   if (failure.baseline === null) return "no-baseline";
   if (failure.baseline.sha === failure.nightly.sha) return "no-new-commit";
-  const allPassed = failure.commits.length > 0 && failure.commits.every((commit) => commit.queue === "passed");
+  const allPassed =
+    failure.commits.length > 0 &&
+    failure.commits.every((commit) => commit.queue === "passed");
   return allPassed ? "missed" : "unqueued";
 }
 
@@ -157,30 +218,61 @@ export function failuresOf(repo: RepoNightlies, from: number): Failure[] {
   return nightlies.flatMap((nightly, index) => {
     if (Date.parse(nightly.startedAt) < from) return [];
     return failedJobs(nightly).map((job): Failure => {
-      const baseline = nightlies.slice(0, index).findLast((earlier) => passedJob(earlier, job.name)) ?? null;
-      const next = nightlies.slice(index + 1).find((later) => ranJob(later, job.name));
+      const baseline =
+        nightlies
+          .slice(0, index)
+          .findLast((earlier) => passedJob(earlier, job.name)) ?? null;
+      const next = nightlies
+        .slice(index + 1)
+        .find((later) => ranJob(later, job.name));
       const tests = own(repo.annotations, String(job.id)) ?? [];
-      const range = baseline === null ? [] : own(repo.commits, rangeKey(baseline.sha, nightly.sha)) ?? [];
+      const range =
+        baseline === null
+          ? []
+          : (own(repo.commits, rangeKey(baseline.sha, nightly.sha)) ?? []);
       const failure = {
         repo: repo.repo,
-        nightly: { id: nightly.id, url: nightly.url, startedAt: nightly.startedAt, sha: nightly.sha },
+        nightly: {
+          id: nightly.id,
+          url: nightly.url,
+          startedAt: nightly.startedAt,
+          sha: nightly.sha,
+        },
         job: job.name,
         jobId: job.id,
         kind: failureKind(job, tests),
         tests,
         reproducedBy: reproducedBy(nightly, next, job),
-        baseline: baseline === null ? null : { id: baseline.id, sha: baseline.sha },
-        commits: range.map((sha) => ({ sha, queue: queueResult(own(repo.queue, sha)) })),
+        baseline:
+          baseline === null ? null : { id: baseline.id, sha: baseline.sha },
+        commits: range.map((sha) => ({
+          sha,
+          queue: queueResult(own(repo.queue, sha)),
+        })),
       };
       return { ...failure, verdict: verdictOf(failure, next !== undefined) };
     });
   });
 }
 
-const queueResult = (conclusion: "success" | "failure" | undefined): QueueResult =>
-  conclusion === "success" ? "passed" : conclusion === "failure" ? "failed" : "none";
+const queueResult = (
+  conclusion: "success" | "failure" | undefined,
+): QueueResult =>
+  conclusion === "success"
+    ? "passed"
+    : conclusion === "failure"
+      ? "failed"
+      : "none";
 
-const zero = (): Counts => ({ missed: 0, unqueued: 0, "no-new-commit": 0, "no-baseline": 0, flake: 0, pending: 0, infra: 0 });
+const zero = (): Counts => ({
+  missed: 0,
+  unqueued: 0,
+  "no-new-commit": 0,
+  "no-baseline": 0,
+  flake: 0,
+  pending: 0,
+  infra: 0,
+});
 
 /** The first failure of each streak: a job that keeps failing the same way since the same baseline is one failure. */
 export function streaks(failures: readonly Failure[]): Failure[] {
@@ -200,26 +292,50 @@ function count(failures: readonly Failure[]): Counts {
 }
 
 /** The start of a dataset's window. */
-export const windowStart = (dataset: NightlyDataset): number => Date.parse(dataset.to) - dataset.days * dayMs;
+export const windowStart = (dataset: NightlyDataset): number =>
+  Date.parse(dataset.to) - dataset.days * dayMs;
 
 /** The report of a dataset: each failure of the window with its verdict, counted per repository and organization-wide. */
 export function nightlyReport(dataset: NightlyDataset): NightlyReport {
   const from = windowStart(dataset);
   const failures = dataset.repos.flatMap((repo) => failuresOf(repo, from));
-  const repos = dataset.repos.map((repo): RepoNightlyReport => {
-    const inWindow = repo.nightlies.filter((nightly) => Date.parse(nightly.startedAt) >= from);
-    const own = failures.filter((failure) => failure.repo === repo.repo);
-    const latest = inWindow.at(-1);
-    return {
-      repo: repo.repo,
-      nightlies: inWindow.length,
-      failedNightlies: inWindow.filter((nightly) => failed(nightly.conclusion)).length,
-      counts: count(own),
-      latest: latest === undefined ? null : { nightly: latest, failures: own.filter((failure) => failure.nightly.id === latest.id) },
-    };
-  }).sort((a, b) => b.counts.missed - a.counts.missed || b.failedNightlies - a.failedNightlies || a.repo.localeCompare(b.repo));
+  const repos = dataset.repos
+    .map((repo): RepoNightlyReport => {
+      const inWindow = repo.nightlies.filter(
+        (nightly) => Date.parse(nightly.startedAt) >= from,
+      );
+      const own = failures.filter((failure) => failure.repo === repo.repo);
+      const latest = inWindow.at(-1);
+      return {
+        repo: repo.repo,
+        nightlies: inWindow.length,
+        failedNightlies: inWindow.filter((nightly) =>
+          failed(nightly.conclusion),
+        ).length,
+        counts: count(own),
+        latest:
+          latest === undefined
+            ? null
+            : {
+                nightly: latest,
+                failures: own.filter(
+                  (failure) => failure.nightly.id === latest.id,
+                ),
+              },
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.counts.missed - a.counts.missed ||
+        b.failedNightlies - a.failedNightlies ||
+        a.repo.localeCompare(b.repo),
+    );
   return {
-    window: { from: new Date(from).toISOString(), to: dataset.to, days: dataset.days },
+    window: {
+      from: new Date(from).toISOString(),
+      to: dataset.to,
+      days: dataset.days,
+    },
     counts: count(failures),
     repos,
     failures,
@@ -228,20 +344,33 @@ export function nightlyReport(dataset: NightlyDataset): NightlyReport {
 
 /** The repositories whose latest nightly of the window failed, in the order of the report. */
 export function failedLatest(result: NightlyReport): RepoNightlyReport[] {
-  return result.repos.filter((repo) => repo.latest !== null && failed(repo.latest.nightly.conclusion));
+  return result.repos.filter(
+    (repo) => repo.latest !== null && failed(repo.latest.nightly.conclusion),
+  );
 }
 
 const short = (sha: string): string => sha.slice(0, 7);
-const cell = (text: string): string => text.replaceAll("|", "\\|").replaceAll("\n", " ");
+const cell = (text: string): string =>
+  text.replaceAll("|", "\\|").replaceAll("\n", " ");
 
 function describe(failure: Failure): string {
-  const reproduced = failure.reproducedBy === null ? "not reproduced" : `reproduced by the ${failure.reproducedBy === "rerun" ? "re-run" : "next nightly"}`;
-  const commits = failure.baseline === null
-    ? "no earlier nightly passed it"
-    : failure.commits.length === 0
-      ? `no commit since ${short(failure.baseline.sha)}`
-      : `commits since ${short(failure.baseline.sha)}: ${failure.commits.map((commit) => `${short(commit.sha)} queue ${commit.queue}`).join(", ")}`;
-  const tests = failure.tests.length === 0 ? "" : `; ${failure.tests.slice(0, 5).map((test) => `\`${cell(test).slice(0, 160)}\``).join(", ")}`;
+  const reproduced =
+    failure.reproducedBy === null
+      ? "not reproduced"
+      : `reproduced by the ${failure.reproducedBy === "rerun" ? "re-run" : "next nightly"}`;
+  const commits =
+    failure.baseline === null
+      ? "no earlier nightly passed it"
+      : failure.commits.length === 0
+        ? `no commit since ${short(failure.baseline.sha)}`
+        : `commits since ${short(failure.baseline.sha)}: ${failure.commits.map((commit) => `${short(commit.sha)} queue ${commit.queue}`).join(", ")}`;
+  const tests =
+    failure.tests.length === 0
+      ? ""
+      : `; ${failure.tests
+          .slice(0, 5)
+          .map((test) => `\`${cell(test).slice(0, 160)}\``)
+          .join(", ")}`;
   return `- \`${failure.job}\`, ${failure.kind}, ${reproduced}: **${failure.verdict}**. ${commits}${tests}`;
 }
 
@@ -249,7 +378,12 @@ function describe(failure: Failure): string {
 export function formatNightlyMarkdown(result: NightlyReport): string {
   const { window, counts, repos } = result;
   const header = ["repo", "nightlies", "failed", ...verdicts];
-  const row = (name: string, nightlies: number, failedNightlies: number, values: Counts): string =>
+  const row = (
+    name: string,
+    nightlies: number,
+    failedNightlies: number,
+    values: Counts,
+  ): string =>
     `| ${[name, nightlies, failedNightlies, ...verdicts.map((verdict) => values[verdict])].join(" | ")} |`;
   const red = failedLatest(result);
   const lines = [
@@ -259,8 +393,17 @@ export function formatNightlyMarkdown(result: NightlyReport): string {
     "",
     `| ${header.join(" | ")} |`,
     `|${header.map(() => " --- ").join("|")}|`,
-    ...repos.filter((repo) => repo.failedNightlies > 0).map((repo) => row(repo.repo, repo.nightlies, repo.failedNightlies, repo.counts)),
-    row("**org**", sumOf(repos, (repo) => repo.nightlies), sumOf(repos, (repo) => repo.failedNightlies), counts),
+    ...repos
+      .filter((repo) => repo.failedNightlies > 0)
+      .map((repo) =>
+        row(repo.repo, repo.nightlies, repo.failedNightlies, repo.counts),
+      ),
+    row(
+      "**org**",
+      sumOf(repos, (repo) => repo.nightlies),
+      sumOf(repos, (repo) => repo.failedNightlies),
+      counts,
+    ),
     "",
     `## Latest nightly`,
     "",
@@ -272,19 +415,28 @@ export function formatNightlyMarkdown(result: NightlyReport): string {
         "",
         `### ${repo.repo}: [${latest.nightly.startedAt.slice(0, 16).replace("T", " ")}](${latest.nightly.url}), ${short(latest.nightly.sha)}`,
         "",
-        ...(latest.failures.length === 0 ? ["- no failed job in its first attempt"] : latest.failures.map(describe)),
+        ...(latest.failures.length === 0
+          ? ["- no failed job in its first attempt"]
+          : latest.failures.map(describe)),
       ];
     }),
   ];
   return `${lines.join("\n")}\n`;
 }
 
-const sumOf = <T>(items: readonly T[], value: (item: T) => number): number => items.reduce((total, item) => total + value(item), 0);
+const sumOf = <T>(items: readonly T[], value: (item: T) => number): number =>
+  items.reduce((total, item) => total + value(item), 0);
 
 function savedJob(raw: Json): NightlyJob | null {
   if (!isObject(raw)) return null;
   const { id, name, attempt, conclusion, started, failedStep } = raw;
-  if (!isNumber(id) || !isText(name) || !isNumber(attempt) || !isBoolean(started)) return null;
+  if (
+    !isNumber(id) ||
+    !isText(name) ||
+    !isNumber(attempt) ||
+    !isBoolean(started)
+  )
+    return null;
   if (!isTextOrNull(conclusion) || !isTextOrNull(failedStep)) return null;
   return { id, name, attempt, conclusion, started, failedStep };
 }
@@ -292,7 +444,14 @@ function savedJob(raw: Json): NightlyJob | null {
 function savedNightly(raw: Json): Nightly | null {
   if (!isObject(raw)) return null;
   const { id, sha, startedAt, conclusion, url, jobs } = raw;
-  if (!isNumber(id) || !isText(sha) || !isText(startedAt) || !isText(url) || !isTextOrNull(conclusion)) return null;
+  if (
+    !isNumber(id) ||
+    !isText(sha) ||
+    !isText(startedAt) ||
+    !isText(url) ||
+    !isTextOrNull(conclusion)
+  )
+    return null;
   const nightly: Nightly = { id, sha, startedAt, conclusion, url };
   if (isList(jobs)) {
     const parsed = jobs.map(savedJob);
@@ -303,11 +462,19 @@ function savedNightly(raw: Json): Nightly | null {
 }
 
 function savedRepo(raw: Json): RepoNightlies | null {
-  if (!isObject(raw) || !isText(raw.repo) || !isList(raw.nightlies)) return null;
+  if (!isObject(raw) || !isText(raw.repo) || !isList(raw.nightlies))
+    return null;
   const { queue, commits, annotations } = raw;
-  if (!isObject(queue) || !Object.values(queue).every((value) => value === "success" || value === "failure")) return null;
+  if (
+    !isObject(queue) ||
+    !Object.values(queue).every(
+      (value) => value === "success" || value === "failure",
+    )
+  )
+    return null;
   if (!isObject(commits) || !Object.values(commits).every(isTexts)) return null;
-  if (!isObject(annotations) || !Object.values(annotations).every(isTexts)) return null;
+  if (!isObject(annotations) || !Object.values(annotations).every(isTexts))
+    return null;
   const nightlies = raw.nightlies.map(savedNightly);
   if (nightlies.some((nightly) => nightly === null)) return null;
   return {
@@ -324,8 +491,20 @@ function savedRepo(raw: Json): RepoNightlies | null {
 
 /** A dataset that `--save` wrote, or `null` when the value is not one. */
 export function parseNightlyDataset(raw: Json): NightlyDataset | null {
-  if (!isObject(raw) || !isText(raw.org) || !isText(raw.to) || !isNumber(raw.days) || !isList(raw.repos)) return null;
+  if (
+    !isObject(raw) ||
+    !isText(raw.org) ||
+    !isText(raw.to) ||
+    !isNumber(raw.days) ||
+    !isList(raw.repos)
+  )
+    return null;
   const repos = raw.repos.map(savedRepo);
   if (repos.some((repo) => repo === null)) return null;
-  return { org: raw.org, to: raw.to, days: raw.days, repos: repos.flatMap((repo) => repo ?? []) };
+  return {
+    org: raw.org,
+    to: raw.to,
+    days: raw.days,
+    repos: repos.flatMap((repo) => repo ?? []),
+  };
 }

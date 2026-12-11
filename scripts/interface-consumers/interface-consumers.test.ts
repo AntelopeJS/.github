@@ -4,7 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { artifactName, changedJob, changedOutput, workflowJob } from "./helpers/workflow.ts";
+import {
+  artifactName,
+  changedJob,
+  changedOutput,
+  workflowJob,
+} from "./helpers/workflow.ts";
 
 const SCRIPT = path.join(import.meta.dirname, "interface-consumers.ts");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-consumers-"));
@@ -20,7 +25,11 @@ const env = {
 
 function sh(command: string, args: readonly string[], cwd: string): void {
   const result = spawnSync(command, args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, `${command} ${args.join(" ")}: ${result.stderr}`);
+  assert.equal(
+    result.status,
+    0,
+    `${command} ${args.join(" ")}: ${result.stderr}`,
+  );
 }
 
 function writeFiles(directory: string, files: Record<string, string>): void {
@@ -31,7 +40,19 @@ function writeFiles(directory: string, files: Record<string, string>): void {
 }
 
 const commit = (directory: string, ...args: string[]) =>
-  sh("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", ...args], directory);
+  sh(
+    "git",
+    [
+      "-c",
+      "user.name=test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      ...args,
+    ],
+    directory,
+  );
 
 /** A repository of the Fixture organization, one commit holding the files. */
 function repository(name: string, files: Record<string, string>): void {
@@ -47,15 +68,24 @@ const INTERFACE_MANIFEST = JSON.stringify({
   version: "1.0.0",
   type: "module",
   main: "index.js",
-  repository: { type: "git", url: "git+https://github.com/Fixture/interface.git" },
+  repository: {
+    type: "git",
+    url: "git+https://github.com/Fixture/interface.git",
+  },
 });
 
 /** The interface directory and its tarball, packed from an `index.js` of `source`. */
 function packInterface(name: string, source: string) {
   const directory = path.join(root, name);
-  writeFiles(directory, { "package.json": INTERFACE_MANIFEST, "index.js": source });
+  writeFiles(directory, {
+    "package.json": INTERFACE_MANIFEST,
+    "index.js": source,
+  });
   sh("pnpm", ["pack", "--pack-destination", directory], directory);
-  return { directory, tarball: path.join(directory, "fixture-interface-1.0.0.tgz") };
+  return {
+    directory,
+    tarball: path.join(directory, "fixture-interface-1.0.0.tgz"),
+  };
 }
 
 const current = packInterface("current", "export function greet() {}\n");
@@ -74,47 +104,94 @@ const consumerManifest = (name: string) =>
 repository("consumer", {
   "package.json": consumerManifest("consumer"),
   "build.js": 'import { greet } from "@fixture/interface";\ngreet();\n',
-  "pnpm-workspace.yaml": 'overrides:\n  "@fixture/interface-catalog": 1.0.0\n  "@fixture/host>@fixture/interface": "$@fixture/interface"\n',
+  "pnpm-workspace.yaml":
+    'overrides:\n  "@fixture/interface-catalog": 1.0.0\n  "@fixture/host>@fixture/interface": "$@fixture/interface"\n',
 });
 repository("red", {
   "package.json": consumerManifest("red"),
-  "build.js": 'import { greet } from "@fixture/interface";\ngreet();\nundefinedHelper();\n',
+  "build.js":
+    'import { greet } from "@fixture/interface";\ngreet();\nundefinedHelper();\n',
 });
 repository("nested", {
   "package.json": JSON.stringify({ name: "nested", private: true }),
-  "packages/app/package.json": JSON.stringify({ name: "app", devDependencies: { "@fixture/interface": "1.0.0" } }),
+  "packages/app/package.json": JSON.stringify({
+    name: "app",
+    devDependencies: { "@fixture/interface": "1.0.0" },
+  }),
 });
-repository("other", { "package.json": JSON.stringify({ name: "other", dependencies: { "@fixture/unrelated": "1.0.0" } }) });
+repository("other", {
+  "package.json": JSON.stringify({
+    name: "other",
+    dependencies: { "@fixture/unrelated": "1.0.0" },
+  }),
+});
 
-const runScript = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, env, encoding: "utf8" });
+const runScript = (...args: string[]) =>
+  spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd: root,
+    env,
+    encoding: "utf8",
+  });
 
 test("discover lists the repositories whose manifests depend on the interface, and skips the interface's own without cloning it", () => {
-  const result = runScript("discover", current.directory, path.join(root, "discover"), "interface", "consumer", "nested", "other");
+  const result = runScript(
+    "discover",
+    current.directory,
+    path.join(root, "discover"),
+    "interface",
+    "consumer",
+    "nested",
+    "other",
+  );
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), ["consumer", "nested"]);
 });
 
 test("check passes when the consumer builds against the packed interface, in place of its own overrides of the interface", () => {
-  const result = runScript("check", current.directory, current.tarball, path.join(root, "check-current"), "consumer");
+  const result = runScript(
+    "check",
+    current.directory,
+    current.tarball,
+    path.join(root, "check-current"),
+    "consumer",
+  );
   assert.equal(result.status, 0, result.stderr);
 });
 
 test("check fails when the packed interface drops an export the consumer imports", () => {
-  const result = runScript("check", broken.directory, broken.tarball, path.join(root, "check-broken"), "consumer");
+  const result = runScript(
+    "check",
+    broken.directory,
+    broken.tarball,
+    path.join(root, "check-broken"),
+    "consumer",
+  );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not provide an export named 'greet'/);
 });
 
 test("check reports a consumer already red on its default branch and passes, whatever the packed interface does", () => {
-  const result = runScript("check", broken.directory, broken.tarball, path.join(root, "check-red"), "red");
+  const result = runScript(
+    "check",
+    broken.directory,
+    broken.tarball,
+    path.join(root, "check-red"),
+    "red",
+  );
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^::warning::red is already red: its default branch fails without this change, so it is not counted\.$/m);
+  assert.match(
+    result.stdout,
+    /^::warning::red is already red: its default branch fails without this change, so it is not counted\.$/m,
+  );
 });
 
 /** A checkout whose last commit touches `file`, as `actions/checkout` leaves a pull request with fetch-depth 2. */
 function checkoutTouching(name: string, file: string): string {
   const directory = path.join(root, name);
-  writeFiles(directory, { "src/index.ts": "export {};\n", "README.md": "# interface\n" });
+  writeFiles(directory, {
+    "src/index.ts": "export {};\n",
+    "README.md": "# interface\n",
+  });
   sh("git", ["init", "--quiet", "--initial-branch=main"], directory);
   sh("git", ["add", "."], directory);
   commit(directory, "-m", "base");
@@ -151,12 +228,27 @@ test("two callers in one run, one per interface directory, upload and download t
   const builder = "packages/interface-dms-builder";
   for (const job of ["discover", "consumer"]) {
     assert.equal(artifactName(job, "."), "interface-tarball", job);
-    assert.equal(artifactName(job, dms), "interface-tarball-packages-interface-dms", job);
+    assert.equal(
+      artifactName(job, dms),
+      "interface-tarball-packages-interface-dms",
+      job,
+    );
     assert.notEqual(artifactName(job, dms), artifactName(job, builder), job);
   }
-  assert.equal(artifactName("discover", builder), artifactName("consumer", builder));
+  assert.equal(
+    artifactName("discover", builder),
+    artifactName("consumer", builder),
+  );
   for (const job of ["discover", "consumer"]) {
-    assert.ok(workflowJob(job).includes("          name: ${{ steps.artifact.outputs.name }}"), job);
-    assert.ok(!workflowJob(job).includes("          name: interface-tarball"), job);
+    assert.ok(
+      workflowJob(job).includes(
+        "          name: ${{ steps.artifact.outputs.name }}",
+      ),
+      job,
+    );
+    assert.ok(
+      !workflowJob(job).includes("          name: interface-tarball"),
+      job,
+    );
   }
 });

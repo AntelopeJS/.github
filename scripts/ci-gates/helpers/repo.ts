@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -9,13 +15,29 @@ export const root = mkdtempSync(join(tmpdir(), "ci-gates-"));
 
 /** The trimmed output of `git args` in `cwd`, once it exited 0. */
 export function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=ci", "-c", "user.email=ci@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+  const result = spawnSync(
+    "git",
+    [
+      "-c",
+      "user.name=ci",
+      "-c",
+      "user.email=ci@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd, encoding: "utf8" },
+  );
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
 
 /** Writes each of `files` under `dir` with `mode`. */
-export function write(dir: string, files: Record<string, string>, mode = 0o644): void {
+export function write(
+  dir: string,
+  files: Record<string, string>,
+  mode = 0o644,
+): void {
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), content);
@@ -33,7 +55,11 @@ export interface Checkout {
 }
 
 /** A repository whose `main` holds `files`, cloned with `main` as its remote default branch, on a branch with one commit of `changed`. */
-export function repo(name: string, files: Record<string, string>, changed: Record<string, string> = { "src/change.ts": "export {};\n" }): Checkout {
+export function repo(
+  name: string,
+  files: Record<string, string>,
+  changed: Record<string, string> = { "src/change.ts": "export {};\n" },
+): Checkout {
   const upstream = join(root, `${name}-upstream`);
   mkdirSync(upstream);
   git(upstream, "init", "--quiet", "--initial-branch=main");
@@ -51,13 +77,27 @@ export function repo(name: string, files: Record<string, string>, changed: Recor
 
 /** A workflow whose `ci` job calls ci-node.yml with the `with:` lines of `inputs`. */
 export const ciCaller = (inputs: string): string =>
-  ["on: pull_request", "jobs:", "  ci:", "    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2", "    with:", ...inputs.split("\n").map((line) => `      ${line}`), ""].join("\n");
+  [
+    "on: pull_request",
+    "jobs:",
+    "  ci:",
+    "    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2",
+    "    with:",
+    ...inputs.split("\n").map((line) => `      ${line}`),
+    "",
+  ].join("\n");
 
 /** A folder of fake commands to put first on the `PATH`, each logging its arguments to `<command>.log` beside it and exiting with its code. */
 export function fakes(name: string, commands: Record<string, number>): string {
   const bin = join(root, `${name}-bin`);
   for (const [command, code] of Object.entries(commands)) {
-    write(bin, { [command]: `#!/usr/bin/env bash\necho "$*" >> "${join(bin, `${command}.log`)}"\necho "${command} said no"\nexit ${code}\n` }, 0o755);
+    write(
+      bin,
+      {
+        [command]: `#!/usr/bin/env bash\necho "$*" >> "${join(bin, `${command}.log`)}"\necho "${command} said no"\nexit ${code}\n`,
+      },
+      0o755,
+    );
   }
   return bin;
 }

@@ -1,8 +1,6 @@
 {
   "name": "antelopejs-github",
   "private": true,
-  "type": "module",
-  "packageManager": "pnpm@12.26.0",
   "bin": {
     "antelopejs-ci": "scripts/ci-gates/bin.mjs"
   },
@@ -11,16 +9,35 @@
     "scripts/ci-gates/gates.mjs",
     "scripts/ci-gates/gitleaks.toml"
   ],
+  "type": "module",
   "scripts": {
-    "checks": "oxlint"
+    "checks": "antelopejs-checks",
+    "sync": "antelopejs-sync",
+    "sync:check": "antelopejs-sync --check",
+    "prepare": "node -e \"const{existsSync}=require('fs'),{spawnSync}=require('child_process');const env=Object.assign({},process.env,{GIT_DIR:'.git',GIT_WORK_TREE:'.'});const run=(command,stdio)=>spawnSync(command,{env,stdio,shell:true}).status;if(existsSync('.git')&&run('git rev-parse --git-dir','ignore')===0&&run('lefthook version','ignore')===0)process.exitCode=run('lefthook install','inherit')\"",
+    "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets",
+    "size": "antelopejs-check-size",
+    "suppressions": "antelopejs-suppressions",
+    "suppressions:update": "antelopejs-suppressions --update",
+    "typecheck": "tsc -b",
+    "lint": "oxlint",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "knip": "knip",
+    "test": "PNPM=$PWD/scripts/test-tools/node_modules/.bin/pnpm RELEASE_IT=$PWD/scripts/test-tools/node_modules/release-it/bin/release-it.js RENOVATE_MODULES=$PWD/scripts/test-tools/node_modules LOG_LEVEL=warn node --test --test-concurrency=4 'scripts/ci-gates/*.test.ts' 'scripts/ci-metrics/*.test.ts' 'scripts/ci-tier/*.test.ts' 'scripts/ci-verdict/*.test.ts' 'scripts/interface-consumers/*.test.ts' 'scripts/module-locks/*.test.ts' 'scripts/release-train/*.test.ts'"
   },
   "dependencies": {
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@antelopejs/tooling-configs": "~0.11.0",
+    "@antelopejs/tooling-configs": "~0.11.5",
     "@types/node": "26.6.11",
+    "knip": "^6.34.0",
+    "lefthook": "^2.2.2",
+    "oxfmt": "~0.81.0",
     "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009"
-  }
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "pnpm@12.26.0"
 }

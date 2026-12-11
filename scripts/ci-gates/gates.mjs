@@ -1,26 +1,52 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The docs action of tooling-configs that the docs gate runs, at the commit CI pins. Renovate updates this line. */
-export const DOCS_ACTION = { repository: "AntelopeJS/tooling-configs", tag: "v0.11.4", commit: "ab2f8350a50a8431174e0de92090d2afebd86e1b" };
+export const DOCS_ACTION = {
+  repository: "AntelopeJS/tooling-configs",
+  tag: "v0.11.4",
+  commit: "ab2f8350a50a8431174e0de92090d2afebd86e1b",
+};
 
 /** The gitleaks release the secrets gate runs, with the SHA-256 of its archive for each `<platform>_<arch>`. */
 export const GITLEAKS = {
   version: "8.30.1",
   sha256: new Map([
-    ["linux_x64", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"],
-    ["linux_arm64", "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"],
-    ["darwin_x64", "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709"],
-    ["darwin_arm64", "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"],
+    [
+      "linux_x64",
+      "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+    ],
+    [
+      "linux_arm64",
+      "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+    ],
+    [
+      "darwin_x64",
+      "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709",
+    ],
+    [
+      "darwin_arm64",
+      "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+    ],
   ]),
 };
 
 /** gitleaks' default rules plus the shapes GitGuardian flags that the defaults miss. */
-export const GITLEAKS_CONFIG = join(dirname(fileURLToPath(import.meta.url)), "gitleaks.toml");
+export const GITLEAKS_CONFIG = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "gitleaks.toml",
+);
 
 /**
  * The inputs of ci-node.yml that the gates read.
@@ -44,7 +70,8 @@ const CI_NODE = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@/;
  * @param {unknown} value
  * @returns {value is Record<string, unknown>}
  */
-const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value) =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Whether `value` is a string.
@@ -64,7 +91,10 @@ export function parseInputs(values) {
     const value = values[name];
     if (value === undefined || value === null) return "";
     const string = String(value);
-    if (string.includes("${{")) throw new Error(`The ${name} input is the expression ${string}, which only GitHub evaluates.`);
+    if (string.includes("${{"))
+      throw new Error(
+        `The ${name} input is the expression ${string}, which only GitHub evaluates.`,
+      );
     return string;
   };
   return {
@@ -85,12 +115,18 @@ export async function callerInputs(root) {
   const { parse } = await import("yaml");
   const dir = join(root, ".github", "workflows");
   if (!existsSync(dir)) return {};
-  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).sort()) {
+  for (const file of readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort()) {
     /** @type {unknown} */
     const workflow = parse(readFileSync(join(dir, file), "utf8"));
-    const jobs = isRecord(workflow) && isRecord(workflow.jobs) ? Object.values(workflow.jobs) : [];
+    const jobs =
+      isRecord(workflow) && isRecord(workflow.jobs)
+        ? Object.values(workflow.jobs)
+        : [];
     for (const job of jobs) {
-      if (isRecord(job) && isText(job.uses) && CI_NODE.test(job.uses)) return isRecord(job.with) ? job.with : {};
+      if (isRecord(job) && isText(job.uses) && CI_NODE.test(job.uses))
+        return isRecord(job.with) ? job.with : {};
     }
   }
   return {};
@@ -104,14 +140,21 @@ export async function callerInputs(root) {
  * @returns {Outcome}
  */
 function bash(script, cwd, env) {
-  const result = spawnSync("bash", ["-euo", "pipefail", "-c", `exec 2>&1\n${script}`], {
-    cwd,
-    env,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 1024 * 1024 * 1024,
-  });
-  return { status: result.status ?? 1, output: `${result.stdout ?? ""}${result.error ? `${result.error.message}\n` : ""}` };
+  const result = spawnSync(
+    "bash",
+    ["-euo", "pipefail", "-c", `exec 2>&1\n${script}`],
+    {
+      cwd,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 1024 * 1024 * 1024,
+    },
+  );
+  return {
+    status: result.status ?? 1,
+    output: `${result.stdout ?? ""}${result.error ? `${result.error.message}\n` : ""}`,
+  };
 }
 
 /**
@@ -120,7 +163,11 @@ function bash(script, cwd, env) {
  * @param {string[]} args
  */
 function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
@@ -131,7 +178,8 @@ function git(cwd, ...args) {
  */
 export function diffBase(root, env) {
   if (env.ANTELOPEJS_DIFF_BASE) return env.ANTELOPEJS_DIFF_BASE;
-  const remote = git(root, "rev-parse", "--abbrev-ref", "origin/HEAD") || "origin/main";
+  const remote =
+    git(root, "rev-parse", "--abbrev-ref", "origin/HEAD") || "origin/main";
   return git(root, "merge-base", "HEAD", remote) || "HEAD^1";
 }
 
@@ -187,7 +235,12 @@ npm ci --prefix "$DIR/actions/docs" --omit=dev --ignore-scripts --no-audit --no-
 function docs({ root, inputs, cache, env }) {
   if (inputs.docsFiles === "") return undefined;
   const fetched = cached(cache, `docs-${DOCS_ACTION.commit}`, (dir) =>
-    bash(FETCH_DOCS_ACTION, root, { ...env, DIR: dir, REPOSITORY: DOCS_ACTION.repository, COMMIT: DOCS_ACTION.commit }),
+    bash(FETCH_DOCS_ACTION, root, {
+      ...env,
+      DIR: dir,
+      REPOSITORY: DOCS_ACTION.repository,
+      COMMIT: DOCS_ACTION.commit,
+    }),
   );
   if ("failure" in fetched) return fetched.failure;
   const action = join(fetched.dir, "actions", "docs");
@@ -197,16 +250,27 @@ function docs({ root, inputs, cache, env }) {
   if (standard.status !== 0) return standard;
   if (standard.output.trim().split("\n").at(-1) === "true") {
     const vale = cached(cache, `vale-${DOCS_ACTION.commit}`, (dir) =>
-      bash('bash "$INSTALL" "$DIR" > /dev/null', root, { ...env, INSTALL: join(action, "install-vale.sh"), DIR: dir }),
+      bash('bash "$INSTALL" "$DIR" > /dev/null', root, {
+        ...env,
+        INSTALL: join(action, "install-vale.sh"),
+        DIR: dir,
+      }),
     );
     if ("failure" in vale) return vale.failure;
-    check.VALE_BIN = join(vale.dir, process.platform === "win32" ? "vale.exe" : "vale");
+    check.VALE_BIN = join(
+      vale.dir,
+      process.platform === "win32" ? "vale.exe" : "vale",
+    );
   }
-  return bash('node "$CHECK" --files "$DOCS_FILES" --typescript-project "$DOCS_TYPESCRIPT_PROJECT"', root, {
-    ...check,
-    DOCS_FILES: inputs.docsFiles,
-    DOCS_TYPESCRIPT_PROJECT: inputs.docsTypescriptProject,
-  });
+  return bash(
+    'node "$CHECK" --files "$DOCS_FILES" --typescript-project "$DOCS_TYPESCRIPT_PROJECT"',
+    root,
+    {
+      ...check,
+      DOCS_FILES: inputs.docsFiles,
+      DOCS_TYPESCRIPT_PROJECT: inputs.docsTypescriptProject,
+    },
+  );
 }
 
 const SKILL_EVALS = `
@@ -243,23 +307,49 @@ fi
 function secrets({ root, base, cache, env }) {
   const platform = `${process.platform}_${process.arch}`;
   const sha256 = GITLEAKS.sha256.get(platform);
-  if (sha256 === undefined) return { status: 1, output: `gitleaks ${GITLEAKS.version} has no pinned archive for ${platform}.\n` };
-  const installed = cached(cache, `gitleaks-${GITLEAKS.version}-${platform}`, (dir) => {
-    const archive = join(dir, "gitleaks.tar.gz");
-    const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.tar.gz`;
-    const download = bash('curl -fsSL --retry 5 -o "$ARCHIVE" "$URL"', root, { ...env, ARCHIVE: archive, URL: url });
-    if (download.status !== 0) return download;
-    const actual = createHash("sha256").update(readFileSync(archive)).digest("hex");
-    if (actual !== sha256) return { status: 1, output: `${url} has SHA-256 ${actual}, not the pinned ${sha256}.\n` };
-    return bash('tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"', root, { ...env, ARCHIVE: archive, DIR: dir });
-  });
+  if (sha256 === undefined)
+    return {
+      status: 1,
+      output: `gitleaks ${GITLEAKS.version} has no pinned archive for ${platform}.\n`,
+    };
+  const installed = cached(
+    cache,
+    `gitleaks-${GITLEAKS.version}-${platform}`,
+    (dir) => {
+      const archive = join(dir, "gitleaks.tar.gz");
+      const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.tar.gz`;
+      const download = bash('curl -fsSL --retry 5 -o "$ARCHIVE" "$URL"', root, {
+        ...env,
+        ARCHIVE: archive,
+        URL: url,
+      });
+      if (download.status !== 0) return download;
+      const actual = createHash("sha256")
+        .update(readFileSync(archive))
+        .digest("hex");
+      if (actual !== sha256)
+        return {
+          status: 1,
+          output: `${url} has SHA-256 ${actual}, not the pinned ${sha256}.\n`,
+        };
+      return bash(
+        'tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"',
+        root,
+        { ...env, ARCHIVE: archive, DIR: dir },
+      );
+    },
+  );
   if ("failure" in installed) return installed.failure;
-  return bash('"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$BASE..HEAD" .', root, {
-    ...env,
-    GITLEAKS: join(installed.dir, "gitleaks"),
-    CONFIG: GITLEAKS_CONFIG,
-    BASE: base,
-  });
+  return bash(
+    '"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$BASE..HEAD" .',
+    root,
+    {
+      ...env,
+      GITLEAKS: join(installed.dir, "gitleaks"),
+      CONFIG: GITLEAKS_CONFIG,
+      BASE: base,
+    },
+  );
 }
 
 /**
@@ -269,7 +359,10 @@ function secrets({ root, base, cache, env }) {
  * @returns {string}
  */
 function skipCiGates(skip) {
-  const steps = (skip ?? "").split(",").map((step) => step.trim()).filter((step) => step !== "");
+  const steps = (skip ?? "")
+    .split(",")
+    .map((step) => step.trim())
+    .filter((step) => step !== "");
   return [...new Set([...steps, "ci:gates"])].join(",");
 }
 
@@ -281,12 +374,39 @@ const DEFAULT_TIER = "fast";
  * @type {Map<string, (context: Context) => Outcome | undefined>}
  */
 const RUNS = new Map([
-  ["setup", ({ root, inputs, env }) => (inputs.setupCommands === "" ? undefined : bash(inputs.setupCommands, root, env))],
+  [
+    "setup",
+    ({ root, inputs, env }) =>
+      inputs.setupCommands === ""
+        ? undefined
+        : bash(inputs.setupCommands, root, env),
+  ],
   ["docs", docs],
-  ["checks", ({ root, env }) => bash("pnpm run checks", root, { ...env, ANTELOPEJS_CHECKS_SKIP: skipCiGates(env.ANTELOPEJS_CHECKS_SKIP) })],
-  ["skills", ({ root, base, env }) => bash(SKILL_EVALS, root, { ...env, ANTELOPEJS_DIFF_BASE: base })],
-  ["extra", ({ root, inputs, env }) => (inputs.extraCommands === "" ? undefined : bash(inputs.extraCommands, root, env))],
-  ["module-locks", ({ root, inputs, env }) => (inputs.moduleLocks ? bash(MODULE_LOCKS, root, env) : undefined)],
+  [
+    "checks",
+    ({ root, env }) =>
+      bash("pnpm run checks", root, {
+        ...env,
+        ANTELOPEJS_CHECKS_SKIP: skipCiGates(env.ANTELOPEJS_CHECKS_SKIP),
+      }),
+  ],
+  [
+    "skills",
+    ({ root, base, env }) =>
+      bash(SKILL_EVALS, root, { ...env, ANTELOPEJS_DIFF_BASE: base }),
+  ],
+  [
+    "extra",
+    ({ root, inputs, env }) =>
+      inputs.extraCommands === ""
+        ? undefined
+        : bash(inputs.extraCommands, root, env),
+  ],
+  [
+    "module-locks",
+    ({ root, inputs, env }) =>
+      inputs.moduleLocks ? bash(MODULE_LOCKS, root, env) : undefined,
+  ],
   ["secrets", secrets],
 ]);
 
@@ -300,22 +420,49 @@ const RUNS = new Map([
  */
 export async function run(args, cwd, env) {
   const unknown = args.filter((name) => !RUNS.has(name));
-  if (unknown.length > 0) return { code: 2, output: `Unknown gate ${unknown.join(", ")}. The gates: ${[...RUNS.keys()].join(", ")}.\n` };
+  if (unknown.length > 0)
+    return {
+      code: 2,
+      output: `Unknown gate ${unknown.join(", ")}. The gates: ${[...RUNS.keys()].join(", ")}.\n`,
+    };
   const root = git(cwd, "rev-parse", "--show-toplevel");
-  if (root === "") return { code: 2, output: `${cwd} is not in a git repository.\n` };
+  if (root === "")
+    return { code: 2, output: `${cwd} is not in a git repository.\n` };
   /** @type {unknown} */
-  const values = env.ANTELOPEJS_CI_INPUTS ? JSON.parse(env.ANTELOPEJS_CI_INPUTS) : await callerInputs(root);
-  if (!isRecord(values)) return { code: 2, output: "ANTELOPEJS_CI_INPUTS is not the JSON object of ci-node.yml's inputs.\n" };
+  const values = env.ANTELOPEJS_CI_INPUTS
+    ? JSON.parse(env.ANTELOPEJS_CI_INPUTS)
+    : await callerInputs(root);
+  if (!isRecord(values))
+    return {
+      code: 2,
+      output:
+        "ANTELOPEJS_CI_INPUTS is not the JSON object of ci-node.yml's inputs.\n",
+    };
   const inputs = parseInputs(values);
-  const tiered = { ...env, ANTELOPEJS_CI_TIER: env.ANTELOPEJS_CI_TIER || DEFAULT_TIER };
-  const context = { root, inputs, base: diffBase(root, env), cache: cacheDir(env), env: tiered };
-  const selected = [...RUNS.keys()].filter((gate) => args.length === 0 || args.includes(gate));
+  const tiered = {
+    ...env,
+    ANTELOPEJS_CI_TIER: env.ANTELOPEJS_CI_TIER || DEFAULT_TIER,
+  };
+  const context = {
+    root,
+    inputs,
+    base: diffBase(root, env),
+    cache: cacheDir(env),
+    env: tiered,
+  };
+  const selected = [...RUNS.keys()].filter(
+    (gate) => args.length === 0 || args.includes(gate),
+  );
   const failed = selected.flatMap((gate) => {
     const outcome = RUNS.get(gate)?.(context);
-    return outcome === undefined || outcome.status === 0 ? [] : [{ gate, ...outcome }];
+    return outcome === undefined || outcome.status === 0
+      ? []
+      : [{ gate, ...outcome }];
   });
   if (failed.length === 0) return { code: 0, output: "" };
-  const reports = failed.map(({ gate, status, output }) => `✖ ${gate} exited ${status}\n${output}`);
+  const reports = failed.map(
+    ({ gate, status, output }) => `✖ ${gate} exited ${status}\n${output}`,
+  );
   const summary = `antelopejs-ci: ${failed.map(({ gate }) => gate).join(", ")} failed.\n`;
   return { code: 1, output: `${reports.join("")}${summary}` };
 }

@@ -5,7 +5,8 @@ import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import { root, runStep, text } from "./workflows-helpers.ts";
 
-const NOT_FOUND = "ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@antelopejs%2Fdms-frontend: Not Found - 404";
+const NOT_FOUND =
+  "ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@antelopejs%2Fdms-frontend: Not Found - 404";
 
 function registry(name: string, failures: number, message: string) {
   const bin = join(root, `registry-${name}`);
@@ -29,17 +30,36 @@ function registry(name: string, failures: number, message: string) {
   return { bin, calls };
 }
 
-function install(name: string, failures: number, message: string): ReturnType<typeof runStep> & { calls: string[] } {
+function install(
+  name: string,
+  failures: number,
+  message: string,
+): ReturnType<typeof runStep> & { calls: string[] } {
   const { bin, calls } = registry(name, failures, message);
-  const result = runStep(text, "Install dependencies", root, { PATH: `${bin}:${process.env.PATH ?? ""}`, MODE: "stable", RANGES_APPLIED: "false", INSTALL_RETRY_SECONDS: "0" });
-  return { ...result, calls: result.status === 0 || failures > 0 ? readText(calls).trimEnd().split("\n") : [] };
+  const result = runStep(text, "Install dependencies", root, {
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    MODE: "stable",
+    RANGES_APPLIED: "false",
+    INSTALL_RETRY_SECONDS: "0",
+  });
+  return {
+    ...result,
+    calls:
+      result.status === 0 || failures > 0
+        ? readText(calls).trimEnd().split("\n")
+        : [],
+  };
 }
 
 describe("release-npm.yml", () => {
   test("Install dependencies retries while npm does not serve a just-published dependency yet", () => {
     const result = install("404-then-200", 2, NOT_FOUND);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(result.calls, ["install --frozen-lockfile", "install --frozen-lockfile", "install --frozen-lockfile"]);
+    assert.deepEqual(result.calls, [
+      "install --frozen-lockfile",
+      "install --frozen-lockfile",
+      "install --frozen-lockfile",
+    ]);
   });
 
   test("Install dependencies fails after eight attempts when npm keeps answering 404", () => {
@@ -49,7 +69,11 @@ describe("release-npm.yml", () => {
   });
 
   test("Install dependencies does not retry a failure that is not a missing version", () => {
-    const result = install("other-failure", 99, "ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with frozen-lockfile");
+    const result = install(
+      "other-failure",
+      99,
+      "ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with frozen-lockfile",
+    );
     assert.notEqual(result.status, 0);
     assert.equal(result.calls.length, 1);
   });

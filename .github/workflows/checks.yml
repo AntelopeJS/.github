@@ -30,7 +30,16 @@ jobs:
     uses: ./.github/workflows/release-train-checks.yml
 
   checks:
-    needs: [ci-gates, ci-metrics, ci-tier, ci-verdict, interface-consumers, module-locks, release-train]
+    needs:
+      [
+        ci-gates,
+        ci-metrics,
+        ci-tier,
+        ci-verdict,
+        interface-consumers,
+        module-locks,
+        release-train,
+      ]
     if: ${{ always() }}
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions: {}

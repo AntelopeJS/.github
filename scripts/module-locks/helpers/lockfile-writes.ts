@@ -15,7 +15,14 @@ export interface LockfileWrite {
 }
 
 /** The pnpm options that take the next word as their value, so that word is never the subcommand. */
-const VALUED_OPTIONS = new Set(["--dir", "-C", "--filter", "-F", "--reporter", "--loglevel"]);
+const VALUED_OPTIONS = new Set([
+  "--dir",
+  "-C",
+  "--filter",
+  "-F",
+  "--reporter",
+  "--loglevel",
+]);
 const INSTALL = new Set(["install", "i"]);
 const UPDATE = new Set(["update", "up", "upgrade"]);
 const WORKSPACE_FILES = /pnpm-(?:workspace|lock)\.yaml/;
@@ -39,7 +46,9 @@ function writeScope(words: string[]): LockfileScope | undefined {
   }
   if (subcommand === undefined) return undefined;
   const writes =
-    (INSTALL.has(subcommand) && (flags.has("--no-frozen-lockfile") || (flags.has("--lockfile-only") && !flags.has("--frozen-lockfile")))) ||
+    (INSTALL.has(subcommand) &&
+      (flags.has("--no-frozen-lockfile") ||
+        (flags.has("--lockfile-only") && !flags.has("--frozen-lockfile")))) ||
     UPDATE.has(subcommand) ||
     (subcommand === "dedupe" && !flags.has("--check"));
   if (!writes) return undefined;
@@ -52,35 +61,67 @@ function commandsOf(script: string): string[][] {
     .replace(/\\\n/g, " ")
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("echo "))
-    .flatMap((line) => [...line.matchAll(/(?:^|[\s;&|({])pnpm\s+([^;&|)}\n]*)/g)].map((match) => match[1].trim().split(/\s+/)));
+    .flatMap((line) =>
+      [...line.matchAll(/(?:^|[\s;&|({])pnpm\s+([^;&|)}\n]*)/g)].map((match) =>
+        match[1].trim().split(/\s+/),
+      ),
+    );
 }
 
 function stepsOf(workflow: Json): { name: string; run: string }[] {
   if (!isObject(workflow) || !isObject(workflow.jobs)) return [];
   return Object.values(workflow.jobs).flatMap((job) => {
     if (!isObject(job) || !isList(job.steps)) return [];
-    return job.steps.flatMap((step) => (isObject(step) && isText(step.run) ? [{ name: isText(step.name) ? step.name : step.run.split("\n")[0], run: step.run }] : []));
+    return job.steps.flatMap((step) =>
+      isObject(step) && isText(step.run)
+        ? [
+            {
+              name: isText(step.name) ? step.name : step.run.split("\n")[0],
+              run: step.run,
+            },
+          ]
+        : [],
+    );
   });
 }
 
 /** Whether a workflow file is a reusable one, which callers run with their own checkout. */
 export function isReusable(text: string): boolean {
   const workflow = parseJson(JSON.stringify(parse(text)));
-  return isObject(workflow) && isObject(workflow.on) && "workflow_call" in workflow.on;
+  return (
+    isObject(workflow) &&
+    isObject(workflow.on) &&
+    "workflow_call" in workflow.on
+  );
 }
 
 /** Each pnpm command of the workflow `text` that writes a lockfile. */
 export function lockfileWrites(text: string): LockfileWrite[] {
-  return stepsOf(parseJson(JSON.stringify(parse(text)))).flatMap(({ name, run }) =>
-    commandsOf(run).flatMap((words) => {
-      const scope = writeScope(words);
-      return scope === undefined ? [] : [{ step: name, scope, command: `pnpm ${words.join(" ")}`, findsWorkspaces: WORKSPACE_FILES.test(run) }];
-    }),
+  return stepsOf(parseJson(JSON.stringify(parse(text)))).flatMap(
+    ({ name, run }) =>
+      commandsOf(run).flatMap((words) => {
+        const scope = writeScope(words);
+        return scope === undefined
+          ? []
+          : [
+              {
+                step: name,
+                scope,
+                command: `pnpm ${words.join(" ")}`,
+                findsWorkspaces: WORKSPACE_FILES.test(run),
+              },
+            ];
+      }),
   );
 }
 
 /** Whether the workflow `text` writes a lockfile at the root and never writes one in the nested workspaces its repository holds, which pnpm locks from their own folder. */
 export function writesRootOnly(text: string): boolean {
   const writes = lockfileWrites(text);
-  return writes.some(({ scope }) => scope === "root") && !writes.some(({ scope, findsWorkspaces }) => scope === "nested" && findsWorkspaces);
+  return (
+    writes.some(({ scope }) => scope === "root") &&
+    !writes.some(
+      ({ scope, findsWorkspaces }) => scope === "nested" && findsWorkspaces,
+    )
+  );
 }

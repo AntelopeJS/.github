@@ -33,7 +33,8 @@ export interface Verdict {
 }
 
 const SHARED_CI = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@/;
-const SHARED_VERDICT = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-verdict\.yml@/;
+const SHARED_VERDICT =
+  /^AntelopeJS\/\.github\/\.github\/workflows\/ci-verdict\.yml@/;
 
 /** What a call of ci-verdict.yml forwards in its `needs` input: the results of every job it needs. */
 const FORWARDED_NEEDS = "${{ toJSON(needs) }}";
@@ -49,7 +50,8 @@ function needsOf(value: Json | undefined): string[] {
   return isList(value) ? value.filter(isText) : [];
 }
 
-const textOf = (value: Json | undefined): string | undefined => (isText(value) ? value : undefined);
+const textOf = (value: Json | undefined): string | undefined =>
+  isText(value) ? value : undefined;
 
 /** The jobs of a workflow file. */
 export function jobsOf(workflow: string): Job[] {
@@ -58,7 +60,14 @@ export function jobsOf(workflow: string): Job[] {
   return Object.entries(jobs).map(([id, raw]) => {
     const job = isObject(raw) ? raw : {};
     const forwarded = isObject(job.with) ? textOf(job.with.needs) : undefined;
-    return { id, check: textOf(job.name) ?? id, uses: textOf(job.uses), forwarded, needs: needsOf(job.needs), condition: textOf(job.if) };
+    return {
+      id,
+      check: textOf(job.name) ?? id,
+      uses: textOf(job.uses),
+      forwarded,
+      needs: needsOf(job.needs),
+      condition: textOf(job.if),
+    };
   });
 }
 
@@ -81,32 +90,63 @@ export function verdictOf(jobs: readonly Job[]): Verdict {
   const id = "verdict";
   const verdict = jobs.find((job) => job.id === id);
   const [only] = jobs;
-  if (verdict === undefined && jobs.length === 1 && SHARED_CI.test(only.uses ?? "")) {
+  if (
+    verdict === undefined &&
+    jobs.length === 1 &&
+    SHARED_CI.test(only.uses ?? "")
+  ) {
     return { check: `${only.check} / ${SHARED_CI_VERDICT_JOB}`, problems: [] };
   }
   if (verdict === undefined) {
     const ids = jobs.map((job) => job.id).join(", ");
-    return { check: id, problems: [`ci.yml is not a single ci-node.yml call (jobs ${ids}) and has no ${id} job`] };
+    return {
+      check: id,
+      problems: [
+        `ci.yml is not a single ci-node.yml call (jobs ${ids}) and has no ${id} job`,
+      ],
+    };
   }
-  const missing = jobs.filter((job) => job !== verdict && !verdict.needs.includes(job.id)).map((job) => job.id);
-  const problems = missing.length === 0 ? [] : [`its ${id} job does not need ${missing.join(", ")}`];
+  const missing = jobs
+    .filter((job) => job !== verdict && !verdict.needs.includes(job.id))
+    .map((job) => job.id);
+  const problems =
+    missing.length === 0
+      ? []
+      : [`its ${id} job does not need ${missing.join(", ")}`];
   const shared = SHARED_VERDICT.test(verdict.uses ?? "");
   if (shared && verdict.forwarded?.trim() !== FORWARDED_NEEDS) {
-    problems.push(`its ${id} job does not forward with: needs: ${FORWARDED_NEEDS}, so ci-verdict.yml cannot read the results of the jobs it gates`);
+    problems.push(
+      `its ${id} job does not forward with: needs: ${FORWARDED_NEEDS}, so ci-verdict.yml cannot read the results of the jobs it gates`,
+    );
   }
   const condition = (verdict.condition ?? "").trim();
   if (/\balways\(\)/.test(condition)) {
-    problems.push(`its ${id} job runs with if: always(), so a cancelled run still waits for a runner to fail it; use if: \${{ !cancelled() }}`);
+    problems.push(
+      `its ${id} job runs with if: always(), so a cancelled run still waits for a runner to fail it; use if: \${{ !cancelled() }}`,
+    );
   } else if (!NOT_CANCELLED.test(condition)) {
-    problems.push(`its ${id} job does not run with if: \${{ !cancelled() }}, so a failed job skips it and the skipped check passes`);
+    problems.push(
+      `its ${id} job does not run with if: \${{ !cancelled() }}, so a failed job skips it and the skipped check passes`,
+    );
   }
-  return { check: shared ? `${verdict.check} / ${id}` : verdict.check, problems };
+  return {
+    check: shared ? `${verdict.check} / ${id}` : verdict.check,
+    problems,
+  };
 }
 
 /** What keeps the merge queue of a repository from waiting on its verdict alone. */
 export function problemsOf(repository: Repository): string[] {
   const { check, problems } = verdictOf(jobsOf(repository.workflow));
-  const others = repository.required.filter(({ context }) => context !== check).map(({ context, ruleset }) => `${ruleset} requires ${context}, not ${check}`);
-  const unrequired = repository.required.some(({ context }) => context === check) ? [] : [`no ruleset requires ${check}`];
+  const others = repository.required
+    .filter(({ context }) => context !== check)
+    .map(
+      ({ context, ruleset }) => `${ruleset} requires ${context}, not ${check}`,
+    );
+  const unrequired = repository.required.some(
+    ({ context }) => context === check,
+  )
+    ? []
+    : [`no ruleset requires ${check}`];
   return [...problems, ...others, ...unrequired];
 }

@@ -155,7 +155,7 @@ jobs:
     uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
     with:
       renovate-sync: false
-      node-versions: '[22, 24]'
+      node-versions: "[22, 24]"
 ```
 
 Applications keep the `.nvmrc` default.
@@ -199,10 +199,10 @@ Work reaches the npm `next` dist-tag when a maintainer dispatches a preview,
 and the `latest` dist-tag when the release train releases it. A push publishes
 nothing:
 
-| Source | npm dist-tag | Versions | Published by |
-| ------ | ------------ | -------- | ------------ |
-| `main` or a `work/*` branch | `next` | `0.4.3-next.161.g3f9a2c1` | a `release.yml` dispatch with `preview: true`, when the package changed since the current `next` |
-| `main` | `latest` | `0.5.0` | the release train |
+| Source                      | npm dist-tag | Versions                  | Published by                                                                                     |
+| --------------------------- | ------------ | ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `main` or a `work/*` branch | `next`       | `0.4.3-next.161.g3f9a2c1` | a `release.yml` dispatch with `preview: true`, when the package changed since the current `next` |
+| `main`                      | `latest`     | `0.5.0`                   | the release train                                                                                |
 
 Anything merged into `main` must be releasable as stable at any time.
 

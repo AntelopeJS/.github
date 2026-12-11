@@ -24,7 +24,13 @@ export function isNumber(value: unknown): value is number {
 }
 
 function isJson(value: unknown): value is Json {
-  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true;
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  )
+    return true;
   if (Array.isArray(value)) return value.every(isJson);
   return typeof value === "object" && Object.values(value).every(isJson);
 }

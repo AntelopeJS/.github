@@ -41,4 +41,5 @@ export function isTexts(value: Json | undefined): value is string[] {
 }
 
 /** The value when it is a string, otherwise `null`. */
-export const textOf = (value: Json | undefined): string | null => (isText(value) ? value : null);
+export const textOf = (value: Json | undefined): string | null =>
+  isText(value) ? value : null;

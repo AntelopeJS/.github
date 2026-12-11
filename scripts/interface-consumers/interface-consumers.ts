@@ -3,7 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { isObject, isText, parseJson, type Json } from "../ci-metrics/json.ts";
 
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+];
 
 interface InterfacePackage {
   name: string;
@@ -13,10 +18,16 @@ interface InterfacePackage {
 
 /** Runs a command and returns its standard output. A failure prints the command's whole output and throws. */
 function run(command: string, args: readonly string[], cwd?: string): string {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
   if (result.status !== 0) {
     process.stderr.write(`${result.stdout ?? ""}${result.stderr ?? ""}`);
-    throw new Error(`${command} ${args.join(" ")} failed in ${cwd ?? process.cwd()} (${result.error?.message ?? `exit ${result.status}`})`);
+    throw new Error(
+      `${command} ${args.join(" ")} failed in ${cwd ?? process.cwd()} (${result.error?.message ?? `exit ${result.status}`})`,
+    );
   }
   return result.stdout;
 }
@@ -37,22 +48,48 @@ function interfacePackage(interfaceDirectory: string): InterfacePackage {
   const manifest = parseJson(fs.readFileSync(manifestPath, "utf8"));
   const name = valueAt(manifest, "name");
   const url = valueAt(manifest, "repository", "url");
-  const github = isText(url) ? /github\.com\/([^/]+)\/([^/]+?)(\.git)?$/.exec(url) : null;
+  const github = isText(url)
+    ? /github\.com\/([^/]+)\/([^/]+?)(\.git)?$/.exec(url)
+    : null;
   if (!isText(name) || github === null) {
-    throw new Error(`${manifestPath} must hold a name and a GitHub repository.url.`);
+    throw new Error(
+      `${manifestPath} must hold a name and a GitHub repository.url.`,
+    );
   }
   return { name, owner: github[1], repository: github[2] };
 }
 
 /** Whether a manifest of the repository's default branch declares the package. Fetches the tree and the manifests alone. */
-function dependsOn(url: string, packageName: string, checkout: string): boolean {
-  run("git", ["clone", "--quiet", "--depth=1", "--filter=blob:none", "--no-checkout", url, checkout]);
-  const manifests = run("git", ["ls-tree", "-r", "--name-only", "HEAD"], checkout)
+function dependsOn(
+  url: string,
+  packageName: string,
+  checkout: string,
+): boolean {
+  run("git", [
+    "clone",
+    "--quiet",
+    "--depth=1",
+    "--filter=blob:none",
+    "--no-checkout",
+    url,
+    checkout,
+  ]);
+  const manifests = run(
+    "git",
+    ["ls-tree", "-r", "--name-only", "HEAD"],
+    checkout,
+  )
     .split("\n")
-    .filter((file) => path.basename(file) === "package.json" && !file.split("/").includes("node_modules"));
+    .filter(
+      (file) =>
+        path.basename(file) === "package.json" &&
+        !file.split("/").includes("node_modules"),
+    );
   return manifests.some((file) => {
     const manifest = parseJson(run("git", ["show", `HEAD:${file}`], checkout));
-    return DEPENDENCY_FIELDS.some((field) => valueAt(manifest, field, packageName) !== undefined);
+    return DEPENDENCY_FIELDS.some(
+      (field) => valueAt(manifest, field, packageName) !== undefined,
+    );
   });
 }
 
@@ -67,22 +104,35 @@ function selectedPackage(line: string): string | undefined {
  * Points every resolution of the package in the checkout at the tarball, through the `overrides` of its
  * `pnpm-workspace.yaml`: one entry for the package replaces the overrides the checkout already gives it.
  */
-function overrideWithTarball(checkout: string, packageName: string, tarball: string): void {
+function overrideWithTarball(
+  checkout: string,
+  packageName: string,
+  tarball: string,
+): void {
   const workspaceFile = path.join(checkout, "pnpm-workspace.yaml");
-  const workspace = fs.existsSync(workspaceFile) ? fs.readFileSync(workspaceFile, "utf8") : "";
+  const workspace = fs.existsSync(workspaceFile)
+    ? fs.readFileSync(workspaceFile, "utf8")
+    : "";
   const entry = `${JSON.stringify(packageName)}: ${JSON.stringify(`file:${tarball}`)}`;
   const lines = workspace.split("\n");
   const start = lines.findIndex((line) => /^overrides:\s*$/.test(line));
   if (start === -1) {
     if (/^overrides:/m.test(workspace)) {
-      throw new Error(`${workspaceFile} writes its overrides inline: write them as a block.`);
+      throw new Error(
+        `${workspaceFile} writes its overrides inline: write them as a block.`,
+      );
     }
-    fs.writeFileSync(workspaceFile, `${workspace.trimEnd()}\noverrides:\n  ${entry}\n`);
+    fs.writeFileSync(
+      workspaceFile,
+      `${workspace.trimEnd()}\noverrides:\n  ${entry}\n`,
+    );
     return;
   }
   let end = start + 1;
   while (end < lines.length && /^(\s|$)/.test(lines[end])) end += 1;
-  const others = lines.slice(start + 1, end).filter((line) => selectedPackage(line) !== packageName);
+  const others = lines
+    .slice(start + 1, end)
+    .filter((line) => selectedPackage(line) !== packageName);
   const indent = /^(\s+)\S/.exec(lines[start + 1] ?? "")?.[1] ?? "  ";
   lines.splice(start + 1, end - start - 1, `${indent}${entry}`, ...others);
   fs.writeFileSync(workspaceFile, lines.join("\n"));
@@ -101,7 +151,12 @@ function buildAndTypecheck(checkout: string): void {
  * fails, builds the same commit as it stands: a consumer that fails there too is already red, and the change is
  * not its cause, so the check warns and passes.
  */
-function checkConsumer(url: string, packageName: string, tarball: string, checkout: string): void {
+function checkConsumer(
+  url: string,
+  packageName: string,
+  tarball: string,
+  checkout: string,
+): void {
   run("git", ["clone", "--quiet", "--depth=1", url, checkout]);
   overrideWithTarball(checkout, packageName, tarball);
   try {
@@ -112,7 +167,9 @@ function checkConsumer(url: string, packageName: string, tarball: string, checko
     try {
       buildAndTypecheck(checkout);
     } catch {
-      process.stdout.write(`::warning::${path.basename(checkout)} is already red: its default branch fails without this change, so it is not counted.\n`);
+      process.stdout.write(
+        `::warning::${path.basename(checkout)} is already red: its default branch fails without this change, so it is not counted.\n`,
+      );
       return;
     }
     throw failure;
@@ -130,15 +187,25 @@ const usage = [
 const [command, interfaceDirectory, ...rest] = process.argv.slice(2);
 if (interfaceDirectory === undefined) throw new Error(usage);
 const { name, owner, repository: own } = interfacePackage(interfaceDirectory);
-const urlOf = (repository: string): string => `https://github.com/${owner}/${repository}.git`;
+const urlOf = (repository: string): string =>
+  `https://github.com/${owner}/${repository}.git`;
 
 if (command === "discover" && rest.length >= 2) {
   const [workdir, ...repositories] = rest;
-  const consumers = repositories.filter((repository) => repository !== own && dependsOn(urlOf(repository), name, path.join(workdir, repository)));
+  const consumers = repositories.filter(
+    (repository) =>
+      repository !== own &&
+      dependsOn(urlOf(repository), name, path.join(workdir, repository)),
+  );
   process.stdout.write(`${JSON.stringify(consumers)}\n`);
 } else if (command === "check" && rest.length === 3) {
   const [tarball, workdir, repository] = rest;
-  checkConsumer(urlOf(repository), name, path.resolve(tarball), path.join(workdir, repository));
+  checkConsumer(
+    urlOf(repository),
+    name,
+    path.resolve(tarball),
+    path.join(workdir, repository),
+  );
 } else {
   throw new Error(usage);
 }

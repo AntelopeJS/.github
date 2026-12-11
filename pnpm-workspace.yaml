@@ -1,3 +1,11 @@
+packages:
+  - scripts/test-tools
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - '@antelopejs/*'
+  - "@antelopejs/*"
+allowBuilds:
+  lefthook: false
+  core-js-pure: false
+  dtrace-provider: false
+  protobufjs: false
+  re2: false

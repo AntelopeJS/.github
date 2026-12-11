@@ -5,7 +5,9 @@ const indent = (line: string): number => line.length - line.trimStart().length;
 /** The lines nested under `lines[start]`. */
 export function block(lines: string[], start: number): string[] {
   const own = indent(lines[start]);
-  const end = lines.findIndex((line, index) => index > start && line.trim() !== "" && indent(line) <= own);
+  const end = lines.findIndex(
+    (line, index) => index > start && line.trim() !== "" && indent(line) <= own,
+  );
   return lines.slice(start + 1, end === -1 ? undefined : end);
 }
 
@@ -18,18 +20,26 @@ export function keyed(lines: string[], key: string): string[] {
 
 /** The value of `key: value` at the outermost indent of `lines`. */
 export function field(lines: string[], key: string): string | undefined {
-  const own = Math.min(...lines.filter((line) => line.trim() !== "").map(indent));
-  const line = lines.find((candidate) => indent(candidate) === own && candidate.trim().startsWith(`${key}: `));
+  const own = Math.min(
+    ...lines.filter((line) => line.trim() !== "").map(indent),
+  );
+  const line = lines.find(
+    (candidate) =>
+      indent(candidate) === own && candidate.trim().startsWith(`${key}: `),
+  );
   return line?.trim().slice(key.length + 2);
 }
 
 function ownLines(lines: string[]): string[] {
-  const own = Math.min(...lines.filter((line) => line.trim() !== "").map(indent));
+  const own = Math.min(
+    ...lines.filter((line) => line.trim() !== "").map(indent),
+  );
   return lines.filter((line) => line.trim() !== "" && indent(line) === own);
 }
 
 /** The keys at the outermost indent of `lines`. */
-export const keys = (lines: string[]): string[] => ownLines(lines).map((line) => line.trim().split(":")[0]);
+export const keys = (lines: string[]): string[] =>
+  ownLines(lines).map((line) => line.trim().split(":")[0]);
 
 /** The `key: value` pairs at the outermost indent of `lines`. */
 export const mapping = (lines: string[]): Record<string, string> =>
@@ -46,20 +56,36 @@ export interface Context {
 }
 
 /** `values` under the path `prefix`, so `scope("inputs", { a: "1" })` holds `inputs.a`. */
-export const scope = (prefix: string, values: Context): Context => Object.fromEntries(Object.entries(values).map(([key, value]) => [`${prefix}.${key}`, value]));
+export const scope = (prefix: string, values: Context): Context =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [`${prefix}.${key}`, value]),
+  );
 
-const at = (context: Context, path: string): string | string[] | undefined => (Object.hasOwn(context, path) ? context[path] : undefined);
+const at = (context: Context, path: string): string | string[] | undefined =>
+  Object.hasOwn(context, path) ? context[path] : undefined;
 
 /** The value of a GitHub expression this test supports in `context`, as GitHub interpolates it. */
 export function evaluate(expression: string, context: Context): string {
-  if (expression.includes(" || ")) return expression.split(" || ").map((operand) => evaluate(operand, context)).find((value) => value !== "") ?? "";
-  const contains = /^contains\(([\w.-]+\.\*\.[\w-]+), '([^']*)'\)$/.exec(expression);
+  if (expression.includes(" || "))
+    return (
+      expression
+        .split(" || ")
+        .map((operand) => evaluate(operand, context))
+        .find((value) => value !== "") ?? ""
+    );
+  const contains = /^contains\(([\w.-]+\.\*\.[\w-]+), '([^']*)'\)$/.exec(
+    expression,
+  );
   if (contains) {
     const [, path, wanted] = contains;
     const items = at(context, path) ?? [];
     return String(Array.isArray(items) && items.includes(wanted));
   }
-  assert.match(expression, /^[\w.-]+$/, `not an expression this test evaluates: ${expression}`);
+  assert.match(
+    expression,
+    /^[\w.-]+$/,
+    `not an expression this test evaluates: ${expression}`,
+  );
   const value = at(context, expression) ?? "";
   assert.ok(!Array.isArray(value), `${expression} is not a value`);
   return value;
@@ -67,11 +93,23 @@ export function evaluate(expression: string, context: Context): string {
 
 /** `value` with its quotes dropped and each `${{ }}` expression evaluated in `context`. */
 export const interpolate = (value: string, context: Context): string =>
-  value.replace(/^"(.*)"$/, "$1").replace(/\$\{\{ (.+?) \}\}/g, (_, expression: string) => evaluate(expression, context));
+  value
+    .replace(/^"(.*)"$/, "$1")
+    .replace(/\$\{\{ (.+?) \}\}/g, (_, expression: string) =>
+      evaluate(expression, context),
+    );
 
 /** {@link interpolate} over every value of `values`. */
-export const interpolateAll = (values: Record<string, string>, context: Context): Record<string, string> =>
-  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, interpolate(value, context)]));
+export const interpolateAll = (
+  values: Record<string, string>,
+  context: Context,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      interpolate(value, context),
+    ]),
+  );
 
 /** A step of a workflow job or composite action. */
 export interface Step {
@@ -88,12 +126,26 @@ export interface Step {
 export function step(lines: string[], name: string): Step {
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
   assert.notEqual(start, -1, `no step ${name}`);
-  const body = [lines[start].replace("- name:", "  name:"), ...block(lines, start)];
-  const section = (key: string): Record<string, string> => (body.some((line) => line.trim() === `${key}:`) ? mapping(keyed(body, key)) : {});
+  const body = [
+    lines[start].replace("- name:", "  name:"),
+    ...block(lines, start),
+  ];
+  const section = (key: string): Record<string, string> =>
+    body.some((line) => line.trim() === `${key}:`)
+      ? mapping(keyed(body, key))
+      : {};
   const runLine = body.findIndex((line) => line.trim() === "run: |");
   const script = runLine === -1 ? [] : block(body, runLine);
   const run = script.map((line) => line.slice(indent(script[0]))).join("\n");
-  return { id: field(body, "id"), if: field(body, "if"), uses: field(body, "uses"), shell: field(body, "shell"), env: section("env"), with: section("with"), run };
+  return {
+    id: field(body, "id"),
+    if: field(body, "if"),
+    uses: field(body, "uses"),
+    shell: field(body, "shell"),
+    env: section("env"),
+    with: section("with"),
+    run,
+  };
 }
 
 /** The `steps.<id>.outputs` context of `outputs`, the outputs of `step`. */

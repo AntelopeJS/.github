@@ -1264,7 +1264,19 @@ jobs:
   gate:
     name: checks
     if: ${{ !cancelled() }}
-    needs: [eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal]
+    needs:
+      [
+        eligibility,
+        shards,
+        node,
+        stress,
+        formal,
+        e2e-suite,
+        e2e,
+        e2e-report,
+        rehearsal-plan,
+        rehearsal,
+      ]
     runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}
