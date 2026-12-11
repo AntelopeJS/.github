@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { root, runStep } from "./helpers/workflow.ts";
+import { BASE, BRANCH, refresh } from "./helpers/module-locks.ts";
+import {
+  OPEN,
+  QUEUED,
+  deletes,
+  merges,
+  publish,
+} from "./helpers/module-locks-publish.ts";
+
+describe("module-locks-refresh.yml opens the pull request and turns on its auto-merge", () => {
+  test("turns on squash auto-merge on a new pull request when the default branch has a merge queue", () => {
+    const calls = publish({});
+    assert.ok(calls.some((call) => call.startsWith("gh pr create")));
+    assert.deepEqual(merges(calls), [
+      "gh pr merge -R AntelopeJS/api 7 --squash --auto",
+    ]);
+  });
+
+  test("turns on auto-merge on the open pull request it updates", () => {
+    assert.deepEqual(merges(publish({ open: OPEN, state: "proposed" })), [
+      "gh pr merge -R AntelopeJS/api 5 --squash --auto",
+    ]);
+  });
+
+  test("leaves a pull request alone that already has auto-merge or sits in the queue", () => {
+    assert.deepEqual(
+      merges(
+        publish({
+          open: OPEN,
+          repo: {
+            ...QUEUED,
+            pullRequest: {
+              autoMergeRequest: { enabledAt: "now" },
+              isInMergeQueue: false,
+            },
+          },
+        }),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      merges(
+        publish({
+          open: OPEN,
+          repo: {
+            ...QUEUED,
+            pullRequest: { autoMergeRequest: null, isInMergeQueue: true },
+          },
+        }),
+      ),
+      [],
+    );
+  });
+
+  test("never turns on auto-merge when the default branch has no merge queue", () => {
+    assert.deepEqual(
+      merges(publish({ repo: { ...QUEUED, mergeQueue: null } })),
+      [],
+    );
+  });
+
+  test("never turns on auto-merge in the repositories the Renovate preset leaves to a person, even with a merge queue", () => {
+    for (const repository of [
+      "AntelopeJS/k8s-gitops-infra",
+      "AntelopeJS/antelope-hardening",
+      "AntelopeJS/antelope-compliance",
+    ]) {
+      assert.deepEqual(merges(publish({ repository })), [], repository);
+    }
+  });
+
+  test("turns on auto-merge on cloud's pull request into develop, whose merge queue merges it", () => {
+    const calls = publish({ repository: "AntelopeJS/cloud", base: "develop" });
+    assert.ok(
+      calls.some((call) =>
+        call.startsWith("gh pr create -R AntelopeJS/cloud --base develop"),
+      ),
+    );
+    assert.deepEqual(merges(calls), [
+      "gh pr merge -R AntelopeJS/cloud 7 --squash --auto",
+    ]);
+  });
+
+  test("opens cloud's pull request into develop, and every other repository's into its default branch", () => {
+    const base = (repository: string): string | undefined =>
+      runStep(refresh, BASE, root, {
+        GITHUB_REPOSITORY: repository,
+        DEFAULT_BRANCH: "main",
+      }).outputs.base;
+    assert.equal(base("AntelopeJS/cloud"), "develop");
+    for (const repository of [
+      "AntelopeJS/api",
+      "AntelopeJS/k8s-gitops-infra",
+      "AntelopeJS/cloud-legacy",
+    ])
+      assert.equal(base(repository), "main", repository);
+  });
+});
+describe("module-locks-refresh.yml closes the pull request or deletes its branch", () => {
+  test("closes the pull request when nothing changed, and turns on no auto-merge", () => {
+    const calls = publish({ open: OPEN, state: "current" });
+    assert.ok(
+      calls.some((call) =>
+        call.startsWith("gh pr close -R AntelopeJS/api 5 --delete-branch"),
+      ),
+    );
+    assert.deepEqual(merges(calls), []);
+  });
+
+  test("deletes the branch a pull request closed unmerged left behind, once nothing changed", () => {
+    const refs = JSON.stringify([{ ref: `refs/heads/${BRANCH}` }]);
+    assert.deepEqual(deletes(publish({ state: "current", refs })), [
+      `gh api -X DELETE repos/AntelopeJS/api/git/refs/heads/${BRANCH}`,
+    ]);
+  });
+
+  test("leaves the branches alone when no branch of its own is left, even one whose name starts with it", () => {
+    assert.deepEqual(deletes(publish({ state: "current" })), []);
+    assert.deepEqual(
+      deletes(
+        publish({
+          state: "current",
+          refs: JSON.stringify([{ ref: `refs/heads/${BRANCH}-old` }]),
+        }),
+      ),
+      [],
+    );
+  });
+});
