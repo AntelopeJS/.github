@@ -131,6 +131,12 @@
       enabled: false,
     },
     {
+      description: "@antelopejs/tooling-configs declares the oxfmt and oxlint versions it accepts as peers, and lockfile:antelopejs-peers refuses a lockfile outside them, so a lone oxfmt or oxlint pull request in a consumer breaks until tooling-configs accepts it. Consumers never get one: ci-renovate-sync.yml moves them to the peers inside the tooling-configs pull request. tooling-configs itself keeps receiving them, since that is where a new version is tested",
+      matchRepositories: ["!AntelopeJS/tooling-configs"],
+      matchPackageNames: ["oxfmt", "oxlint"],
+      enabled: false,
+    },
+    {
       // The npm package and docs action share a release tag; keep them together.
       // The pack pins oxfmt and oxlint as peers and runs on @oxlint/plugins, so they move with it.
       matchPackageNames: [

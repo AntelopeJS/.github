@@ -67,6 +67,39 @@ jobs:
             fi
           done
 
+      # Renovate never proposes oxfmt or oxlint alone in a consumer (the preset disables them there), so they move here,
+      # with the @antelopejs/tooling-configs bump, to the newest version its peers accept. The hosted app runs no postUpgradeTasks.
+      - name: Align oxfmt and oxlint with the peers of @antelopejs/tooling-configs
+        if: steps.bump.outputs.bumped == 'true'
+        run: |
+          peers=node_modules/@antelopejs/tooling-configs/package.json
+          git diff --quiet "origin/${BASE_REF}...HEAD" -G'"@antelopejs/tooling-configs"' -- package.json && exit 0
+          [ -f "$peers" ] || exit 0
+          for tool in oxfmt oxlint; do
+            range=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).peerDependencies?.[process.argv[2]] ?? "")' "$peers" "$tool")
+            [ -n "$range" ] || continue
+            current=$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("package.json", "utf8")); process.stdout.write(p.devDependencies?.[process.argv[1]] ?? p.dependencies?.[process.argv[1]] ?? "")' "$tool")
+            [ -n "$current" ] || continue
+            newest=$(npm view "${tool}@${range}" version --json | node -e 'const v = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write([v].flat().at(-1) ?? "")')
+            if [ -z "$newest" ]; then
+              echo "::warning::No published ${tool} version satisfies the tooling-configs peer range ${range}."
+              continue
+            fi
+            prefix=$(printf '%s' "$current" | grep -o '^[~^]' || true)
+            node -e '
+              const fs = require("node:fs");
+              const [tool, spec] = process.argv.slice(1);
+              const raw = fs.readFileSync("package.json", "utf8");
+              const manifest = JSON.parse(raw);
+              const field = manifest.devDependencies?.[tool] === undefined ? "dependencies" : "devDependencies";
+              manifest[field][tool] = spec;
+              fs.writeFileSync("package.json", JSON.stringify(manifest, null, raw.match(/^[ \t]+/m)?.[0] ?? 2) + "\n");
+            ' "$tool" "${prefix}${newest}"
+          done
+          if ! git diff --quiet -- package.json; then
+            pnpm install --no-frozen-lockfile --reporter=silent
+          fi
+
       - name: Run antelopejs-sync and the format script
         id: sync
         if: steps.bump.outputs.bumped == 'true'

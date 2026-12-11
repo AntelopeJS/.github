@@ -746,6 +746,9 @@ checkout. Every job sets two variables for the commands it runs:
 
 - `ANTELOPEJS_CI_TIER` holds the tier, so a repository can run a browser smoke
   test in `full` and its whole browser suite in `nightly`.
+  The gate runner (`npx github:AntelopeJS/.github#v2`) sets it to `fast`, the tier
+  of a pull request, when it is unset, so the gates run the same way on a
+  developer's machine.
 - `ANTELOPEJS_TEST_BASE` holds, in the `fast` tier only, the diff base. It is
   empty in every other tier, where all tests run. The `affected-tests` input
   uses it to narrow the tests of a pull request. In a pnpm workspace, it runs

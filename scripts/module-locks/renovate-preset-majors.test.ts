@@ -54,6 +54,28 @@ test("a tooling configs major arrives with the linter majors it pins", async () 
   );
 });
 
+test("oxfmt and oxlint get no pull request of their own in a consumer, and tooling-configs keeps receiving them", async () => {
+  for (const depName of ["oxfmt", "oxlint"])
+    for (const [repository, enabled] of [
+      ["AntelopeJS/interface-core", false],
+      ["AntelopeJS/tooling-configs", true],
+    ] as const)
+      assert.equal(
+        (
+          await rules({
+            manager: "npm",
+            currentVersion: "1.0.0",
+            updateType: "minor",
+            packageFile: "package.json",
+            repository,
+            depName,
+          })
+        ).enabled,
+        enabled,
+        `${repository} ${depName}`,
+      );
+});
+
 test("every update type merges on its own, majors and third-party 0.x minors included", async () => {
   const action = {
     repository: "AntelopeJS/dms-media",
