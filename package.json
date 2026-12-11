@@ -34,7 +34,9 @@
     "@types/node": "26.6.11",
     "knip": "^6.34.0",
     "lefthook": "^2.2.2",
+    "oxfmt": "~0.81.0",
     "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009"
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "5.9.3"
   }
 }
