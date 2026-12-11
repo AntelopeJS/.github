@@ -10,7 +10,7 @@ import {
   stepOf,
   workflowText,
 } from "./workflows-helpers.ts";
-import { ciNode, jobText, } from "./workflows-ci-node-legs.ts";
+import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
 
 describe("next-sync.yml", () => {
   const sync = workflowText("next-sync.yml");
