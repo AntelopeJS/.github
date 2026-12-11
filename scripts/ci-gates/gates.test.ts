@@ -30,6 +30,13 @@ describe("the inputs", () => {
 });
 
 describe("a run", () => {
+  test("gives the commands the pull request tier when ANTELOPEJS_CI_TIER is unset, and keeps the tier CI sets", async () => {
+    const { cwd } = repo("tier", { ".github/workflows/ci.yml": ciCaller("extra-commands: echo \"tier=$ANTELOPEJS_CI_TIER\" >&2; exit 3") });
+    const { ANTELOPEJS_CI_TIER: _unset, ...bare } = env(join(root, "tier-cache"));
+    assert.equal((await run(["extra"], cwd, bare)).output, "✖ extra exited 3\ntier=fast\nantelopejs-ci: extra failed.\n");
+    assert.equal((await run(["extra"], cwd, { ...bare, ANTELOPEJS_CI_TIER: "nightly" })).output, "✖ extra exited 3\ntier=nightly\nantelopejs-ci: extra failed.\n");
+  });
+
   test("prints nothing when every gate it runs passes", async () => {
     const { cwd } = repo("quiet", { ".github/workflows/ci.yml": ciCaller("setup-commands: echo set up\nextra-commands: echo checked") });
     const bin = fakes("quiet", { pnpm: 0 });

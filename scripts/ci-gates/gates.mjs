@@ -273,6 +273,9 @@ function skipCiGates(skip) {
   return [...new Set([...steps, "ci:gates"])].join(",");
 }
 
+/** The tier a pull request gets, which the gates run in when CI sets none, so they run alike on a developer's machine. */
+const DEFAULT_TIER = "fast";
+
 /**
  * Every gate, in the order a run without arguments runs them.
  * @type {Map<string, (context: Context) => Outcome | undefined>}
@@ -304,7 +307,8 @@ export async function run(args, cwd, env) {
   const values = env.ANTELOPEJS_CI_INPUTS ? JSON.parse(env.ANTELOPEJS_CI_INPUTS) : await callerInputs(root);
   if (!isRecord(values)) return { code: 2, output: "ANTELOPEJS_CI_INPUTS is not the JSON object of ci-node.yml's inputs.\n" };
   const inputs = parseInputs(values);
-  const context = { root, inputs, base: diffBase(root, env), cache: cacheDir(env), env };
+  const tiered = { ...env, ANTELOPEJS_CI_TIER: env.ANTELOPEJS_CI_TIER || DEFAULT_TIER };
+  const context = { root, inputs, base: diffBase(root, env), cache: cacheDir(env), env: tiered };
   const selected = [...RUNS.keys()].filter((gate) => args.length === 0 || args.includes(gate));
   const failed = selected.flatMap((gate) => {
     const outcome = RUNS.get(gate)?.(context);
