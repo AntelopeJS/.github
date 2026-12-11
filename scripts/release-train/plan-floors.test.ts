@@ -144,7 +144,7 @@ function raising(
   };
 }
 
-describe("computePlan", () => {
+describe("computePlan floors that rise", () => {
   test("releases a 0.x minor that raises a floor, and shows the raise", () => {
     const api = raising(
       "0.4.2",
@@ -253,7 +253,9 @@ describe("computePlan", () => {
       `${line}, which breaks the dependents that lock @antelopejs/interface-core: release those dependents with it and plan with --coordinated @antelopejs/api`,
     ]);
   });
+});
 
+describe("computePlan floors that stay or go down", () => {
   test("releases a patch whose floors stay or go down as it would with none", () => {
     const preview = "@antelopejs/interface-next";
     const kept = raising(

@@ -113,7 +113,7 @@ const unset: JsonObject[] = [
   { RUNNER_CI: "", RUNNER_CI_PRIVATE: "", RUNNER_CI_WINDOWS: "" },
 ];
 
-describe("runners", () => {
+describe("runners, the pinned expression and public callers", () => {
   test("every runs-on of every workflow is the one pinned expression", () => {
     for (const job of jobs)
       assert.equal(job.runsOn, pinned(job), `${job.file} ${job.job}`);
@@ -207,7 +207,9 @@ describe("runners", () => {
         );
     }
   });
+});
 
+describe("runners, variables and locale", () => {
   test("a set RUNNER_CI_PRIVATE moves every Linux job of a private, internal or visibility-less caller, and the private npm release, off Blacksmith, and leaves public callers and the Windows legs alone", () => {
     const vars = { RUNNER_CI_PRIVATE: "antelope-private" };
     const baseline = resolve({});

@@ -72,7 +72,7 @@ const readme = (ranges: Record<string, string>, playground: string) => ({
   "playground/README.md": `# playground\n\n\`\`\`ts\nconst x = {\n${source("@antelopejs/mongodb", playground, "'")}};\n\`\`\`\n`,
 });
 
-describe("release-npm.yml", () => {
+describe("release-npm.yml README config ranges", () => {
   test("a stable run gives each README config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
     const bare = join(root, "release-readme.git");
     git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
@@ -166,7 +166,9 @@ describe("release-npm.yml", () => {
     );
     assert.equal(git(runner, "status", "--porcelain"), "");
   });
+});
 
+describe("release-npm.yml README ranges script", () => {
   test("the README ranges script reads the listing whether pnpm prints one array or one per workspace project", () => {
     const bin = join(root, "readme-pnpm", "bin");
     mkdirSync(bin, { recursive: true });

@@ -17,7 +17,7 @@ import {
   text,
 } from "./workflows-helpers.ts";
 
-describe("release-npm.yml", () => {
+describe("release-npm.yml resolve release version, previews", () => {
   test("Resolve release version derives the preview from npm latest and skips what needs no publish", () => {
     const version = (env: Record<string, string>) =>
       runStep(text, "Resolve release version", packagePath, {
@@ -90,7 +90,9 @@ describe("release-npm.yml", () => {
       ],
     );
   });
+});
 
+describe("release-npm.yml resolve release version, stable versions", () => {
   test("Resolve release version publishes no preview when only the version and the changelog changed", () => {
     const repository = join(root, `release-version-changelog`);
     const directory = join(repository, "packages", "x");

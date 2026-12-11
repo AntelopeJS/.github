@@ -30,7 +30,7 @@ const mongo = (spec: string): Partial<Manifest> => ({
   dependencies: { mongodb: spec },
 });
 
-describe("a dependency major", () => {
+describe("a dependency major, minors and patches", () => {
   test("plans a minor for a feat commit that moves a runtime dependency to a new major, and names it", () => {
     assert.deepEqual(
       planned(
@@ -135,7 +135,9 @@ describe("a dependency major", () => {
       ["1.8.16 patch", []],
     );
   });
+});
 
+describe("a dependency major, listing and preview pins", () => {
   test("lists the majors before the other changes only when a commit already asks for a release", () => {
     const stable = { dependencies: { mongodb: "^6.10.0", zod: "^3.1.0" } };
     const head = { dependencies: { mongodb: "^7.0.0", zod: "^3.2.0" } };

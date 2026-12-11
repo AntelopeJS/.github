@@ -65,7 +65,7 @@ const runs = (
   );
 };
 
-describe("release-npm.yml", () => {
+describe("release-npm.yml publication metadata", () => {
   for (const [registry, valid] of Object.entries(manifests)) {
     test(`Validate package publication metadata refuses a ${registry} package of another repository`, () => {
       const validate = (repository: Json | undefined, published = "") =>
@@ -141,7 +141,9 @@ describe("release-npm.yml", () => {
       ],
     );
   });
+});
 
+describe("release-npm.yml release credentials", () => {
   test("Validate release credentials asks the private registry's token and refuses another registry", () => {
     const check = (env: Record<string, string>) => {
       const result = runStep(text, "Validate release credentials", root, {
@@ -196,7 +198,9 @@ describe("release-npm.yml", () => {
       "registry must be public or private, got 'npmjs'.\n",
     ]);
   });
+});
 
+describe("release-npm.yml gates of the stable and repin modes", () => {
   for (const mode of ["stable", "repin"]) {
     test(`a ${mode} run writes with the app token when both app secrets are set, and fails otherwise`, () => {
       const mint =
@@ -263,7 +267,7 @@ describe("release-npm.yml", () => {
   }
 });
 
-describe("release-npm.yml", () => {
+describe("release-npm.yml job steps and runners", () => {
   test("each publishing step runs for the modes and registries it serves, and no other", () => {
     const publishers = [
       "Publish preview",
@@ -343,7 +347,9 @@ describe("release-npm.yml", () => {
     );
     assert.equal(runner("public", {}), "ubuntu-latest");
   });
+});
 
+describe("release-npm.yml job events", () => {
   test("the job skips every push, so a caller that still triggers on one publishes nothing, runs every dispatch, and a pull request only when it carries the preview label, a labeled event only for that label", () => {
     const job = /^ {4}if: (.*)$/m.exec(text)?.[1] ?? "";
     const gate = (
