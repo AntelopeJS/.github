@@ -34,7 +34,7 @@ describe("ci-node.yml verdict", () => {
   test("the gate is the job named checks: it needs every other job, runs unless the run was cancelled, and there is no verdict job after it", () => {
     assert.doesNotMatch(ciNode, /^ {2}verdict:$/m, "a second reporting job is a second queue hop on the pool for a run that is already decided");
     assert.equal(key("gate", "name"), "checks", "every ruleset requires ci / checks");
-    assert.match(jobText("gate"), /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report\]$/m, "the gate waits for every other job");
+    assert.match(jobText("gate"), /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal\]$/m, "the gate waits for every other job");
     assert.equal(key("gate", "if"), "${{ !cancelled() }}", "not always(): a job that runs after a cancel waits for a runner of the pool");
     const fail = stepOf(ciNode, "Fail when a job failed, was cancelled or did not run");
     assert.match(fail, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/, "the step reads every need's result and names the failed ones");
@@ -42,7 +42,7 @@ describe("ci-node.yml verdict", () => {
 
   test("a job that a run can skip has a constant name, which GitHub shows as is, and only the gate is named checks", () => {
     const jobs = [...ciNode.slice(ciNode.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):$/gm)].map(([, id]) => id ?? "");
-    assert.deepEqual(jobs, ["eligibility", "shards", "node", "stress", "formal", "e2e-suite", "e2e", "e2e-report", "gate"]);
+    assert.deepEqual(jobs, ["eligibility", "shards", "node", "stress", "formal", "e2e-suite", "e2e", "e2e-report", "rehearsal-plan", "rehearsal", "gate"]);
     for (const job of jobs.filter((id) => id !== "node")) {
       assert.doesNotMatch(key(job, "name"), /\$\{\{/, `${job}: GitHub never evaluates the name of a skipped job, and shows its expression`);
       assert.ok(job === "gate" || key(job, "name") !== "checks", `${job} would report a second ci / checks`);
@@ -154,7 +154,7 @@ describe("ci-node.yml", () => {
 
   test("a failed eligibility job fails the run instead of dropping the Windows legs", () => {
     assert.match(jobText("node"), /^ {4}needs: \[eligibility, shards\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && needs\.shards\.result != 'failure' \}\}$/m);
-    assert.match(jobText("gate"), /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report\]$/m);
+    assert.match(jobText("gate"), /^ {4}needs: \[eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal\]$/m);
     assert.match(jobText("formal"), /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && inputs\.formal-checks != '' && inputs\.formal-checks != '\[\]' \}\}$/m, "Formal waits for the visibility a schedule payload lacks");
   });
 
