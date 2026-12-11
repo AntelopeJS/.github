@@ -52,3 +52,19 @@ jobs:
           jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null && exit 0
           jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$NEEDS"
           exit 1
+
+  ci:
+    name: ci / checks
+    needs: [checks]
+    if: ${{ always() }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Verdict
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          [ "$RESULT" = success ] && exit 0
+          echo "checks: $RESULT"
+          exit 1
