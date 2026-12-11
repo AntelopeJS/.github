@@ -8,15 +8,8 @@ import {
   textOf,
   type Json,
 } from "./json.ts";
-import {
-  isCi,
-  isTierJob,
-  parseTier,
-  pickSample,
-  type Dataset,
-  type Job,
-  type Run,
-} from "./metrics.ts";
+import type { Dataset, Job, Run } from "./metrics-types.ts";
+import { isCi, isTierJob, parseTier, pickSample } from "./metrics.ts";
 
 /** A job of the REST API's `jobs` list, or `null` when the value is not one. */
 export function parseJob(raw: Json): Job | null {

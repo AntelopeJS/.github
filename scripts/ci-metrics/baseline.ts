@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJobs, parseRun } from "./github.ts";
 import { isList, parseJson, type Json } from "./json.ts";
-import { isTier, type Dataset, type Inputs, type Run } from "./metrics.ts";
+import {
+  isTier,
+  type Dataset,
+  type Inputs,
+  type Run,
+} from "./metrics-types.ts";
 
 const dayMs = 86_400_000;
 const readJson = (path: string): Json => parseJson(readFileSync(path, "utf8"));

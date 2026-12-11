@@ -3,13 +3,10 @@ import { parseArgs } from "node:util";
 import { loadBaseline } from "./baseline.ts";
 import { collect } from "./github.ts";
 import { parseJson } from "./json.ts";
-import {
-  formatTable,
-  parseDataset,
-  report,
-  type Dataset,
-  type Inputs,
-} from "./metrics.ts";
+import { parseDataset } from "./metrics-dataset.ts";
+import { formatTable } from "./metrics-format.ts";
+import type { Dataset, Inputs } from "./metrics-types.ts";
+import { report } from "./metrics.ts";
 
 const usage = `usage: node scripts/ci-metrics/main.ts [options]
 

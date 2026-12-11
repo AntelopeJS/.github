@@ -1,170 +1,21 @@
 import {
-  isList,
-  isNumber,
-  isObject,
-  isText,
-  isTextOrNull,
-  type Json,
-} from "./json.ts";
-
-/** The tiers the shared `Tier` job prints, plus `unknown` for a sampled run whose tier no log names. */
-export const tiers = [
-  "none",
-  "draft",
-  "fast",
-  "full",
-  "queue",
-  "nightly",
-  "unknown",
-] as const;
-export type Tier = (typeof tiers)[number];
-
-/** A job of a run, as `jobs?filter=latest` lists it. */
-export interface Job {
-  name: string;
-  conclusion: string | null;
-  createdAt: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-}
-
-/** A workflow run. `jobs` and `tier` are set on the runs the collector sampled. */
-export interface Run {
-  repo: string;
-  id: number;
-  workflow: string;
-  path: string;
-  event: string;
-  status: string;
-  conclusion: string | null;
-  startedAt: string;
-  updatedAt: string;
-  jobs?: Job[];
-  tier?: Tier;
-}
-
-/** A run the collector sampled. */
-export type SampledRun = Run & { jobs: Job[] };
-
-/** The runs started in the `days` before `to`. */
-export interface Dataset {
-  to: string;
-  days: number;
-  runs: Run[];
-}
-
-/** The first and last instants of a dataset's window. */
-export interface DatasetWindow {
-  from: string;
-  to: string;
-  days: number;
-}
-
-/** The job-minutes per week of one workflow of one repository. */
-export interface WorkflowEstimate {
-  repo: string;
-  workflow: string;
-  runs: number;
-  jobMinutesPerWeek: number;
-}
-
-/** The estimate of each workflow with a sampled run, and the completed runs of the workflows with none. */
-export interface MinutesEstimate {
-  groups: WorkflowEstimate[];
-  unsampled: number;
-}
-
-/**
- * The two run sets a report reads. `ci` holds the CI runs behind the counts, wall-clocks, tiers and queue
- * times; `org` holds every workflow run behind the job-minutes per week. A live collection passes one
- * dataset as both.
- */
-export interface Inputs {
-  ci: Dataset;
-  org: Dataset;
-}
-
-/** Count, median and 90th percentile of a sample; `null` when the sample is empty. */
-export interface Stat {
-  n: number;
-  median: number | null;
-  p90: number | null;
-}
-
-export interface TierStat {
-  wallMinutes: Stat;
-  jobMinutes: Stat;
-}
-
-export interface RepoReport {
-  repo: string;
-  runs: number;
-  completed: number;
-  cancelledShare: number | null;
-  failedShare: number | null;
-  wallMinutesByEvent: Record<string, Stat>;
-  sampled: number;
-  jobMinutesPerRun: Stat;
-  byTier: Partial<Record<Tier, TierStat>>;
-  queueSeconds: Stat;
-  ciJobMinutesPerWeek: number | null;
-}
-
-export interface WorkflowMinutes {
-  workflow: string;
-  repos: number;
-  runsPerWeek: number;
-  jobMinutesPerWeek: number;
-}
-
-export interface Report {
-  window: { ci: DatasetWindow; org: DatasetWindow };
-  ci: {
-    repos: number;
-    runs: number;
-    completed: number;
-    cancelledShare: number | null;
-    failedShare: number | null;
-    wallMinutesByEvent: Record<string, Stat>;
-    /** Wall-clock per event over the runs that succeeded or failed, which a change in the cancel rate leaves alone. */
-    finishedWallMinutesByEvent: Record<string, Stat>;
-    byTier: Partial<Record<Tier, TierStat>>;
-    queueSeconds: Stat & { overMinuteShare: number | null };
-  };
-  org: {
-    completedRuns: number;
-    unsampledRuns: number;
-    jobMinutesPerWeek: number;
-    ciJobMinutesPerWeek: number;
-    byWorkflow: WorkflowMinutes[];
-    byRepo: { repo: string; jobMinutesPerWeek: number; share: number }[];
-  };
-  focus: {
-    repo: string;
-    shareOfOrgJobMinutes: number | null;
-    pullRequestWallMinutes: Stat;
-    finishedPullRequestWallMinutes: Stat;
-    full: TierStat;
-    fast: TierStat;
-    queue: TierStat;
-    shardMinutes: Record<string, Stat>;
-  };
-  /** The repositories whose median job-minutes per run is under the ceiling, and the wall-clock of their sampled runs that went on to their checks. */
-  smallModules: { repos: string[]; wallSeconds: Stat };
-  repos: RepoReport[];
-}
-
-/** What a report singles out: the repository it details, and the ceiling under which a repository is small. */
-export interface ReportOptions {
-  focus: string;
-  smallJobMinutes: number;
-}
-
-export const defaultReportOptions: ReportOptions = {
-  focus: "dms",
-  smallJobMinutes: 5,
-};
-
+  isTier,
+  tiers,
+  defaultReportOptions,
+  type Dataset,
+  type DatasetWindow,
+  type Inputs,
+  type Job,
+  type MinutesEstimate,
+  type RepoReport,
+  type Report,
+  type ReportOptions,
+  type Run,
+  type SampledRun,
+  type Stat,
+  type Tier,
+  type TierStat,
+} from "./metrics-types.ts";
 const minuteMs = 60_000;
 const dayMs = 86_400_000;
 const watchedEvents = ["pull_request", "merge_group", "push", "schedule"];
@@ -227,9 +78,6 @@ export function queueSeconds(job: Job): number | null {
     return null;
   return (time(job.startedAt) - time(job.createdAt)) / 1000;
 }
-
-export const isTier = (value: string): value is Tier =>
-  tiers.some((tier) => tier === value);
 
 /**
  * The tier a job log names: the `TIER` input of the step that picks the jobs from the tier, or the
@@ -424,15 +272,11 @@ export function ranChecks(run: SampledRun): boolean {
   return ran(lint) && (node.length === 0 || ran(node));
 }
 
-/** The report of a pair of datasets. */
-export function report(
-  inputs: Inputs,
-  options: ReportOptions = defaultReportOptions,
-): Report {
-  const ciRuns = inputs.ci.runs.filter(isCi);
-  const ciSampled = sampled(ciRuns);
-  const ciEstimates = estimateMinutes({ ...inputs.ci, runs: ciRuns }).groups;
-  const repos = [...groupBy(ciRuns, (run) => run.repo).entries()]
+function repoReports(
+  ciRuns: readonly Run[],
+  ciEstimates: MinutesEstimate["groups"],
+): RepoReport[] {
+  return [...groupBy(ciRuns, (run) => run.repo).entries()]
     .map(([repo, runs]): RepoReport => {
       const runSample = sampled(runs);
       const estimate = ciEstimates.filter((group) => group.repo === repo);
@@ -455,10 +299,29 @@ export function report(
         (b.ciJobMinutesPerWeek ?? 0) - (a.ciJobMinutesPerWeek ?? 0) ||
         b.runs - a.runs,
     );
+}
 
+function ciReport(ciRuns: readonly Run[], repoCount: number): Report["ci"] {
+  const ciSampled = sampled(ciRuns);
   const queue = queueTimes(ciSampled);
-  const org = estimateMinutes(inputs.org);
-  const orgWeeks = inputs.org.days / 7;
+  return {
+    repos: repoCount,
+    ...conclusions(ciRuns),
+    wallMinutesByEvent: wallByEvent(ciRuns),
+    finishedWallMinutesByEvent: wallByEvent(ciRuns, finished),
+    byTier: byTier(ciSampled),
+    queueSeconds: {
+      ...stat(queue),
+      overMinuteShare: share(
+        queue.filter((seconds) => seconds > 60).length,
+        queue.length,
+      ),
+    },
+  };
+}
+
+function orgReport(dataset: Dataset, org: MinutesEstimate): Report["org"] {
+  const orgWeeks = dataset.days / 7;
   const orgTotal = sum(org.groups.map((group) => group.jobMinutesPerWeek));
   const workflows = groupBy(org.groups, (group) =>
     group.workflow.toLowerCase() === "ci" ? "ci" : group.workflow,
@@ -474,199 +337,102 @@ export function report(
       };
     })
     .sort((a, b) => b.jobMinutesPerWeek - a.jobMinutesPerWeek);
+  return {
+    completedRuns: dataset.runs.filter((run) => run.status === "completed")
+      .length,
+    unsampledRuns: org.unsampled,
+    jobMinutesPerWeek: Math.round(orgTotal),
+    ciJobMinutesPerWeek: Math.round(
+      sum(workflows.get("ci")?.map((group) => group.jobMinutesPerWeek) ?? []),
+    ),
+    byWorkflow: [...workflows.entries()]
+      .map(([workflow, groups]) => ({
+        workflow,
+        repos: new Set(groups.map((group) => group.repo)).size,
+        runsPerWeek: Math.round(
+          sum(groups.map((group) => group.runs)) / orgWeeks,
+        ),
+        jobMinutesPerWeek: Math.round(
+          sum(groups.map((group) => group.jobMinutesPerWeek)),
+        ),
+      }))
+      .sort((a, b) => b.jobMinutesPerWeek - a.jobMinutesPerWeek),
+    byRepo,
+  };
+}
 
-  const focusRuns = ciRuns.filter((run) => run.repo === options.focus);
+function focusReport(
+  ciRuns: readonly Run[],
+  focus: string,
+  byRepo: Report["org"]["byRepo"],
+): Report["focus"] {
+  const focusRuns = ciRuns.filter((run) => run.repo === focus);
   const focusSample = sampled(focusRuns);
   const ofTier = (tier: Tier): TierStat =>
     tierStat(focusSample.filter((run) => run.tier === tier));
+  return {
+    repo: focus,
+    shareOfOrgJobMinutes:
+      byRepo.find((repo) => repo.repo === focus)?.share ?? null,
+    pullRequestWallMinutes: stat(
+      focusRuns
+        .filter(
+          (run) => run.status === "completed" && run.event === "pull_request",
+        )
+        .map(wallMinutes),
+    ),
+    finishedPullRequestWallMinutes: stat(
+      focusRuns
+        .filter((run) => finished(run) && run.event === "pull_request")
+        .map(wallMinutes),
+    ),
+    full: ofTier("full"),
+    fast: ofTier("fast"),
+    queue: ofTier("queue"),
+    shardMinutes: shardMinutes(focusSample),
+  };
+}
+
+function smallModulesReport(
+  repos: readonly RepoReport[],
+  ciSampled: readonly SampledRun[],
+  smallJobMinutes: number,
+): Report["smallModules"] {
   const small = repos.filter(
     (repo) =>
       repo.jobMinutesPerRun.median !== null &&
-      repo.jobMinutesPerRun.median < options.smallJobMinutes,
+      repo.jobMinutesPerRun.median < smallJobMinutes,
   );
   const smallNames = new Set(small.map((repo) => repo.repo));
+  return {
+    repos: [...smallNames].sort(),
+    wallSeconds: stat(
+      ciSampled
+        .filter((run) => smallNames.has(run.repo) && ranChecks(run))
+        .map((run) => wallMinutes(run) * 60),
+    ),
+  };
+}
 
+/** The report of a pair of datasets. */
+export function report(
+  inputs: Inputs,
+  options: ReportOptions = defaultReportOptions,
+): Report {
+  const ciRuns = inputs.ci.runs.filter(isCi);
+  const ciEstimates = estimateMinutes({ ...inputs.ci, runs: ciRuns }).groups;
+  const repos = repoReports(ciRuns, ciEstimates);
+  const org = orgReport(inputs.org, estimateMinutes(inputs.org));
   return {
     window: { ci: windowOf(inputs.ci), org: windowOf(inputs.org) },
-    ci: {
-      repos: repos.length,
-      ...conclusions(ciRuns),
-      wallMinutesByEvent: wallByEvent(ciRuns),
-      finishedWallMinutesByEvent: wallByEvent(ciRuns, finished),
-      byTier: byTier(ciSampled),
-      queueSeconds: {
-        ...stat(queue),
-        overMinuteShare: share(
-          queue.filter((seconds) => seconds > 60).length,
-          queue.length,
-        ),
-      },
-    },
-    org: {
-      completedRuns: inputs.org.runs.filter((run) => run.status === "completed")
-        .length,
-      unsampledRuns: org.unsampled,
-      jobMinutesPerWeek: Math.round(orgTotal),
-      ciJobMinutesPerWeek: Math.round(
-        sum(workflows.get("ci")?.map((group) => group.jobMinutesPerWeek) ?? []),
-      ),
-      byWorkflow: [...workflows.entries()]
-        .map(([workflow, groups]) => ({
-          workflow,
-          repos: new Set(groups.map((group) => group.repo)).size,
-          runsPerWeek: Math.round(
-            sum(groups.map((group) => group.runs)) / orgWeeks,
-          ),
-          jobMinutesPerWeek: Math.round(
-            sum(groups.map((group) => group.jobMinutesPerWeek)),
-          ),
-        }))
-        .sort((a, b) => b.jobMinutesPerWeek - a.jobMinutesPerWeek),
-      byRepo,
-    },
-    focus: {
-      repo: options.focus,
-      shareOfOrgJobMinutes:
-        byRepo.find((repo) => repo.repo === options.focus)?.share ?? null,
-      pullRequestWallMinutes: stat(
-        focusRuns
-          .filter(
-            (run) => run.status === "completed" && run.event === "pull_request",
-          )
-          .map(wallMinutes),
-      ),
-      finishedPullRequestWallMinutes: stat(
-        focusRuns
-          .filter((run) => finished(run) && run.event === "pull_request")
-          .map(wallMinutes),
-      ),
-      full: ofTier("full"),
-      fast: ofTier("fast"),
-      queue: ofTier("queue"),
-      shardMinutes: shardMinutes(focusSample),
-    },
-    smallModules: {
-      repos: [...smallNames].sort(),
-      wallSeconds: stat(
-        ciSampled
-          .filter((run) => smallNames.has(run.repo) && ranChecks(run))
-          .map((run) => wallMinutes(run) * 60),
-      ),
-    },
+    ci: ciReport(ciRuns, repos.length),
+    org,
+    focus: focusReport(ciRuns, options.focus, org.byRepo),
+    smallModules: smallModulesReport(
+      repos,
+      sampled(ciRuns),
+      options.smallJobMinutes,
+    ),
     repos,
   };
-}
-
-const fixed = (value: number | null, digits = 1): string =>
-  value === null ? "-" : value.toFixed(digits);
-const percent = (value: number | null): string =>
-  value === null ? "-" : `${Math.round(value * 100)}%`;
-const brief = (value: Stat, digits = 1): string =>
-  `${fixed(value.median, digits)}/${fixed(value.p90, digits)} n=${value.n}`;
-
-/** A short plain-text table of a report: medians and 90th percentiles as `median/p90 n=count`. */
-export function formatTable(result: Report): string {
-  const { ci, org, focus, smallModules, window } = result;
-  const lines = [
-    `CI runs ${window.ci.from.slice(0, 10)}..${window.ci.to.slice(0, 10)} (${window.ci.days} d): ${ci.runs} in ${ci.repos} repos, cancelled ${percent(ci.cancelledShare)}, failed ${percent(ci.failedShare)}`,
-    `Wall-clock min by event: ${Object.entries(ci.wallMinutesByEvent)
-      .map(([event, value]) => `${event} ${brief(value)}`)
-      .join(" | ")}`,
-    `  success or failure only: ${Object.entries(ci.finishedWallMinutesByEvent)
-      .map(([event, value]) => `${event} ${brief(value)}`)
-      .join(" | ")}`,
-    `By tier (sampled), wall min; job-min: ${Object.entries(ci.byTier)
-      .map(
-        ([tier, value]) =>
-          `${tier} ${brief(value.wallMinutes)}; ${brief(value.jobMinutes)}`,
-      )
-      .join(" | ")}`,
-    `Queue s: ${brief(ci.queueSeconds)}, over 60 s ${percent(ci.queueSeconds.overMinuteShare)}`,
-    `Org job-min/week (${window.org.days} d window): ${org.jobMinutesPerWeek}, ci ${org.ciJobMinutesPerWeek}, ${org.completedRuns} completed runs, ${org.unsampledRuns} unsampled`,
-    `  top workflows: ${org.byWorkflow
-      .slice(0, 5)
-      .map((row) => `${row.workflow} ${row.jobMinutesPerWeek}`)
-      .join(", ")}`,
-    `  top repos: ${org.byRepo
-      .slice(0, 5)
-      .map(
-        (row) => `${row.repo} ${row.jobMinutesPerWeek} (${percent(row.share)})`,
-      )
-      .join(", ")}`,
-    `${focus.repo}: ${percent(focus.shareOfOrgJobMinutes)} of org job-min; PR wall min ${brief(focus.pullRequestWallMinutes)}, success or failure only ${brief(focus.finishedPullRequestWallMinutes)}`,
-    ...(["full", "fast", "queue"] as const).map(
-      (tier) =>
-        `  ${tier}: wall min ${brief(focus[tier].wallMinutes)}; job-min ${brief(focus[tier].jobMinutes)}`,
-    ),
-    ...Object.entries(focus.shardMinutes).map(
-      ([name, value]) => `  ${name}: min ${brief(value)}`,
-    ),
-    `Small modules (${smallModules.repos.length} repos): wall s ${brief(smallModules.wallSeconds, 0)}`,
-    "",
-    "repo                              runs  cancel  fail  job-min/run       ci job-min/week",
-    ...result.repos.map(
-      (repo) =>
-        `${repo.repo.padEnd(32)} ${String(repo.runs).padStart(5)}  ${percent(repo.cancelledShare).padStart(6)}  ${percent(repo.failedShare).padStart(4)}  ${brief(repo.jobMinutesPerRun).padEnd(16)}  ${fixed(repo.ciJobMinutesPerWeek, 0)}`,
-    ),
-  ];
-  return `${lines.join("\n")}\n`;
-}
-
-function savedJob(raw: Json): Job | null {
-  if (!isObject(raw) || !isText(raw.name)) return null;
-  const { conclusion, createdAt, startedAt, completedAt } = raw;
-  if (
-    !isTextOrNull(conclusion) ||
-    !isTextOrNull(createdAt) ||
-    !isTextOrNull(startedAt) ||
-    !isTextOrNull(completedAt)
-  )
-    return null;
-  return { name: raw.name, conclusion, createdAt, startedAt, completedAt };
-}
-
-function savedRun(raw: Json): Run | null {
-  if (!isObject(raw) || !isNumber(raw.id) || !isTextOrNull(raw.conclusion))
-    return null;
-  const { repo, workflow, path, event, status, startedAt, updatedAt } = raw;
-  if (
-    !isText(repo) ||
-    !isText(workflow) ||
-    !isText(path) ||
-    !isText(event) ||
-    !isText(status) ||
-    !isText(startedAt) ||
-    !isText(updatedAt)
-  ) {
-    return null;
-  }
-  const run: Run = {
-    repo,
-    id: raw.id,
-    workflow,
-    path,
-    event,
-    status,
-    conclusion: raw.conclusion,
-    startedAt,
-    updatedAt,
-  };
-  if (isList(raw.jobs))
-    run.jobs = raw.jobs.flatMap((job) => savedJob(job) ?? []);
-  if (isText(raw.tier) && isTier(raw.tier)) run.tier = raw.tier;
-  return run;
-}
-
-/** A dataset that `--save` wrote, or `null` when the value is not one. */
-export function parseDataset(raw: Json): Dataset | null {
-  if (
-    !isObject(raw) ||
-    !isText(raw.to) ||
-    !isNumber(raw.days) ||
-    !isList(raw.runs)
-  )
-    return null;
-  const runs = raw.runs.map(savedRun);
-  if (runs.some((run) => run === null)) return null;
-  return { to: raw.to, days: raw.days, runs: runs.flatMap((run) => run ?? []) };
 }

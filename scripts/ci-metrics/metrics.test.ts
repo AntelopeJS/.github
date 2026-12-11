@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collect, parseJobs, parseRun, tierJobId } from "./github.ts";
 import { parseJson } from "./json.ts";
+import { parseDataset } from "./metrics-dataset.ts";
+import { formatTable } from "./metrics-format.ts";
+import type { Job, Run, SampledRun, Tier } from "./metrics-types.ts";
 import {
   estimateMinutes,
-  formatTable,
   jobMinutes,
-  parseDataset,
   parseTier,
   pickSample,
   quantile,
@@ -14,10 +15,6 @@ import {
   ranChecks,
   report,
   wallMinutes,
-  type Job,
-  type Run,
-  type SampledRun,
-  type Tier,
 } from "./metrics.ts";
 
 const at = (minute: number): string =>
