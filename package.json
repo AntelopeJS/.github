@@ -12,9 +12,19 @@
     "scripts/ci-gates/gitleaks.toml"
   ],
   "scripts": {
-    "checks": "oxlint",
+    "checks": "antelopejs-checks",
     "sync": "antelopejs-sync",
-    "sync:check": "antelopejs-sync --check"
+    "sync:check": "antelopejs-sync --check",
+    "prepare": "node -e \"const{existsSync}=require('fs'),{spawnSync}=require('child_process');const env=Object.assign({},process.env,{GIT_DIR:'.git',GIT_WORK_TREE:'.'});const run=(command,stdio)=>spawnSync(command,{env,stdio,shell:true}).status;if(existsSync('.git')&&run('git rev-parse --git-dir','ignore')===0&&run('lefthook version','ignore')===0)process.exitCode=run('lefthook install','inherit')\"",
+    "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets",
+    "size": "antelopejs-check-size",
+    "suppressions": "antelopejs-suppressions",
+    "suppressions:update": "antelopejs-suppressions --update",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "knip": "knip"
   },
   "dependencies": {
     "yaml": "2.9.1"
@@ -22,6 +32,8 @@
   "devDependencies": {
     "@antelopejs/tooling-configs": "~0.11.4",
     "@types/node": "26.6.11",
+    "knip": "^6.34.0",
+    "lefthook": "^2.2.2",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009"
   }
