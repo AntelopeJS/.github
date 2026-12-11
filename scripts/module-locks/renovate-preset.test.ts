@@ -17,6 +17,7 @@ interface Config {
   timezone?: string;
   prConcurrentLimit?: number;
   rebaseWhen?: string;
+  gitIgnoredAuthors?: string[];
   dependencyDashboard?: { enabled?: boolean };
   dependencyDashboardApproval?: boolean;
   enabled?: boolean;
@@ -99,6 +100,10 @@ test("Renovate runs daily in the Brussels night and rebases a branch only on a c
   assert.deepEqual(config.schedule, ["* 0-3 * * *"]);
   assert.equal(config.timezone, "Europe/Brussels");
   assert.equal(config.rebaseWhen, "conflicted");
+});
+
+test("Renovate treats a branch that carries a sync commit as edited and leaves it alone", () => {
+  assert.deepEqual(config.gitIgnoredAuthors ?? [], []);
 });
 
 async function schedule(upgrade: Upgrade): Promise<string[] | undefined> {
