@@ -1092,10 +1092,6 @@ jobs:
           path: ${{ runner.temp }}/e2e/playwright-report
           retention-days: 14
 
-  # A pull request that touches a manifest or a release file rehearses the stable release of each package a release
-  # caller of the repository names: release-npm.yml runs its stable steps from a clean checkout, pushing, releasing
-  # and publishing nothing, and then the checks run on the bumped tree. A private-registry caller is not rehearsed,
-  # since a ci-node caller passes no NPM_ANTELOPE_TOKEN.
   rehearsal-plan:
     name: Release rehearsal plan
     if: github.event_name == 'pull_request'

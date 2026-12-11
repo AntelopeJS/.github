@@ -860,8 +860,7 @@ jobs:
             .at(-1)
           const nested = git('ls-files', '-z', '--', '*/.release-it.json').split('\0').filter(Boolean)
             .map((file) => `:(exclude)${file.slice(0, -'/.release-it.json'.length)}`)
-          const merged = rehearsal ? [] : JSON.parse(run('gh', ['pr', 'list', '--repo', slug, '--base', DEFAULT_BRANCH, '--state', 'merged', '--limit', '100', '--json', 'number,mergeCommit,headRefOid']))
-          const pulls = merged
+          const pulls = (rehearsal ? [] : JSON.parse(run('gh', ['pr', 'list', '--repo', slug, '--base', DEFAULT_BRANCH, '--state', 'merged', '--limit', '100', '--json', 'number,mergeCommit,headRefOid'])))
             .filter((pull) => pull.mergeCommit?.oid && holds('merge-base', '--is-ancestor', pull.mergeCommit.oid, 'HEAD') && holds('cat-file', '-e', `${pull.headRefOid}^{commit}`))
           const shipped = (pull) => from !== undefined && holds('merge-base', '--is-ancestor', pull.mergeCommit.oid, `refs/tags/${tag(from)}`)
           const current = pulls.filter((pull) => !shipped(pull))
