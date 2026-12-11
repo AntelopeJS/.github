@@ -1148,10 +1148,13 @@ antelopejs-sync writes, `ci.yml`, `release.yml` and `next-sync.yml`, and only
 on a `renovate/*` branch, so a tooling-configs bump that changes `ci.yml` lands
 with its sync. Any other workflow change is never pushed: the job that produced
 it ran the pull request's dependencies, so the `push` job fails, lists the
-refused paths in its summary and a human pushes the workflow change. When the `format` script changes
-more than whitespace and line breaks (a lint fix, a quote or comma rewrite, or
-a file it adds, deletes or changes the mode of), nothing is pushed and the job fails with the paths
-in its summary, so only a layout-only reformat lands without a human. On any
+refused paths in its summary and a human pushes the workflow change. A formatter's rewrite of
+existing files is pushed, whatever it changes (layout, quotes, commas), since a formatter alone is
+deterministic. When the `format` script runs a linter (its text, or the
+script it calls, names `lint` or `--fix`) and changes more than whitespace
+and line breaks, or adds, deletes or changes the mode of a file, nothing is
+pushed and the job fails with the paths in its summary, so a lint fix needs a
+human commit. On any
 other event the job is skipped.
 
 The workflow declares no permissions: it inherits the token permissions of the

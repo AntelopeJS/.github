@@ -92,16 +92,45 @@ describe("ci-renovate-sync.yml", () => {
     assert.equal(sync.outputs.changed, undefined);
   });
 
-  test("pushes nothing when the format script changes more than whitespace, such as a lint fix", () => {
-    for (const format of ["printf 'export const a = 1;\\n' > src/index.ts", "rm src/index.ts", "echo x > src/new.ts", "chmod +x src/index.ts"]) {
+  test("commits a formatter rewrite that changes more than whitespace, such as a quote or comma rewrite", () => {
+    const dir = formatRepository("printf 'export const a = \"x\";\\n' > src/index.ts", "export const a = 'x';\n");
+
+    const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
+
+    assert.equal(sync.status, 0, sync.stdout);
+    assert.equal(sync.outputs.changed, "true");
+    assert.equal(readText(join(dir, "src/index.ts")), 'export const a = "x";\n');
+  });
+
+  test("pushes nothing when the format script runs a lint fix, adds, deletes or changes the mode of a file", () => {
+    for (const format of [
+      "oxlint --fix; printf 'export const a = 1;\\n' > src/index.ts",
+      "rm src/index.ts",
+      "echo x > src/new.ts",
+      "chmod +x src/index.ts",
+    ]) {
       const dir = formatRepository(format, "export let a = 1;\n");
 
       const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
 
       assert.notEqual(sync.status, 0, format);
-      assert.match(sync.stdout, /::error::The format script changes more than whitespace/);
+      assert.match(sync.stdout, /::error::The format script changes more than a formatter rewrites/);
       assert.equal(sync.outputs.changed, undefined);
     }
+  });
+
+  test("pushes nothing when the format script calls a script that runs a lint fix", () => {
+    const dir = syncRepository(undefined, "AGENTS.md");
+    const scripts = { format: "pnpm run fix && oxfmt", fix: "oxlint --fix" };
+    write(dir, { "package.json": `${JSON.stringify({ name: "app", scripts })}\n`, "src/index.ts": "export let a = 1;\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "format script");
+    write(dir, { "node_modules/.bin/oxlint": "#!/usr/bin/env bash\necho 'export const a = 1;' > src/index.ts\n", "node_modules/.bin/oxfmt": "#!/usr/bin/env bash\ntrue\n" });
+
+    const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
+
+    assert.notEqual(sync.status, 0, sync.stdout);
+    assert.equal(sync.outputs.changed, undefined);
   });
 
   test("runs only on a Renovate pull request from this repository", () => {
