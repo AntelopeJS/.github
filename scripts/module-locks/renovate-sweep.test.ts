@@ -31,6 +31,8 @@ interface Node {
   head?: string;
   fork?: boolean;
   author?: string;
+  /** When the head was committed, `HEAD_AT` unless set. */
+  builtAt?: string;
   removals?: string[];
   /** GitHub answered `timelineItems` as null, as it does beside an error on that field. */
   unreadTimeline?: boolean;
@@ -51,6 +53,13 @@ function lastEvent(last: Last | null | undefined): Json[] {
 /** The sweep's clock in the tests of `moveOf`, a week after the head was built. */
 const NOW = Date.parse("2026-11-27T15:42:14Z");
 const HOUR = 60 * 60 * 1000;
+/**
+ * On AntelopeJS/api#203 on 2026-12-10, Renovate rebuilt the same tree on the same base two minutes after a sweep acted
+ * on it, armed auto-merge on its push, and GitHub queued the new head at once.
+ */
+const RENOVATE_REBUILD = 2 * 60 * 1000;
+/** The queue removed each of those heads on a failed check 75 seconds after it took it. */
+const QUEUE_FAILURE = 75 * 1000;
 
 /** A search node shaped as GitHub's GraphQL API answered for AntelopeJS/brevo-private#49 on 2026-11-27. */
 function node(scene: Node = {}): Json {
@@ -74,13 +83,13 @@ function node(scene: Node = {}): Json {
       nodes: [{
         commit: {
           oid: "a".repeat(40),
-          committedDate: HEAD_AT,
+          committedDate: scene.builtAt ?? HEAD_AT,
           author: { email: scene.author ?? RENOVATE },
           statusCheckRollup: scene.rollup === null ? null : { state: scene.rollup ?? "SUCCESS" },
         },
       }],
     },
-    removals: { nodes: (scene.removals ?? []).map((at) => ({ createdAt: at })) },
+    removals: { nodes: (scene.removals ?? []).map((at) => ({ createdAt: at, actor: { login: "github-merge-queue" } })) },
     timelineItems: scene.unreadTimeline === true ? null : { nodes: lastEvent(scene.last) },
   };
 }
@@ -136,6 +145,21 @@ describe("renovate-sweep", () => {
     assert.equal(moveOf(pull({ removals: ejected, author: "antony@example.com" }), current, NOW), "none", "a rebase would drop someone's commit");
     assert.equal(moveOf(pull({ removals: ejected, body: BODY.replace("- [ ]", "- [x]") }), current, NOW), "none", "the request is waiting for Renovate");
     assert.equal(moveOf(pull({ removals: ejected, mergeQueue: false }), current, NOW), "none");
+  });
+
+  test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it, as replayed on AntelopeJS/api#203", () => {
+    let builtAt = Date.parse("2026-12-10T01:41:32Z");
+    let removedAt = Date.parse("2026-12-10T01:43:40Z");
+    const queued: string[] = [];
+    for (let hour = 2; hour < 24; hour++) {
+      const now = Date.UTC(2026, 11, 10, hour, 29);
+      const scene = pull({ builtAt: new Date(builtAt).toISOString(), removals: [new Date(removedAt).toISOString()] });
+      if (moveOf(scene, current, now) === "none") continue;
+      builtAt = now + RENOVATE_REBUILD;
+      removedAt = builtAt + QUEUE_FAILURE;
+      queued.push(new Date(builtAt).toISOString());
+    }
+    assert.deepEqual(queued, []);
   });
 
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {
