@@ -237,6 +237,78 @@ interface Fakes {
   blind?: boolean;
 }
 
+interface FakeState {
+  runs: Run[];
+  released: Set<string>;
+  latest: Map<string, string>;
+  lags: Record<string, number>;
+  conclusionOf: Map<string, string>;
+}
+
+const answer = (stdout: string, status = 0): RunResult => ({
+  status,
+  stdout,
+  stderr: status === 0 ? "" : "failed",
+});
+const flag = (args: readonly string[], name: string): string =>
+  args[args.indexOf(name) + 1] ?? "";
+
+const distTag = (
+  { latest, lags }: FakeState,
+  gh: Fakes,
+  name: string,
+): RunResult => {
+  const version = latest.get(name) ?? own(gh.latest, name);
+  const spec = `${name}@${version}`;
+  const lag = own(lags, spec) ?? 0;
+  if (lag > 0) lags[spec] = lag - 1;
+  if (version === undefined || lag > 0) return answer("previous\n");
+  return answer(`${version}\n`);
+};
+const npmView = (
+  { released, lags }: FakeState,
+  gh: Fakes,
+  spec: string,
+): RunResult => {
+  const version = spec.slice(spec.lastIndexOf("@") + 1);
+  const lag = own(lags, spec) ?? 0;
+  if (released.has(version) && lag > 0) lags[spec] = lag - 1;
+  const held =
+    own(gh.npm, spec) ??
+    (released.has(version) && lag === 0 ? version : undefined);
+  if (held === undefined)
+    return { status: 1, stdout: "", stderr: "npm error code E404" };
+  return held === "error" ? answer("", 1) : answer(`${held}\n`);
+};
+
+const viewRun = (
+  { runs, released, latest, conclusionOf }: FakeState,
+  gh: Fakes,
+  repo: string,
+  id: string | undefined,
+): RunResult => {
+  const run = runs.find((candidate) => String(candidate.id) === id);
+  assert.ok(run, `no run ${id}`);
+  const view =
+    own(gh.views, repo)?.shift() ?? (run.views === 0 ? "running" : "done");
+  run.views += 1;
+  if (view === "fail") return answer("", 1);
+  const status = view === "running" ? "in_progress" : "completed";
+  const conclusion =
+    status === "completed" ? (conclusionOf.get(repo) ?? "success") : "";
+  if (conclusion === "success") {
+    released.add(run.version);
+    latest.set(run.name, run.version);
+  }
+  return answer(
+    JSON.stringify({
+      status,
+      conclusion,
+      url: `https://github.com/${repo}/actions/runs/${run.id}`,
+    }),
+  );
+};
+
 export function fakeSystem(
   conclusions: Record<string, string> = {},
   gh: Fakes = {},
@@ -248,34 +320,9 @@ export function fakeSystem(
   const latest = new Map<string, string>();
   const lags = { ...gh.lag };
   const conclusionOf = new Map(Object.entries(conclusions));
+  const state: FakeState = { runs, released, latest, lags, conclusionOf };
   let out = "";
   let err = "";
-  const answer = (stdout: string, status = 0): RunResult => ({
-    status,
-    stdout,
-    stderr: status === 0 ? "" : "failed",
-  });
-  const flag = (args: readonly string[], name: string): string =>
-    args[args.indexOf(name) + 1] ?? "";
-  const distTag = (name: string): RunResult => {
-    const version = latest.get(name) ?? own(gh.latest, name);
-    const spec = `${name}@${version}`;
-    const lag = own(lags, spec) ?? 0;
-    if (lag > 0) lags[spec] = lag - 1;
-    if (version === undefined || lag > 0) return answer("previous\n");
-    return answer(`${version}\n`);
-  };
-  const npmView = (spec: string): RunResult => {
-    const version = spec.slice(spec.lastIndexOf("@") + 1);
-    const lag = own(lags, spec) ?? 0;
-    if (released.has(version) && lag > 0) lags[spec] = lag - 1;
-    const held =
-      own(gh.npm, spec) ??
-      (released.has(version) && lag === 0 ? version : undefined);
-    if (held === undefined)
-      return { status: 1, stdout: "", stderr: "npm error code E404" };
-    return held === "error" ? answer("", 1) : answer(`${held}\n`);
-  };
   const dispatch = (repo: string, args: readonly string[]): RunResult => {
     if (conclusionOf.get(repo) === "rejected") return answer("", 1);
     if (conclusionOf.get(repo) !== "lost")
@@ -315,28 +362,6 @@ export function fakeSystem(
         : "",
     );
   };
-  const viewRun = (repo: string, id: string | undefined): RunResult => {
-    const run = runs.find((candidate) => String(candidate.id) === id);
-    assert.ok(run, `no run ${id}`);
-    const view =
-      own(gh.views, repo)?.shift() ?? (run.views === 0 ? "running" : "done");
-    run.views += 1;
-    if (view === "fail") return answer("", 1);
-    const status = view === "running" ? "in_progress" : "completed";
-    const conclusion =
-      status === "completed" ? (conclusionOf.get(repo) ?? "success") : "";
-    if (conclusion === "success") {
-      released.add(run.version);
-      latest.set(run.name, run.version);
-    }
-    return answer(
-      JSON.stringify({
-        status,
-        conclusion,
-        url: `https://github.com/${repo}/actions/runs/${run.id}`,
-      }),
-    );
-  };
   const runGh = (args: readonly string[]): RunResult => {
     if (gh.down || (gh.pullsDown && args[0] === "pr")) return answer("", 1);
     if (args[0] === "pr")
@@ -359,7 +384,7 @@ export function fakeSystem(
         .map((run) => ({ databaseId: run.id, headBranch: run.branch }));
       return answer(JSON.stringify(listed));
     }
-    return viewRun(repo, args[2]);
+    return viewRun(state, gh, repo, args[2]);
   };
   const system: System = {
     run: (command, args) => {
@@ -373,8 +398,8 @@ export function fakeSystem(
       }
       calls.push([...args]);
       if (command === "npm" && args[2] === "dist-tags.latest")
-        return distTag(args[1] ?? "");
-      if (command === "npm") return npmView(args[1] ?? "");
+        return distTag(state, gh, args[1] ?? "");
+      if (command === "npm") return npmView(state, gh, args[1] ?? "");
       return runGh(args);
     },
     sleep: (milliseconds) => {
