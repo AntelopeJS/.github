@@ -5,9 +5,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { readText } from "./read.ts";
-import { type Context, type Step, block, field, interpolate, interpolateAll, keyed, keys, mapping, scope, step, stepOutputs } from "./workflow.ts";
+import {
+  type Context,
+  type Step,
+  block,
+  field,
+  interpolate,
+  interpolateAll,
+  keyed,
+  keys,
+  mapping,
+  scope,
+  step,
+  stepOutputs,
+} from "./workflow.ts";
 
-const repoFile = (path: string): string => readText(new URL(`../../../${path}`, import.meta.url));
+const repoFile = (path: string): string =>
+  readText(new URL(`../../../${path}`, import.meta.url));
 const action = repoFile(".github/actions/ci-tier/action.yml").split("\n");
 
 /** The lines of `ci-node.yml`. */
@@ -25,7 +39,10 @@ const keyValues = (path: string): Record<string, string> =>
     readText(path)
       .split("\n")
       .filter((line) => line !== "")
-      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+      .map((line) => [
+        line.slice(0, line.indexOf("=")),
+        line.slice(line.indexOf("=") + 1),
+      ]),
   );
 
 /** What a step run left behind. */
@@ -41,18 +58,42 @@ export interface Run {
 let runs = 0;
 
 /** Runs the script of `step` in `cwd` the way a runner does, with only `PATH` and `env` set. */
-export function runStep({ run }: Step, cwd: string, env: Record<string, string>): Run {
+export function runStep(
+  { run }: Step,
+  cwd: string,
+  env: Record<string, string>,
+): Run {
   runs += 1;
   const file = join(root, `step-${runs}.sh`);
-  const files = { GITHUB_OUTPUT: `${file}.output`, GITHUB_ENV: `${file}.env`, GITHUB_STEP_SUMMARY: `${file}.summary` };
+  const files = {
+    GITHUB_OUTPUT: `${file}.output`,
+    GITHUB_ENV: `${file}.env`,
+    GITHUB_STEP_SUMMARY: `${file}.summary`,
+  };
   writeFileSync(file, run);
   for (const path of Object.values(files)) writeFileSync(path, "");
-  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", file], {
-    cwd,
-    encoding: "utf8",
-    env: { PATH: `${ghBin}:${process.env.PATH}`, GIT_CEILING_DIRECTORIES: root, ...files, ...env },
-  });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr, outputs: keyValues(files.GITHUB_OUTPUT), env: keyValues(files.GITHUB_ENV), summary: readText(files.GITHUB_STEP_SUMMARY) };
+  const result = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-eo", "pipefail", file],
+    {
+      cwd,
+      encoding: "utf8",
+      env: {
+        PATH: `${ghBin}:${process.env.PATH}`,
+        GIT_CEILING_DIRECTORIES: root,
+        ...files,
+        ...env,
+      },
+    },
+  );
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    outputs: keyValues(files.GITHUB_OUTPUT),
+    env: keyValues(files.GITHUB_ENV),
+    summary: readText(files.GITHUB_STEP_SUMMARY),
+  };
 }
 
 /** `run`, once it exited 0. */
@@ -61,25 +102,52 @@ export function succeeded(run: Run): Run {
   return run;
 }
 
-const pickName = "Pick the tier and the diff base from the event, the label and the changed files";
+const pickName =
+  "Pick the tier and the diff base from the event, the label and the changed files";
 
 /** The run of the ci-tier action for the `github` context and the `inputs` set on it, with `env` added, such as the answers of the fake `gh`. */
-export function runAction(github: Context, inputs: Record<string, string>, cwd: string, env: Record<string, string> = {}): Run {
+export function runAction(
+  github: Context,
+  inputs: Record<string, string>,
+  cwd: string,
+  env: Record<string, string> = {},
+): Run {
   assert.equal(field(keyed(action, "runs"), "using"), "composite");
   const pick = step(action, pickName);
   assert.equal(pick.shell, "bash");
   const declaredInputs = keyed(action, "inputs");
-  const defaults = Object.fromEntries(keys(declaredInputs).map((name) => [name, interpolate(field(keyed(declaredInputs, name), "default") ?? "", {})]));
-  return runStep(pick, cwd, { ...interpolateAll(pick.env, { ...github, ...scope("inputs", { ...defaults, ...inputs }) }), ...env });
+  const defaults = Object.fromEntries(
+    keys(declaredInputs).map((name) => [
+      name,
+      interpolate(field(keyed(declaredInputs, name), "default") ?? "", {}),
+    ]),
+  );
+  return runStep(pick, cwd, {
+    ...interpolateAll(pick.env, {
+      ...github,
+      ...scope("inputs", { ...defaults, ...inputs }),
+    }),
+    ...env,
+  });
 }
 
 /** The outputs of the ci-tier action for the `github` context and the `inputs` set on it. */
-export function actionOutputs(github: Context, inputs: Record<string, string>, cwd: string, env: Record<string, string> = {}): Record<string, string> {
+export function actionOutputs(
+  github: Context,
+  inputs: Record<string, string>,
+  cwd: string,
+  env: Record<string, string> = {},
+): Record<string, string> {
   const pick = step(action, pickName);
   const { outputs } = succeeded(runAction(github, inputs, cwd, env));
   const declaredOutputs = keyed(action, "outputs");
   const steps = stepOutputs(pick, outputs);
-  return Object.fromEntries(keys(declaredOutputs).map((name) => [name, interpolate(field(keyed(declaredOutputs, name), "value") ?? "", steps)]));
+  return Object.fromEntries(
+    keys(declaredOutputs).map((name) => [
+      name,
+      interpolate(field(keyed(declaredOutputs, name), "value") ?? "", steps),
+    ]),
+  );
 }
 
 /** What one leg of the node job runs. */
@@ -95,23 +163,71 @@ const tierStepName = "Pick the tier";
 const legStepName = "Pick the work of this leg from the tier";
 
 /** What the `part` leg of the node job runs for the `github` event and the repository `vars`. */
-export function leg(github: Context, vars: Context, part: string, cwd: string): Expected {
-  const position = (name: string): number => nodeJob.findIndex((line) => line.trim() === `- name: ${name}`);
-  assert.ok(position(tierStepName) < position(legStepName), "the tier is picked before the leg reads it");
+export function leg(
+  github: Context,
+  vars: Context,
+  part: string,
+  cwd: string,
+): Expected {
+  const position = (name: string): number =>
+    nodeJob.findIndex((line) => line.trim() === `- name: ${name}`);
+  assert.ok(
+    position(tierStepName) < position(legStepName),
+    "the tier is picked before the leg reads it",
+  );
   const pickTier = step(nodeJob, tierStepName);
   assert.equal(pickTier.uses, "AntelopeJS/.github/.github/actions/ci-tier@v2");
-  const tier = actionOutputs(github, interpolateAll(pickTier.with, scope("vars", vars)), cwd);
+  const tier = actionOutputs(
+    github,
+    interpolateAll(pickTier.with, scope("vars", vars)),
+    cwd,
+  );
   const pickWork = step(nodeJob, legStepName);
   const tierSteps = stepOutputs(pickTier, tier);
-  const { outputs, env } = succeeded(runStep(pickWork, cwd, interpolateAll(pickWork.env, { ...github, ...tierSteps, ...scope("matrix", { part }) })));
-  const job = interpolateAll(mapping(keyed(nodeJob, "outputs")), { ...tierSteps, ...stepOutputs(pickWork, outputs) });
-  assert.equal(env.ANTELOPEJS_CI_TIER, job.tier, "the commands of the leg read the tier of the job");
-  return { tier: job.tier, base: tier.base, tests: outputs.tests, "test-base": env.ANTELOPEJS_TEST_BASE, work: outputs.work };
+  const { outputs, env } = succeeded(
+    runStep(
+      pickWork,
+      cwd,
+      interpolateAll(pickWork.env, {
+        ...github,
+        ...tierSteps,
+        ...scope("matrix", { part }),
+      }),
+    ),
+  );
+  const job = interpolateAll(mapping(keyed(nodeJob, "outputs")), {
+    ...tierSteps,
+    ...stepOutputs(pickWork, outputs),
+  });
+  assert.equal(
+    env.ANTELOPEJS_CI_TIER,
+    job.tier,
+    "the commands of the leg read the tier of the job",
+  );
+  return {
+    tier: job.tier,
+    base: tier.base,
+    tests: outputs.tests,
+    "test-base": env.ANTELOPEJS_TEST_BASE,
+    work: outputs.work,
+  };
 }
 
 /** The trimmed output of `git args` in `cwd`, once it exited 0. */
 export function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=ci", "-c", "user.email=ci@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+  const result = spawnSync(
+    "git",
+    [
+      "-c",
+      "user.name=ci",
+      "-c",
+      "user.email=ci@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd, encoding: "utf8" },
+  );
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
@@ -130,11 +246,16 @@ export interface Checkout {
 }
 
 /** A repository with `files` in its base commit and `changed` in the commit on top. */
-export function repo(name: string, files: Record<string, string>, changed: string[]): Checkout {
+export function repo(
+  name: string,
+  files: Record<string, string>,
+  changed: string[],
+): Checkout {
   const cwd = join(root, name);
   mkdirSync(cwd, { recursive: true });
   git(cwd, "init", "--quiet", "--initial-branch=main");
-  for (const [file, content] of Object.entries(files)) write(cwd, [file], content);
+  for (const [file, content] of Object.entries(files))
+    write(cwd, [file], content);
   git(cwd, "add", "--all");
   git(cwd, "commit", "--quiet", "-m", "base");
   const base = git(cwd, "rev-parse", "HEAD");
@@ -144,10 +265,16 @@ export function repo(name: string, files: Record<string, string>, changed: strin
   return { cwd, base };
 }
 
-const plainFiles = Object.fromEntries(["README.md", "package.json", "docs/guide.md", "src/index.ts"].map((file) => [file, "base\n"]));
+const plainFiles = Object.fromEntries(
+  ["README.md", "package.json", "docs/guide.md", "src/index.ts"].map((file) => [
+    file,
+    "base\n",
+  ]),
+);
 
 /** A plain repository whose change touches `changed`. */
-export const checkout = (name: string, changed: string[]): Checkout => repo(name, plainFiles, changed);
+export const checkout = (name: string, changed: string[]): Checkout =>
+  repo(name, plainFiles, changed);
 
 /** A depth-1 clone of a plain repository whose change touches `changed`. */
 export function shallowCheckout(name: string, changed: string[]): Checkout {
@@ -156,12 +283,21 @@ export function shallowCheckout(name: string, changed: string[]): Checkout {
   git(root, "clone", "--quiet", "--bare", upstream.cwd, origin);
   const cwd = join(root, name);
   git(root, "clone", "--quiet", "--depth=1", `file://${origin}`, cwd);
-  assert.notEqual(spawnSync("git", ["cat-file", "-e", `${upstream.base}^{commit}`], { cwd }).status, 0, "the shallow clone lacks the base");
+  assert.notEqual(
+    spawnSync("git", ["cat-file", "-e", `${upstream.base}^{commit}`], { cwd })
+      .status,
+    0,
+    "the shallow clone lacks the base",
+  );
   return { cwd, base: upstream.base };
 }
 
 /** The `github` context of a `name` event on `ref`, with `fields` added under `github`. */
-export const event = (name: string, ref: string, fields: Context = {}): Context =>
+export const event = (
+  name: string,
+  ref: string,
+  fields: Context = {},
+): Context =>
   scope("github", {
     event_name: name,
     ref_name: ref,
@@ -180,7 +316,11 @@ interface PullRequestOptions {
 
 /** The `github` context of a pull request from `head` into `target`, given its base commit. */
 export const pullRequest =
-  (target: string, head: string, { draft = false, labels = [] }: PullRequestOptions = {}) =>
+  (
+    target: string,
+    head: string,
+    { draft = false, labels = [] }: PullRequestOptions = {},
+  ) =>
   (base: string): Context =>
     event("pull_request", "1/merge", {
       "event.pull_request.draft": String(draft),
@@ -191,10 +331,15 @@ export const pullRequest =
     });
 
 /** The `github` context of a merge group on `main`, given its base commit. */
-export const mergeGroup = (base: string): Context => event("merge_group", "gh-readonly-queue/main/pr-1-abc", { "event.merge_group.base_sha": base, "event.merge_group.base_ref": "refs/heads/main" });
+export const mergeGroup = (base: string): Context =>
+  event("merge_group", "gh-readonly-queue/main/pr-1-abc", {
+    "event.merge_group.base_sha": base,
+    "event.merge_group.base_ref": "refs/heads/main",
+  });
 
 /** The `github` context of a `name` event on `ref`, for any base commit. */
-export const other = (name: string, ref: string) => (): Context => event(name, ref);
+export const other = (name: string, ref: string) => (): Context =>
+  event(name, ref);
 
 const bin = join(root, "bin");
 mkdirSync(bin);
@@ -237,7 +382,10 @@ writeFileSync(
 /** The `github` context of a merge group on `main` whose branch is `gh-readonly-queue/main/pr-1-<parent>` and whose head is `head`. */
 export const mergeGroupAt = (base: string, head: string): Context => ({
   ...mergeGroup(base),
-  ...scope("github", { "event.merge_group.head_ref": "refs/heads/gh-readonly-queue/main/pr-1-abc", "event.merge_group.head_sha": head }),
+  ...scope("github", {
+    "event.merge_group.head_ref": "refs/heads/gh-readonly-queue/main/pr-1-abc",
+    "event.merge_group.head_sha": head,
+  }),
 });
 
 /** The environment of a fake `pnpm` that prints a failure and exits with each code of `FAKE_CODES` in turn, counting its calls in `dir`. */
@@ -252,6 +400,14 @@ export const fakeEnv = (dir: string, extra: Record<string, string>) => ({
 export function dayPath(weekday: number): string {
   const dir = join(root, `day-${weekday}`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "date"), ["#!/usr/bin/env bash", '[ "$*" = "-u +%u" ] || exit 1', `echo ${weekday}`].join("\n"), { mode: 0o755 });
+  writeFileSync(
+    join(dir, "date"),
+    [
+      "#!/usr/bin/env bash",
+      '[ "$*" = "-u +%u" ] || exit 1',
+      `echo ${weekday}`,
+    ].join("\n"),
+    { mode: 0o755 },
+  );
   return `${dir}:${ghBin}:${process.env.PATH}`;
 }

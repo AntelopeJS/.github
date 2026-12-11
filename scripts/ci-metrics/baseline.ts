@@ -10,12 +10,19 @@ const readJson = (path: string): Json => parseJson(readFileSync(path, "utf8"));
 function datasetOf(runs: Run[]): Dataset {
   const starts = runs.map((run) => Date.parse(run.startedAt));
   const to = Math.ceil(Math.max(...starts) / dayMs) * dayMs;
-  return { to: new Date(to).toISOString(), days: Math.ceil((to - Math.min(...starts)) / dayMs), runs };
+  return {
+    to: new Date(to).toISOString(),
+    days: Math.ceil((to - Math.min(...starts)) / dayMs),
+    runs,
+  };
 }
 
 function attach(run: Run, jobsFile: string, tierFile?: string): Run {
   if (!existsSync(jobsFile)) return run;
-  const tier = tierFile !== undefined && existsSync(tierFile) ? readFileSync(tierFile, "utf8").trim() : "";
+  const tier =
+    tierFile !== undefined && existsSync(tierFile)
+      ? readFileSync(tierFile, "utf8").trim()
+      : "";
   const attached: Run = { ...run, jobs: parseJobs(readJson(jobsFile)) };
   if (isTier(tier)) attached.tier = tier;
   return attached;
@@ -32,14 +39,28 @@ export function loadBaseline(directory: string): Inputs {
     .flatMap((repo) => {
       const listed = readJson(join(directory, `runs_${repo}.json`));
       return (isList(listed) ? listed : []).flatMap((raw) => {
-        const run = parseRun(raw, { repo, workflow: "ci", path: ".github/workflows/ci.yml" });
-        return run === null ? [] : [attach(run, join(directory, "jobs", `${repo}_${run.id}.json`), join(directory, "tier", `${repo}_${run.id}.txt`))];
+        const run = parseRun(raw, {
+          repo,
+          workflow: "ci",
+          path: ".github/workflows/ci.yml",
+        });
+        return run === null
+          ? []
+          : [
+              attach(
+                run,
+                join(directory, "jobs", `${repo}_${run.id}.json`),
+                join(directory, "tier", `${repo}_${run.id}.txt`),
+              ),
+            ];
       });
     });
   const listed = readJson(join(directory, "org_runs.json"));
   const org = (isList(listed) ? listed : []).flatMap((raw) => {
     const run = parseRun(raw);
-    return run === null ? [] : [attach(run, join(directory, "orgjobs", `${run.repo}_${run.id}.json`))];
+    return run === null
+      ? []
+      : [attach(run, join(directory, "orgjobs", `${run.repo}_${run.id}.json`))];
   });
   return { ci: datasetOf(ci), org: datasetOf(org) };
 }

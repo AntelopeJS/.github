@@ -107,15 +107,15 @@ as running every job, except a weekly one when it did not start on a Sunday.
 
 These give one verdict per failure:
 
-| verdict | when |
-| --- | --- |
-| `missed` | a reproduced `test` failure whose commits since the baseline all passed the queue |
-| `unqueued` | a reproduced `test` failure with a commit since the baseline that has no passing queue run, such as a push that bypassed the queue or a commit from before the rollout |
-| `no-new-commit` | a reproduced `test` failure on the commit the baseline passed, such as a dependency or a service that changed |
-| `no-baseline` | a reproduced `test` failure with no nightly in the dataset that passed the job before |
-| `flake` | a `test` failure that the next nightly that ran the job and any re-run did not repeat |
-| `pending` | a `test` failure that nothing repeated yet, before the next nightly that runs the job |
-| `infra` | an `infra` failure |
+| verdict         | when                                                                                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missed`        | a reproduced `test` failure whose commits since the baseline all passed the queue                                                                                      |
+| `unqueued`      | a reproduced `test` failure with a commit since the baseline that has no passing queue run, such as a push that bypassed the queue or a commit from before the rollout |
+| `no-new-commit` | a reproduced `test` failure on the commit the baseline passed, such as a dependency or a service that changed                                                          |
+| `no-baseline`   | a reproduced `test` failure with no nightly in the dataset that passed the job before                                                                                  |
+| `flake`         | a `test` failure that the next nightly that ran the job and any re-run did not repeat                                                                                  |
+| `pending`       | a `test` failure that nothing repeated yet, before the next nightly that runs the job                                                                                  |
+| `infra`         | an `infra` failure                                                                                                                                                     |
 
 A job that keeps failing the same way, `infra` or `test`, since the same baseline
 counts once, with the verdict of its first failure, which the next nightly that runs the job settles. The counts are per
@@ -142,10 +142,10 @@ The issue is the open one titled `Nightly CI report` that `github-actions[bot]`
 opened. A repository is red when its latest nightly of the window failed, as in
 the report's "Latest nightly" section.
 
-| the night | no open issue | the open issue |
-| --- | --- | --- |
-| a repository is red | opens it | rewrites its body and comments with the new table, unless the table is already in the body |
-| every latest nightly passed | nothing | comments and closes it |
+| the night                   | no open issue | the open issue                                                                             |
+| --------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
+| a repository is red         | opens it      | rewrites its body and comments with the new table, unless the table is already in the body |
+| every latest nightly passed | nothing       | comments and closes it                                                                     |
 
 The table has one row per red repository: a link to its latest nightly and its
 failed jobs, each marked when the same job failed the nightly 12 to 36 hours

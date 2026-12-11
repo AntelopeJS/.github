@@ -3,7 +3,13 @@ import { parseArgs } from "node:util";
 import { loadBaseline } from "./baseline.ts";
 import { collect } from "./github.ts";
 import { parseJson } from "./json.ts";
-import { formatTable, parseDataset, report, type Dataset, type Inputs } from "./metrics.ts";
+import {
+  formatTable,
+  parseDataset,
+  report,
+  type Dataset,
+  type Inputs,
+} from "./metrics.ts";
 
 const usage = `usage: node scripts/ci-metrics/main.ts [options]
 
@@ -44,7 +50,9 @@ const { values } = parseArgs({
 function count(name: string, value: string): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0) {
-    process.stderr.write(`--${name} takes a non-negative number, not ${value}\n${usage}`);
+    process.stderr.write(
+      `--${name} takes a non-negative number, not ${value}\n${usage}`,
+    );
     process.exit(2);
   }
   return parsed;
@@ -62,29 +70,41 @@ function load(file: string): Dataset {
 function limited(inputs: Inputs): Inputs {
   if (values.repos === undefined) return inputs;
   const repos = new Set(values.repos.split(",").map((repo) => repo.trim()));
-  return { ...inputs, ci: { ...inputs.ci, runs: inputs.ci.runs.filter((run) => repos.has(run.repo)) } };
+  return {
+    ...inputs,
+    ci: {
+      ...inputs.ci,
+      runs: inputs.ci.runs.filter((run) => repos.has(run.repo)),
+    },
+  };
 }
 
 async function inputs(): Promise<Inputs> {
   if (values.baseline !== undefined) return loadBaseline(values.baseline);
-  const dataset: Dataset = values.load !== undefined
-    ? load(values.load)
-    : await collect({
-      org: values.org,
-      days: count("days", values.days),
-      to: values.to === undefined ? new Date() : new Date(values.to),
-      ciSample: count("sample", values.sample),
-      otherSample: count("other-sample", values["other-sample"]),
-      concurrency: 8,
-    });
-  if (values.save !== undefined) writeFileSync(values.save, `${JSON.stringify(dataset)}\n`);
+  const dataset: Dataset =
+    values.load !== undefined
+      ? load(values.load)
+      : await collect({
+          org: values.org,
+          days: count("days", values.days),
+          to: values.to === undefined ? new Date() : new Date(values.to),
+          ciSample: count("sample", values.sample),
+          otherSample: count("other-sample", values["other-sample"]),
+          concurrency: 8,
+        });
+  if (values.save !== undefined)
+    writeFileSync(values.save, `${JSON.stringify(dataset)}\n`);
   return { ci: dataset, org: dataset };
 }
 
 if (values.help) {
   process.stdout.write(usage);
 } else {
-  const result = report(limited(await inputs()), { focus: values.focus, smallJobMinutes: count("small", values.small) });
-  if (values.json !== undefined) writeFileSync(values.json, `${JSON.stringify(result, null, 2)}\n`);
+  const result = report(limited(await inputs()), {
+    focus: values.focus,
+    smallJobMinutes: count("small", values.small),
+  });
+  if (values.json !== undefined)
+    writeFileSync(values.json, `${JSON.stringify(result, null, 2)}\n`);
   process.stdout.write(formatTable(result));
 }

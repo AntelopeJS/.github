@@ -1,8 +1,6 @@
 {
   "name": "antelopejs-github",
   "private": true,
-  "type": "module",
-  "packageManager": "pnpm@12.26.0",
   "bin": {
     "antelopejs-ci": "scripts/ci-gates/bin.mjs"
   },
@@ -11,6 +9,7 @@
     "scripts/ci-gates/gates.mjs",
     "scripts/ci-gates/gitleaks.toml"
   ],
+  "type": "module",
   "scripts": {
     "checks": "antelopejs-checks",
     "sync": "antelopejs-sync",
@@ -39,5 +38,6 @@
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "5.9.3"
-  }
+  },
+  "packageManager": "pnpm@12.26.0"
 }

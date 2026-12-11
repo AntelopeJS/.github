@@ -6,7 +6,11 @@ export interface RunResult {
 }
 
 /** Runs one process to completion. Every process the train starts goes through it. */
-export type Run = (command: string, args: readonly string[], options?: { cwd?: string }) => RunResult;
+export type Run = (
+  command: string,
+  args: readonly string[],
+  options?: { cwd?: string },
+) => RunResult;
 
 /** Everything the train touches outside its own memory. */
 export interface System {
@@ -18,10 +22,16 @@ export interface System {
 }
 
 /** Runs a process and returns its standard output, or throws with its standard error when it fails. */
-export function exec(system: System, command: string, args: readonly string[]): string {
+export function exec(
+  system: System,
+  command: string,
+  args: readonly string[],
+): string {
   const result = system.run(command, args);
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed\n${result.stderr.trim()}`);
+    throw new Error(
+      `${command} ${args.join(" ")} failed\n${result.stderr.trim()}`,
+    );
   }
   return result.stdout;
 }

@@ -22,12 +22,19 @@ describe("rangeFloor", () => {
       "": "0.0.0",
     };
     assert.deepEqual(
-      Object.fromEntries(Object.keys(floors).map((spec) => [spec, rangeFloor(spec)])),
+      Object.fromEntries(
+        Object.keys(floors).map((spec) => [spec, rangeFloor(spec)]),
+      ),
       floors,
     );
   });
 
   test("gives null for a spec that does not resolve from the registry", () => {
-    assert.deepEqual(["workspace:^", "file:../x", "latest", "npm:@antelopejs/x"].map(rangeFloor), [null, null, null, null]);
+    assert.deepEqual(
+      ["workspace:^", "file:../x", "latest", "npm:@antelopejs/x"].map(
+        rangeFloor,
+      ),
+      [null, null, null, null],
+    );
   });
 });

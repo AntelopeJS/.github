@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { readText } from "./read.ts";
 
 /** The text of a file of this repository. */
-export const repoFile = (path: string): string => readText(new URL(`../../../${path}`, import.meta.url));
+export const repoFile = (path: string): string =>
+  readText(new URL(`../../../${path}`, import.meta.url));
 
 export const root = mkdtempSync(join(tmpdir(), "module-locks-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -23,7 +30,10 @@ const GIT_ENV = {
 
 export const stubs = join(root, "bin");
 mkdirSync(stubs);
-writeFileSync(join(stubs, "pnpm"), '#!/usr/bin/env bash\necho "pnpm $*" >> "${PNPM_LOG:-/dev/null}"\n');
+writeFileSync(
+  join(stubs, "pnpm"),
+  '#!/usr/bin/env bash\necho "pnpm $*" >> "${PNPM_LOG:-/dev/null}"\n',
+);
 chmodSync(join(stubs, "pnpm"), 0o755);
 writeFileSync(
   join(stubs, "gh"),
@@ -53,10 +63,14 @@ function runBlock(text: string, step: string): string {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => line.trim() === `- name: ${step}`);
   assert.notEqual(start, -1, `no step ${step}`);
-  const run = lines.findIndex((line, index) => index > start && line.trim() === "run: |");
+  const run = lines.findIndex(
+    (line, index) => index > start && line.trim() === "run: |",
+  );
   assert.notEqual(run, -1, `step ${step} has no run block`);
   const own = indent(lines[run]);
-  const end = lines.findIndex((line, index) => index > run && line.trim() !== "" && indent(line) <= own);
+  const end = lines.findIndex(
+    (line, index) => index > run && line.trim() !== "" && indent(line) <= own,
+  );
   return lines
     .slice(run + 1, end === -1 ? undefined : end)
     .map((line) => line.slice(own + 2))
@@ -79,37 +93,59 @@ export function nextRun(): number {
   runs += 1;
   return runs;
 }
-export function runStep(text: string, step: string, cwd: string, env: Record<string, string> = {}): StepResult {
+export function runStep(
+  text: string,
+  step: string,
+  cwd: string,
+  env: Record<string, string> = {},
+): StepResult {
   const temp = join(root, `runner-${nextRun()}`);
   mkdirSync(temp);
   const script = join(temp, "step.sh");
   const output = join(temp, "output");
   writeFileSync(script, runBlock(text, step));
   writeFileSync(output, "");
-  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      ...GIT_ENV,
-      PATH: `${stubs}:${process.env.PATH}`,
-      RUNNER_TEMP: temp,
-      GITHUB_OUTPUT: output,
-      GITHUB_STEP_SUMMARY: join(temp, "summary"),
-      ...env,
+  const result = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-eo", "pipefail", script],
+    {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        ...GIT_ENV,
+        PATH: `${stubs}:${process.env.PATH}`,
+        RUNNER_TEMP: temp,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: join(temp, "summary"),
+        ...env,
+      },
     },
-  });
+  );
   const outputs = Object.fromEntries(
     readText(output)
       .split("\n")
       .filter((line) => line.includes("="))
-      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+      .map((line) => [
+        line.slice(0, line.indexOf("=")),
+        line.slice(line.indexOf("=") + 1),
+      ]),
   );
-  return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr, outputs, temp };
+  return {
+    status: result.status ?? 1,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    outputs,
+    temp,
+  };
 }
 
 export function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV } });
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, ...GIT_ENV },
+  });
   assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
 }

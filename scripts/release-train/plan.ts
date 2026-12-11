@@ -1,6 +1,15 @@
 import { dependencyChanges, nodeFloors } from "./changes.ts";
 import { raisedFloors, type Requirement } from "./floors.ts";
-import { admits, bumpVersion, compareCore, isPreviewSpec, isRegistrySpec, parseVersion, stableRange, type Level } from "./version.ts";
+import {
+  admits,
+  bumpVersion,
+  compareCore,
+  isPreviewSpec,
+  isRegistrySpec,
+  parseVersion,
+  stableRange,
+  type Level,
+} from "./version.ts";
 
 /** One commit since the last stable tag, with the release level it asks for. */
 export interface Commit {
@@ -33,9 +42,11 @@ export const dependencyFields: readonly DependencyField[] = [
 ];
 
 /** The part of a `package.json` the release train reads. */
-export type Manifest = { name: string; version: string; engines?: { node?: string } } & Partial<
-  Record<DependencyField, Record<string, string>>
->;
+export type Manifest = {
+  name: string;
+  version: string;
+  engines?: { node?: string };
+} & Partial<Record<DependencyField, Record<string, string>>>;
 
 /** A module source of an `antelope.config.ts` or `antelope.test.ts` that loads a preview, such as a playground's. */
 export interface ConfigPin {
@@ -144,7 +155,14 @@ const headerPattern = /^([a-z]+)(?:\(([^()]*)\))?(!)?: (\S.*)$/;
 const breakingFooterPattern = /^BREAKING[ -]CHANGE:/m;
 const revertedCommitPattern = /^This reverts commit ([0-9a-f]{7,40})\b/gm;
 const revertedPullPattern = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)\s*$/gm;
-const patchTypes = new Set(["feat", "fix", "perf", "refactor", "types", "revert"]);
+const patchTypes = new Set([
+  "feat",
+  "fix",
+  "perf",
+  "refactor",
+  "types",
+  "revert",
+]);
 const workspacePrefix = "workspace:";
 
 interface Header {
@@ -157,7 +175,12 @@ interface Header {
 function parseHeader(subject: string): Header | null {
   const match = headerPattern.exec(subject);
   if (match === null) return null;
-  return { type: match[1] ?? "", scope: match[2] ?? "", breaking: match[3] === "!", description: match[4] ?? "" };
+  return {
+    type: match[1] ?? "",
+    scope: match[2] ?? "",
+    breaking: match[3] === "!",
+    description: match[4] ?? "",
+  };
 }
 
 /** The release level a commit message asks for, or null when it asks for none. */
@@ -176,11 +199,18 @@ export function revertedCommits(body: string, slug: string): Reverted[] {
   const pulls = [...body.matchAll(revertedPullPattern)]
     .filter((match) => match[1]?.toLowerCase() === slug.toLowerCase())
     .map((match) => ({ pull: Number(match[2]) }));
-  return [...[...body.matchAll(revertedCommitPattern)].map((match) => ({ sha: match[1] ?? "" })), ...pulls];
+  return [
+    ...[...body.matchAll(revertedCommitPattern)].map((match) => ({
+      sha: match[1] ?? "",
+    })),
+    ...pulls,
+  ];
 }
 
 function names(commit: Commit, reverted: Reverted): boolean {
-  return "sha" in reverted ? commit.sha.startsWith(reverted.sha) : commit.subject.endsWith(` (#${reverted.pull})`);
+  return "sha" in reverted
+    ? commit.sha.startsWith(reverted.sha)
+    : commit.subject.endsWith(` (#${reverted.pull})`);
 }
 
 /**
@@ -193,8 +223,13 @@ export function withoutReverts(commits: readonly Commit[]): Commit[] {
     if (cancelled.has(commit.sha)) return;
     const targets = commits
       .slice(index + 1)
-      .filter((older) => !cancelled.has(older.sha) && commit.reverts.some((reverted) => names(older, reverted)));
-    if (targets.length > 0) [commit, ...targets].forEach((reverting) => cancelled.add(reverting.sha));
+      .filter(
+        (older) =>
+          !cancelled.has(older.sha) &&
+          commit.reverts.some((reverted) => names(older, reverted)),
+      );
+    if (targets.length > 0)
+      [commit, ...targets].forEach((reverting) => cancelled.add(reverting.sha));
   });
   return commits.filter((commit) => !cancelled.has(commit.sha));
 }
@@ -207,16 +242,31 @@ interface Dependency {
 
 function dependenciesOf(manifest: Manifest): Dependency[] {
   return dependencyFields.flatMap((field) =>
-    Object.entries(manifest[field] ?? {}).map(([name, spec]) => ({ field, name, spec })),
+    Object.entries(manifest[field] ?? {}).map(([name, spec]) => ({
+      field,
+      name,
+      spec,
+    })),
   );
 }
 
-function edgesOf(source: PackageSource, targets: ReadonlySet<string>, runtimeOnly: boolean): string[] {
+function edgesOf(
+  source: PackageSource,
+  targets: ReadonlySet<string>,
+  runtimeOnly: boolean,
+): string[] {
   const manifestEdges = dependenciesOf(source.manifest)
-    .filter(({ field, spec }) => field !== "devDependencies" || (!runtimeOnly && isPreviewSpec(spec)))
+    .filter(
+      ({ field, spec }) =>
+        field !== "devDependencies" || (!runtimeOnly && isPreviewSpec(spec)),
+    )
     .map(({ name }) => name);
-  const configEdges = runtimeOnly ? [] : source.configPins.map(({ name }) => name);
-  return [...manifestEdges, ...configEdges].filter((name) => targets.has(name) && name !== source.manifest.name);
+  const configEdges = runtimeOnly
+    ? []
+    : source.configPins.map(({ name }) => name);
+  return [...manifestEdges, ...configEdges].filter(
+    (name) => targets.has(name) && name !== source.manifest.name,
+  );
 }
 
 /** Where Tarjan's walk first reached a package, and the lowest index reachable from it. */
@@ -225,7 +275,11 @@ interface Visit {
   low: number;
 }
 
-function components(sources: readonly PackageSource[], targets: ReadonlySet<string>, runtimeOnly: boolean): PackageSource[][] {
+function components(
+  sources: readonly PackageSource[],
+  targets: ReadonlySet<string>,
+  runtimeOnly: boolean,
+): PackageSource[][] {
   const members = new Set(sources.map((source) => source.manifest.name));
   const edges = new Map(
     sources.map((source) => [
@@ -248,7 +302,9 @@ function components(sources: readonly PackageSource[], targets: ReadonlySet<stri
     }
     if (node.low === node.index) {
       const members = new Set(stack.splice(stack.lastIndexOf(name)));
-      result.push(sources.filter((source) => members.has(source.manifest.name)));
+      result.push(
+        sources.filter((source) => members.has(source.manifest.name)),
+      );
     }
     return node;
   };
@@ -259,8 +315,15 @@ function components(sources: readonly PackageSource[], targets: ReadonlySet<stri
   return result;
 }
 
-function releaseOrder(sources: readonly PackageSource[], exclude: ReadonlySet<string>): PackageSource[][] {
-  const targets = new Set(sources.map((source) => source.manifest.name).filter((name) => !exclude.has(name)));
+function releaseOrder(
+  sources: readonly PackageSource[],
+  exclude: ReadonlySet<string>,
+): PackageSource[][] {
+  const targets = new Set(
+    sources
+      .map((source) => source.manifest.name)
+      .filter((name) => !exclude.has(name)),
+  );
   return components(sources, targets, false).flatMap((component) =>
     component.length === 1 ? [component] : components(component, targets, true),
   );
@@ -274,13 +337,21 @@ export function highestLevel(commits: readonly Commit[]): Level | null {
 }
 
 function series(words: readonly string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  return words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 
 function quietReason(source: PackageSource): string | null {
   const commits = [...source.commits, ...source.notes];
   if (commits.length === 0) return null;
-  const types = [...new Set(commits.map((commit) => parseHeader(commit.subject)?.type ?? "non-conventional"))].sort();
+  const types = [
+    ...new Set(
+      commits.map(
+        (commit) => parseHeader(commit.subject)?.type ?? "non-conventional",
+      ),
+    ),
+  ].sort();
   return `only ${series(types)} commits${source.stable === null ? "" : ` since ${source.stable}`}`;
 }
 
@@ -317,41 +388,71 @@ function packedRange(operator: string, version: string): string {
 }
 
 /** The version the plan gives a listed sibling: its planned release, or its stable release when it has none. */
-function siblingVersion(name: string, sibling: PackageSource, context: Resolution): VersionOutcome {
+function siblingVersion(
+  name: string,
+  sibling: PackageSource,
+  context: Resolution,
+): VersionOutcome {
   const planned = context.resolved.get(name);
-  if (planned === undefined && !context.exclude.has(name)) return { reason: "which releases after it" };
+  if (planned === undefined && !context.exclude.has(name))
+    return { reason: "which releases after it" };
   if (planned?.status === "refused") return { reason: "which is refused" };
   const version = planned?.status === "release" ? planned.to : sibling.stable;
   if (version === null) return { reason: "which has no stable release" };
   if (planned?.status !== "release" && sibling.manifest.version !== version) {
-    return { reason: `whose package.json holds ${sibling.manifest.version}, not its stable ${version}` };
+    return {
+      reason: `whose package.json holds ${sibling.manifest.version}, not its stable ${version}`,
+    };
   }
   return { version };
 }
 
-function resolveSibling(source: PackageSource, { field, name, spec }: Dependency, context: Resolution): SiblingOutcome {
+function resolveSibling(
+  source: PackageSource,
+  { field, name, spec }: Dependency,
+  context: Resolution,
+): SiblingOutcome {
   const range = spec.slice(workspacePrefix.length);
-  if (range !== "*" && range !== "^" && range !== "~") return { reason: "which is not workspace:*, workspace:^ or workspace:~" };
+  if (range !== "*" && range !== "^" && range !== "~")
+    return { reason: "which is not workspace:*, workspace:^ or workspace:~" };
   const sibling = context.listed.get(name);
-  if (sibling === undefined) return { reason: "which this train does not list" };
-  if (sibling.slug !== source.slug) return { reason: `which this train lists from ${sibling.slug}` };
+  if (sibling === undefined)
+    return { reason: "which this train does not list" };
+  if (sibling.slug !== source.slug)
+    return { reason: `which this train lists from ${sibling.slug}` };
   const outcome = siblingVersion(name, sibling, context);
   if ("reason" in outcome) return outcome;
   const { version } = outcome;
   const stableField = source.stableManifest?.[field];
-  const packed = stableField !== undefined && Object.hasOwn(stableField, name) && stableField[name] === spec && Object.hasOwn(source.stableSiblings, name) ? source.stableSiblings[name] : undefined;
-  const published = packed === undefined || admits(range, packed, version) ? null : packedRange(range, packed);
+  const packed =
+    stableField !== undefined &&
+    Object.hasOwn(stableField, name) &&
+    stableField[name] === spec &&
+    Object.hasOwn(source.stableSiblings, name)
+      ? source.stableSiblings[name]
+      : undefined;
+  const published =
+    packed === undefined || admits(range, packed, version)
+      ? null
+      : packedRange(range, packed);
   return { range: packedRange(range, version), published };
 }
 
-function resolvePin({ name, spec }: Pick<Dependency, "name" | "spec">, context: Resolution): PinOutcome {
+function resolvePin(
+  { name, spec }: Pick<Dependency, "name" | "spec">,
+  context: Resolution,
+): PinOutcome {
   const version = parseVersion(spec);
   if (version === null) return { reason: "which is not an exact version" };
-  const sha = commitIdentifierPattern.exec(version.prerelease?.split(".").at(-1) ?? "")?.[1];
+  const sha = commitIdentifierPattern.exec(
+    version.prerelease?.split(".").at(-1) ?? "",
+  )?.[1];
   if (sha === undefined) return { reason: "which names no commit" };
   const dependency = context.listed.get(name);
-  if (dependency === undefined) return { reason: "which this train does not list" };
-  if (context.exclude.has(name)) return { reason: "which is not in this release" };
+  if (dependency === undefined)
+    return { reason: "which this train does not list" };
+  if (context.exclude.has(name))
+    return { reason: "which is not in this release" };
   const planned = context.resolved.get(name);
   if (planned === undefined) return { reason: "which releases after it" };
   if (planned.status === "refused") return { reason: "which is refused" };
@@ -360,11 +461,19 @@ function resolvePin({ name, spec }: Pick<Dependency, "name" | "spec">, context: 
   const base = `${version.major}.${version.minor}.${version.patch}`;
   const older = compareCore(target, base) < 0;
   if (planned.status !== "release") {
-    if (context.contains(name, sha, "stable")) return { range: stableRange(target) };
-    return { reason: older ? `whose stable ${target} is older than ${base}` : `whose stable ${target} does not contain commit ${sha}` };
+    if (context.contains(name, sha, "stable"))
+      return { range: stableRange(target) };
+    return {
+      reason: older
+        ? `whose stable ${target} is older than ${base}`
+        : `whose stable ${target} does not contain commit ${sha}`,
+    };
   }
   if (older) return { reason: `whose stable ${target} is older than ${base}` };
-  if (!context.contains(name, sha, "head")) return { reason: `whose ${dependency.branch} does not contain commit ${sha}` };
+  if (!context.contains(name, sha, "head"))
+    return {
+      reason: `whose ${dependency.branch} does not contain commit ${sha}`,
+    };
   return { range: stableRange(target) };
 }
 
@@ -379,7 +488,10 @@ interface DependencyResolution {
   movesRuntimePin: boolean;
 }
 
-function resolveDependencies(source: PackageSource, context: Resolution): DependencyResolution {
+function resolveDependencies(
+  source: PackageSource,
+  context: Resolution,
+): DependencyResolution {
   const refusals = new Set<string>();
   const ranges: Record<string, string> = {};
   const kept: KeptPin[] = [];
@@ -390,19 +502,31 @@ function resolveDependencies(source: PackageSource, context: Resolution): Depend
     const { field, name, spec } = dependency;
     if (field !== "devDependencies" && spec.startsWith(workspacePrefix)) {
       const outcome = resolveSibling(source, dependency, context);
-      if ("reason" in outcome) refusals.add(`depends on ${name}@${spec}, ${outcome.reason}`);
+      if ("reason" in outcome)
+        refusals.add(`depends on ${name}@${spec}, ${outcome.reason}`);
       else {
         siblings.push({ name, spec, range: outcome.range });
-        if (outcome.published !== null) moves.push(`moves ${field} ${name} ${outcome.published} -> ${outcome.range}`);
+        if (outcome.published !== null)
+          moves.push(
+            `moves ${field} ${name} ${outcome.published} -> ${outcome.range}`,
+          );
       }
       continue;
     }
-    if (field !== "devDependencies" && name !== source.manifest.name && context.listed.get(name)?.slug === source.slug) {
-      refusals.add(`depends on ${name}@${spec}, a sibling of its workspace it must name as workspace:^`);
+    if (
+      field !== "devDependencies" &&
+      name !== source.manifest.name &&
+      context.listed.get(name)?.slug === source.slug
+    ) {
+      refusals.add(
+        `depends on ${name}@${spec}, a sibling of its workspace it must name as workspace:^`,
+      );
       continue;
     }
     if (field !== "devDependencies" && !isRegistrySpec(spec)) {
-      refusals.add(`depends on ${name}@${spec}, which is not a registry version range`);
+      refusals.add(
+        `depends on ${name}@${spec}, which is not a registry version range`,
+      );
       continue;
     }
     if (!isPreviewSpec(spec)) continue;
@@ -410,66 +534,134 @@ function resolveDependencies(source: PackageSource, context: Resolution): Depend
     if ("range" in outcome) {
       ranges[name] = outcome.range;
       movesRuntimePin ||= field !== "devDependencies";
-    } else if (field === "devDependencies") kept.push({ where: "devDependency", name, spec, reason: outcome.reason });
+    } else if (field === "devDependencies")
+      kept.push({ where: "devDependency", name, spec, reason: outcome.reason });
     else refusals.add(`depends on preview ${name}@${spec}, ${outcome.reason}`);
   }
   for (const pin of source.configPins) {
     const outcome = resolvePin(pin, context);
     if ("range" in outcome) ranges[pin.name] = outcome.range;
-    else kept.push({ where: pin.file, name: pin.name, spec: pin.spec, reason: outcome.reason });
+    else
+      kept.push({
+        where: pin.file,
+        name: pin.name,
+        spec: pin.spec,
+        reason: outcome.reason,
+      });
   }
   return { refusals, ranges, kept, siblings, moves, movesRuntimePin };
 }
 
 function resolveEntry(source: PackageSource, context: Resolution): Entry {
-  const { refusals, ranges, kept, siblings, moves, movesRuntimePin } = resolveDependencies(source, context);
-  if (refusals.size > 0) return { status: "refused", source, reasons: [...refusals] };
+  const { refusals, ranges, kept, siblings, moves, movesRuntimePin } =
+    resolveDependencies(source, context);
+  if (refusals.size > 0)
+    return { status: "refused", source, reasons: [...refusals] };
 
   const asked = highestLevel([...source.commits, ...source.notes]);
   const changes = dependencyChanges(source, ranges);
   const node = nodeFloors(source);
   const raised = raisedFloors(source);
-  const reasons = [...changes.filter(({ major }) => major || asked === null).map(({ line }) => line), ...node];
+  const reasons = [
+    ...changes
+      .filter(({ major }) => major || asked === null)
+      .map(({ line }) => line),
+    ...node,
+  ];
   if (asked === null) {
     const name = source.manifest.name;
-    const held = (context.awaited.get(name) ?? []).filter(({ sha }) => context.contains(name, sha, "head"));
-    reasons.push(...moves, ...new Set(held.map(({ dependent, spec }) => `${dependent} pins the preview ${spec}`)));
+    const held = (context.awaited.get(name) ?? []).filter(({ sha }) =>
+      context.contains(name, sha, "head"),
+    );
+    reasons.push(
+      ...moves,
+      ...new Set(
+        held.map(
+          ({ dependent, spec }) => `${dependent} pins the preview ${spec}`,
+        ),
+      ),
+    );
     if (movesRuntimePin) reasons.push("replaces preview pins");
   }
   reasons.push(...raised.map(({ line }) => line));
   if (asked === null && reasons.length === 0) {
-    return Object.keys(ranges).length === 0 ? { status: "unchanged", source, reason: quietReason(source) } : { status: "repin", source, ranges };
+    return Object.keys(ranges).length === 0
+      ? { status: "unchanged", source, reason: quietReason(source) }
+      : { status: "repin", source, ranges };
   }
   const breaking = raised.flatMap(({ refusal }) => refusal ?? []);
-  if (breaking.length > 0 && !context.coordinated.has(source.manifest.name)) return { status: "refused", source, reasons: breaking };
-  const level: Level = changes.some(({ major }) => major) || node.length > 0 || raised.length > 0 ? "minor" : (asked ?? "patch");
-  const to = source.stable === null ? source.manifest.version.replace(/-.*$/, "") : bumpVersion(source.stable, level);
-  return { status: "release", source, from: source.stable, to, level, reasons, ranges, kept, siblings };
+  if (breaking.length > 0 && !context.coordinated.has(source.manifest.name))
+    return { status: "refused", source, reasons: breaking };
+  const level: Level =
+    changes.some(({ major }) => major) || node.length > 0 || raised.length > 0
+      ? "minor"
+      : (asked ?? "patch");
+  const to =
+    source.stable === null
+      ? source.manifest.version.replace(/-.*$/, "")
+      : bumpVersion(source.stable, level);
+  return {
+    status: "release",
+    source,
+    from: source.stable,
+    to,
+    level,
+    reasons,
+    ranges,
+    kept,
+    siblings,
+  };
 }
 
-function awaitedPins(sources: readonly PackageSource[], listed: ReadonlyMap<string, PackageSource>, exclude: ReadonlySet<string>): Map<string, AwaitedPin[]> {
+function awaitedPins(
+  sources: readonly PackageSource[],
+  listed: ReadonlyMap<string, PackageSource>,
+  exclude: ReadonlySet<string>,
+): Map<string, AwaitedPin[]> {
   const awaited = new Map<string, AwaitedPin[]>();
   for (const source of sources) {
     if (exclude.has(source.manifest.name)) continue;
     for (const { field, name, spec } of dependenciesOf(source.manifest)) {
       const dependency = listed.get(name);
       const version = parseVersion(spec);
-      const sha = commitIdentifierPattern.exec(version?.prerelease?.split(".").at(-1) ?? "")?.[1];
-      if (field === "devDependencies" || dependency === undefined || name === source.manifest.name || version === null || sha === undefined) continue;
-      if (dependency.commits.length === 0 && dependency.notes.length === 0) continue;
+      const sha = commitIdentifierPattern.exec(
+        version?.prerelease?.split(".").at(-1) ?? "",
+      )?.[1];
+      if (
+        field === "devDependencies" ||
+        dependency === undefined ||
+        name === source.manifest.name ||
+        version === null ||
+        sha === undefined
+      )
+        continue;
+      if (dependency.commits.length === 0 && dependency.notes.length === 0)
+        continue;
       const base = `${version.major}.${version.minor}.${version.patch}`;
-      if (dependency.stable !== null && compareCore(base, dependency.stable) <= 0) continue;
-      awaited.set(name, [...(awaited.get(name) ?? []), { dependent: source.manifest.name, spec, sha }]);
+      if (
+        dependency.stable !== null &&
+        compareCore(base, dependency.stable) <= 0
+      )
+        continue;
+      awaited.set(name, [
+        ...(awaited.get(name) ?? []),
+        { dependent: source.manifest.name, spec, sha },
+      ]);
     }
   }
   return awaited;
 }
 
 /** Computes the release plan of the sources: one entry per package, dependencies first. */
-export function computePlan(sources: readonly PackageSource[], options: PlanOptions): Plan {
+export function computePlan(
+  sources: readonly PackageSource[],
+  options: PlanOptions,
+): Plan {
   const exclude = new Set(options.exclude);
   const resolved = new Map<string, Entry>();
-  const listed = new Map(sources.map((source) => [source.manifest.name, source]));
+  const listed = new Map(
+    sources.map((source) => [source.manifest.name, source]),
+  );
   const context: Resolution = {
     listed,
     exclude,
@@ -498,7 +690,10 @@ export function computePlan(sources: readonly PackageSource[], options: PlanOpti
 }
 
 function location(source: PackageSource): string {
-  const place = source.directory === "." ? source.slug : `${source.slug}:${source.directory}`;
+  const place =
+    source.directory === "."
+      ? source.slug
+      : `${source.slug}:${source.directory}`;
   return `${place}@${source.head.slice(0, 7)}`;
 }
 
@@ -518,7 +713,9 @@ function rangeLines(entry: Run): string[] {
   return Object.entries(entry.ranges).flatMap(([name, range]) => {
     const spec = specOf(manifest, name);
     if (spec !== "") return [`     ${name} ${spec} -> ${range}`];
-    return configPins.filter((pin) => pin.name === name).map((pin) => `     ${name} ${pin.spec} -> ${range} in ${pin.file}`);
+    return configPins
+      .filter((pin) => pin.name === name)
+      .map((pin) => `     ${name} ${pin.spec} -> ${range} in ${pin.file}`);
   });
 }
 
@@ -544,17 +741,26 @@ function renderEntry(entry: Entry, position: number): string[] {
       .map((commit) => `     ${commit.subject}`),
     ...entry.reasons.map((reason) => `     ${reason}`),
     ...rangeLines(entry),
-    ...entry.siblings.map(({ name, spec, range }) => `     ${name} ${spec} -> ${range}`),
-    ...entry.kept.map(({ where, name, spec, reason }) => `     keeps ${where} ${name}@${spec}, ${reason}`),
+    ...entry.siblings.map(
+      ({ name, spec, range }) => `     ${name} ${spec} -> ${range}`,
+    ),
+    ...entry.kept.map(
+      ({ where, name, spec, reason }) =>
+        `     keeps ${where} ${name}@${spec}, ${reason}`,
+    ),
   ];
 }
 
 /** Renders a plan as the plain text an operator reads before saying go. */
 export function renderPlan(plan: Plan): string {
   const numbered = plan.entries.filter(
-    (entry) => entry.status === "release" || entry.status === "repin" || entry.status === "refused",
+    (entry) =>
+      entry.status === "release" ||
+      entry.status === "repin" ||
+      entry.status === "refused",
   );
-  const count = (status: Entry["status"]): number => numbered.filter((entry) => entry.status === status).length;
+  const count = (status: Entry["status"]): number =>
+    numbered.filter((entry) => entry.status === status).length;
   const counts = [
     count("release") > 0 ? `${count("release")} to release` : "",
     count("repin") > 0 ? `${count("repin")} to repin` : "",
@@ -574,7 +780,9 @@ export function renderPlan(plan: Plan): string {
     .map((entry) => entry.source.manifest.name)
     .join(", ");
   const quiet = plan.entries.flatMap((entry) =>
-    entry.status === "unchanged" && entry.reason !== null ? [`Unchanged: ${entry.source.manifest.name}, ${entry.reason}`] : [],
+    entry.status === "unchanged" && entry.reason !== null
+      ? [`Unchanged: ${entry.source.manifest.name}, ${entry.reason}`]
+      : [],
   );
   const excluded = names("excluded");
   return [

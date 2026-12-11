@@ -1,19 +1,46 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { commitLevel, renderPlan, revertedCommits, withoutReverts, type Commit, type Manifest, type PackageSource } from "./plan.ts";
+import {
+  commitLevel,
+  renderPlan,
+  revertedCommits,
+  withoutReverts,
+  type Commit,
+  type Manifest,
+  type PackageSource,
+} from "./plan.ts";
 import { nonRegistrySpecs, registrySpecs } from "./registry-specs.ts";
 import { isRegistrySpec } from "./version.ts";
 import { readText } from "./helpers/read.ts";
-import { at, commit, dmsDatabase, entry, interfaceDatabase, mongodb, names, plan, source } from "./helpers/plan-sources.ts";
+import {
+  at,
+  commit,
+  dmsDatabase,
+  entry,
+  interfaceDatabase,
+  mongodb,
+  names,
+  plan,
+  source,
+} from "./helpers/plan-sources.ts";
 
 function registerWorkspaceSpecTests(): void {
   test("refuses a runtime dependency that does not resolve from the registry, and lets a devDependency one through", () => {
-    const local = source("mongodb", "1.8.6", ["fix(database): use the local interface"], {
-      dependencies: { "@antelopejs/interface-database": "file:../interface-database" },
-      peerDependencies: { "@antelopejs/core": "catalog:" },
-      optionalDependencies: { "@antelopejs/x": "github:AntelopeJS/x#next" },
-      devDependencies: { "@antelopejs/tooling-configs": "link:../tooling-configs" },
-    });
+    const local = source(
+      "mongodb",
+      "1.8.6",
+      ["fix(database): use the local interface"],
+      {
+        dependencies: {
+          "@antelopejs/interface-database": "file:../interface-database",
+        },
+        peerDependencies: { "@antelopejs/core": "catalog:" },
+        optionalDependencies: { "@antelopejs/x": "github:AntelopeJS/x#next" },
+        devDependencies: {
+          "@antelopejs/tooling-configs": "link:../tooling-configs",
+        },
+      },
+    );
     assert.deepEqual(entry(plan([local]).entries, "mongodb"), {
       status: "refused",
       source: local,
@@ -26,18 +53,33 @@ function registerWorkspaceSpecTests(): void {
   });
 
   test("lists a package after the workspace siblings it depends on, with the range pnpm packs each spec to", () => {
-    const sibling = { ...source("interface-dms-saas", "0.10.0", ["feat!: rename the plans"]), slug: "AntelopeJS/dms-saas", directory: "packages/interface-dms-saas" };
-    const quiet = { ...source("interface-dms-core", "0.3.1", []), slug: "AntelopeJS/dms-saas", directory: "packages/interface-dms-core" };
+    const sibling = {
+      ...source("interface-dms-saas", "0.10.0", ["feat!: rename the plans"]),
+      slug: "AntelopeJS/dms-saas",
+      directory: "packages/interface-dms-saas",
+    };
+    const quiet = {
+      ...source("interface-dms-core", "0.3.1", []),
+      slug: "AntelopeJS/dms-saas",
+      directory: "packages/interface-dms-core",
+    };
     const saas = {
       ...source("dms-saas", "0.12.1", ["fix: x"], {
-        dependencies: { "@antelopejs/interface-dms-saas": "workspace:^", "@antelopejs/interface-dms-core": "workspace:~" },
+        dependencies: {
+          "@antelopejs/interface-dms-saas": "workspace:^",
+          "@antelopejs/interface-dms-core": "workspace:~",
+        },
         peerDependencies: { "@antelopejs/interface-dms-saas": "workspace:*" },
       }),
       slug: "AntelopeJS/dms-saas",
       directory: "packages/dms-saas",
     };
     const { entries } = plan([saas, sibling, quiet]);
-    assert.deepEqual(names(entries), ["interface-dms-saas", "interface-dms-core", "dms-saas"]);
+    assert.deepEqual(names(entries), [
+      "interface-dms-saas",
+      "interface-dms-core",
+      "dms-saas",
+    ]);
     assert.deepEqual(entry(entries, "dms-saas"), {
       status: "release",
       source: saas,
@@ -48,9 +90,21 @@ function registerWorkspaceSpecTests(): void {
       ranges: {},
       kept: [],
       siblings: [
-        { name: "@antelopejs/interface-dms-saas", spec: "workspace:^", range: "^0.11.0" },
-        { name: "@antelopejs/interface-dms-core", spec: "workspace:~", range: "~0.3.1" },
-        { name: "@antelopejs/interface-dms-saas", spec: "workspace:*", range: "0.11.0" },
+        {
+          name: "@antelopejs/interface-dms-saas",
+          spec: "workspace:^",
+          range: "^0.11.0",
+        },
+        {
+          name: "@antelopejs/interface-dms-core",
+          spec: "workspace:~",
+          range: "~0.3.1",
+        },
+        {
+          name: "@antelopejs/interface-dms-saas",
+          spec: "workspace:*",
+          range: "0.11.0",
+        },
       ],
     });
     assert.ok(
@@ -67,20 +121,47 @@ function registerWorkspaceSpecTests(): void {
   });
 
   test("a tooling-only cycle plans a patch when a sibling's release moves the range a workspace spec packs to out of the published one", () => {
-    const inRepo = (name: string, stable: string, subjects: string[], fields: Partial<Manifest> = {}) => ({
+    const inRepo = (
+      name: string,
+      stable: string,
+      subjects: string[],
+      fields: Partial<Manifest> = {},
+    ) => ({
       ...source(name, stable, subjects, fields),
       slug: "AntelopeJS/dms-saas",
       directory: `packages/${name}`,
     });
-    const dependent = (dependencies: Record<string, string>, packed = "0.10.0") => ({
-      ...inRepo("dms-saas", "0.12.1", ["build: move to 0.8"], { dependencies, peerDependencies: dependencies }),
+    const dependent = (
+      dependencies: Record<string, string>,
+      packed = "0.10.0",
+    ) => ({
+      ...inRepo("dms-saas", "0.12.1", ["build: move to 0.8"], {
+        dependencies,
+        peerDependencies: dependencies,
+      }),
       stableSiblings: { "@antelopejs/interface-dms-saas": packed },
     });
-    const minor = inRepo("interface-dms-saas", "0.10.0", ["feat!: rename the plans"]);
+    const minor = inRepo("interface-dms-saas", "0.10.0", [
+      "feat!: rename the plans",
+    ]);
     const patch = inRepo("interface-dms-saas", "0.10.0", ["fix: x"]);
-    const quiet = inRepo("interface-dms-saas", "0.10.0", ["build: move to 0.8"]);
-    const reasons = (sibling: PackageSource, spec: string): string[] | string => {
-      const found = entry(plan([dependent({ "@antelopejs/interface-dms-saas": spec }, sibling.stable ?? ""), sibling]).entries, "dms-saas");
+    const quiet = inRepo("interface-dms-saas", "0.10.0", [
+      "build: move to 0.8",
+    ]);
+    const reasons = (
+      sibling: PackageSource,
+      spec: string,
+    ): string[] | string => {
+      const found = entry(
+        plan([
+          dependent(
+            { "@antelopejs/interface-dms-saas": spec },
+            sibling.stable ?? "",
+          ),
+          sibling,
+        ]).entries,
+        "dms-saas",
+      );
       return found.status === "release" ? found.reasons : found.status;
     };
     assert.deepEqual(reasons(minor, "workspace:^"), [
@@ -98,10 +179,24 @@ function registerWorkspaceSpecTests(): void {
     assert.equal(reasons(patch, "workspace:^"), "unchanged");
     assert.equal(reasons(patch, "workspace:~"), "unchanged");
     assert.equal(reasons(quiet, "workspace:*"), "unchanged");
-    assert.equal(reasons(inRepo("interface-dms-saas", "1.2.0", ["feat!: rename the plans"]), "workspace:^"), "unchanged");
-    const changed = (stableDependencies: Record<string, string>): string[] | string => {
+    assert.equal(
+      reasons(
+        inRepo("interface-dms-saas", "1.2.0", ["feat!: rename the plans"]),
+        "workspace:^",
+      ),
+      "unchanged",
+    );
+    const changed = (
+      stableDependencies: Record<string, string>,
+    ): string[] | string => {
       const moved = {
-        ...source("dms-saas", "0.12.1", ["build: move to 0.8"], { dependencies: { "@antelopejs/interface-dms-saas": "workspace:^" } }, { dependencies: stableDependencies }),
+        ...source(
+          "dms-saas",
+          "0.12.1",
+          ["build: move to 0.8"],
+          { dependencies: { "@antelopejs/interface-dms-saas": "workspace:^" } },
+          { dependencies: stableDependencies },
+        ),
         slug: "AntelopeJS/dms-saas",
         directory: "packages/dms-saas",
         stableSiblings: { "@antelopejs/interface-dms-saas": "0.10.0" },
@@ -109,29 +204,60 @@ function registerWorkspaceSpecTests(): void {
       const found = entry(plan([moved, minor]).entries, "dms-saas");
       return found.status === "release" ? found.reasons : found.status;
     };
-    assert.deepEqual(changed({}), ["adds dependencies @antelopejs/interface-dms-saas@workspace:^"]);
-    assert.deepEqual(changed({ "@antelopejs/interface-dms-saas": "workspace:~" }), [
-      "moves dependencies @antelopejs/interface-dms-saas workspace:~ -> workspace:^",
+    assert.deepEqual(changed({}), [
+      "adds dependencies @antelopejs/interface-dms-saas@workspace:^",
     ]);
-    const inherited = { ...inRepo("prototype", "0.10.0", ["feat!: x"]), manifest: { name: "constructor", version: "0.10.0" } };
-    const named = { ...inRepo("named", "0.12.1", ["build: x"], { dependencies: { constructor: "workspace:^" } }), stableSiblings: {} };
-    const unread = plan([named, inherited]).entries.find((candidate) => candidate.source === named);
+    assert.deepEqual(
+      changed({ "@antelopejs/interface-dms-saas": "workspace:~" }),
+      [
+        "moves dependencies @antelopejs/interface-dms-saas workspace:~ -> workspace:^",
+      ],
+    );
+    const inherited = {
+      ...inRepo("prototype", "0.10.0", ["feat!: x"]),
+      manifest: { name: "constructor", version: "0.10.0" },
+    };
+    const named = {
+      ...inRepo("named", "0.12.1", ["build: x"], {
+        dependencies: { constructor: "workspace:^" },
+      }),
+      stableSiblings: {},
+    };
+    const unread = plan([named, inherited]).entries.find(
+      (candidate) => candidate.source === named,
+    );
     assert.equal(unread?.status, "unchanged");
-    const found = entry(plan([dependent({ "@antelopejs/interface-dms-saas": "workspace:^" }), minor]).entries, "dms-saas");
-    assert.deepEqual(found.status === "release" && [found.to, found.level], ["0.12.2", "patch"]);
+    const found = entry(
+      plan([
+        dependent({ "@antelopejs/interface-dms-saas": "workspace:^" }),
+        minor,
+      ]).entries,
+      "dms-saas",
+    );
+    assert.deepEqual(found.status === "release" && [found.to, found.level], [
+      "0.12.2",
+      "patch",
+    ]);
   });
 }
 
 function registerWorkspaceRefusalTests(): void {
   test("refuses a workspace spec on a sibling the plan cannot pack to a version npm holds", () => {
-    const inRepo = (name: string, stable: string | null, subjects: string[], fields: Partial<Manifest> = {}) => ({
+    const inRepo = (
+      name: string,
+      stable: string | null,
+      subjects: string[],
+      fields: Partial<Manifest> = {},
+    ) => ({
       ...source(name, stable, subjects, fields),
       slug: "AntelopeJS/dms-saas",
       directory: `packages/${name}`,
     });
     const unreleased = inRepo("fresh", null, []);
     const excluded = inRepo("left", "0.2.0", ["fix: y"]);
-    const refused = inRepo("broken", "0.1.0", ["fix: z"], { dependencies: { "@antelopejs/a": "file:../a" } });
+    const refused = inRepo("broken", "0.1.0", ["fix: z"], {
+      dependencies: { "@antelopejs/a": "file:../a" },
+    });
     const bumped = inRepo("bumped", "0.4.0", [], { version: "0.5.0" });
     const elsewhere = source("other", "1.0.0", []);
     const saas = inRepo("dms-saas", "0.12.1", ["fix: x"], {
@@ -147,7 +273,10 @@ function registerWorkspaceRefusalTests(): void {
         "@antelopejs/range": "workspace:^0.10.0",
       },
     });
-    const { entries } = plan([saas, unreleased, excluded, refused, bumped, elsewhere], ["@antelopejs/left"]);
+    const { entries } = plan(
+      [saas, unreleased, excluded, refused, bumped, elsewhere],
+      ["@antelopejs/left"],
+    );
     assert.deepEqual(entry(entries, "dms-saas"), {
       status: "refused",
       source: saas,
@@ -167,16 +296,28 @@ function registerWorkspaceRefusalTests(): void {
   });
 
   test("refuses a runtime spec on a workspace sibling that is not workspace:, and names workspace:^", () => {
-    const inRepo = (name: string, stable: string, subjects: string[], fields: Partial<Manifest> = {}) => ({
+    const inRepo = (
+      name: string,
+      stable: string,
+      subjects: string[],
+      fields: Partial<Manifest> = {},
+    ) => ({
       ...source(name, stable, subjects, fields),
       slug: "AntelopeJS/dms-media",
       directory: `packages/${name}`,
     });
-    const sibling = inRepo("interface-dms-media", "0.4.0", ["feat!: rename the folders"]);
+    const sibling = inRepo("interface-dms-media", "0.4.0", [
+      "feat!: rename the folders",
+    ]);
     const elsewhere = source("interface-database", "0.5.0", []);
     const media = inRepo("dms-media", "0.9.0", ["fix: x"], {
-      dependencies: { "@antelopejs/interface-dms-media": ">=0.4.0 <0.5.0", "@antelopejs/interface-database": ">=0.5.0 <0.6.0" },
-      peerDependencies: { "@antelopejs/interface-dms-media": "0.4.1-next.2.gabc1234" },
+      dependencies: {
+        "@antelopejs/interface-dms-media": ">=0.4.0 <0.5.0",
+        "@antelopejs/interface-database": ">=0.5.0 <0.6.0",
+      },
+      peerDependencies: {
+        "@antelopejs/interface-dms-media": "0.4.1-next.2.gabc1234",
+      },
       devDependencies: { "@antelopejs/interface-dms-media": "^0.4.0" },
     });
     const { entries } = plan([media, sibling, elsewhere]);
@@ -200,14 +341,20 @@ function registerWorkspaceRefusalTests(): void {
 
   test("orders dependencies before their dependents whatever the input order", () => {
     const { entries } = plan([dmsDatabase, mongodb, interfaceDatabase]);
-    assert.deepEqual(names(entries), ["interface-database", "mongodb", "dms-database"]);
+    assert.deepEqual(names(entries), [
+      "interface-database",
+      "mongodb",
+      "dms-database",
+    ]);
   });
 
   test("bumps a breaking change to the next minor and anything else to the next patch", () => {
     const { entries } = plan([interfaceDatabase, mongodb, dmsDatabase]);
     assert.deepEqual(
       entries.map((candidate) =>
-        candidate.status === "release" ? [candidate.from, candidate.to, candidate.level] : candidate.status,
+        candidate.status === "release"
+          ? [candidate.from, candidate.to, candidate.level]
+          : candidate.status,
       ),
       [
         ["0.4.2", "0.5.0", "minor"],
@@ -219,9 +366,13 @@ function registerWorkspaceRefusalTests(): void {
 
   test("never bumps the major, and a first release ships the manifest version", () => {
     const stable = source("core", "1.8.6", ["feat!: break everything"]);
-    const fresh = source("fresh", null, ["feat: start"], { version: "0.2.0-next.1.gabc1234" });
+    const fresh = source("fresh", null, ["feat: start"], {
+      version: "0.2.0-next.1.gabc1234",
+    });
     const versions = plan([stable, fresh]).entries.map((candidate) =>
-      candidate.status === "release" ? [candidate.from, candidate.to] : candidate.status,
+      candidate.status === "release"
+        ? [candidate.from, candidate.to]
+        : candidate.status,
     );
     assert.deepEqual(versions, [
       ["1.8.6", "1.9.0"],
@@ -233,31 +384,61 @@ function registerWorkspaceRefusalTests(): void {
     const { entries } = plan([interfaceDatabase, mongodb, dmsDatabase]);
     const mongo = entry(entries, "mongodb");
     const dms = entry(entries, "dms-database");
-    assert.equal(mongo.status === "release" && mongo.ranges["@antelopejs/interface-database"], ">=0.5.0 <0.6.0");
-    assert.equal(dms.status === "release" && dms.ranges["@antelopejs/mongodb"], ">=1.8.7 <1.9.0");
+    assert.equal(
+      mongo.status === "release" &&
+        mongo.ranges["@antelopejs/interface-database"],
+      ">=0.5.0 <0.6.0",
+    );
+    assert.equal(
+      dms.status === "release" && dms.ranges["@antelopejs/mongodb"],
+      ">=1.8.7 <1.9.0",
+    );
   });
 }
 
 describe("commitLevel", () => {
   test("a breaking change is a minor, any other releasable type a patch", () => {
     assert.equal(commitLevel("feat(query)!: drop the cursor", ""), "minor");
-    assert.equal(commitLevel("fix: x", "Details.\n\nBREAKING CHANGE: the cursor is gone"), "minor");
-    assert.equal(commitLevel("refactor: x", "BREAKING-CHANGE: renamed"), "minor");
+    assert.equal(
+      commitLevel("fix: x", "Details.\n\nBREAKING CHANGE: the cursor is gone"),
+      "minor",
+    );
+    assert.equal(
+      commitLevel("refactor: x", "BREAKING-CHANGE: renamed"),
+      "minor",
+    );
     for (const type of ["feat", "fix", "perf", "refactor", "types", "revert"]) {
       assert.equal(commitLevel(`${type}(scope): x`, ""), "patch", type);
     }
   });
 
   test("the pull request title check accepts a revert, which releases a patch", () => {
-    const workflow = readText(new URL("../../.github/workflows/ci-node.yml", import.meta.url));
+    const workflow = readText(
+      new URL("../../.github/workflows/ci-node.yml", import.meta.url),
+    );
     const pattern = /pattern='([^']+)'/.exec(workflow)?.[1];
     assert.ok(pattern, "ci-node.yml has a title pattern");
-    assert.match("revert(builder): restore the sample rows", new RegExp(pattern));
-    assert.equal(commitLevel("revert(builder): restore the sample rows", ""), "patch");
+    assert.match(
+      "revert(builder): restore the sample rows",
+      new RegExp(pattern),
+    );
+    assert.equal(
+      commitLevel("revert(builder): restore the sample rows", ""),
+      "patch",
+    );
   });
 
   test("tooling types, unparsed subjects and merges release nothing", () => {
-    for (const subject of ["build: x", "ci(release): x", "chore: x", "test: x", "docs: x", "style: x", "Update README", "Merge pull request #12 from a/b"]) {
+    for (const subject of [
+      "build: x",
+      "ci(release): x",
+      "chore: x",
+      "test: x",
+      "docs: x",
+      "style: x",
+      "Update README",
+      "Merge pull request #12 from a/b",
+    ]) {
       assert.equal(commitLevel(subject, ""), null, subject);
     }
   });
@@ -266,9 +447,19 @@ describe("commitLevel", () => {
 describe("withoutReverts", () => {
   const breaking = commit("refactor(builder)!: remove the sample rows (#1093)");
   const fix = commit("fix(builder): close the cursor (#1094)");
-  const restore = commit("refactor(builder): restore the sample rows (#1098)", "", [{ sha: breaking.sha }]);
+  const restore = commit(
+    "refactor(builder): restore the sample rows (#1098)",
+    "",
+    [{ sha: breaking.sha }],
+  );
   const levelOf = (commits: Commit[]) => {
-    const found = plan([{ ...source("builder", "0.5.2", []), commits: withoutReverts(commits), notes: withoutReverts(commits) }]).entries[0];
+    const found = plan([
+      {
+        ...source("builder", "0.5.2", []),
+        commits: withoutReverts(commits),
+        notes: withoutReverts(commits),
+      },
+    ]).entries[0];
     return found?.status === "release" ? found.level : found?.status;
   };
 
@@ -280,51 +471,93 @@ describe("withoutReverts", () => {
 
   test("a revert that names two commits cancels both", () => {
     const other = commit("feat(builder)!: drop the cursor (#1095)");
-    const both = commit("revert: restore the rows and the cursor (#1099)", "", [{ sha: breaking.sha }, { sha: other.sha }]);
+    const both = commit("revert: restore the rows and the cursor (#1099)", "", [
+      { sha: breaking.sha },
+      { sha: other.sha },
+    ]);
     assert.deepEqual(withoutReverts([both, other, fix, breaking]), [fix]);
   });
 
   test("an abbreviated SHA names the commit it reverts", () => {
-    const short = commit("revert: remove the sample rows", "", [{ sha: breaking.sha.slice(0, 9) }]);
+    const short = commit("revert: remove the sample rows", "", [
+      { sha: breaking.sha.slice(0, 9) },
+    ]);
     assert.deepEqual(withoutReverts([short, fix, breaking]), [fix]);
   });
 
   test("a pull request number names the squash commit whose subject ends with it", () => {
-    const byPull = commit("refactor(builder): restore the sample rows (#1098)", "", [{ pull: 1093 }]);
+    const byPull = commit(
+      "refactor(builder): restore the sample rows (#1098)",
+      "",
+      [{ pull: 1093 }],
+    );
     assert.deepEqual(withoutReverts([byPull, fix, breaking]), [fix]);
-    assert.deepEqual(withoutReverts([commit("revert: x", "", [{ pull: 109 }]), breaking]).length, 2);
+    assert.deepEqual(
+      withoutReverts([commit("revert: x", "", [{ pull: 109 }]), breaking])
+        .length,
+      2,
+    );
   });
 
   test("a revert of a commit older than the range counts as a change", () => {
-    const older = commit("revert: drop the cursor", "", [{ sha: "0123456789abcdef0123456789abcdef01234567" }]);
+    const older = commit("revert: drop the cursor", "", [
+      { sha: "0123456789abcdef0123456789abcdef01234567" },
+    ]);
     assert.deepEqual(withoutReverts([older]), [older]);
     assert.equal(levelOf([older]), "patch");
   });
 
   test("a revert of a revert cancels that revert and leaves the first commit", () => {
-    const again = commit("refactor(builder)!: remove the sample rows again (#1100)", "", [{ sha: restore.sha }]);
-    assert.deepEqual(withoutReverts([again, restore, fix, breaking]), [fix, breaking]);
+    const again = commit(
+      "refactor(builder)!: remove the sample rows again (#1100)",
+      "",
+      [{ sha: restore.sha }],
+    );
+    assert.deepEqual(withoutReverts([again, restore, fix, breaking]), [
+      fix,
+      breaking,
+    ]);
     assert.equal(levelOf([again, restore, fix, breaking]), "minor");
   });
 
   test("reads the commits a message reverts from git's line and from a reference to a pull request of the same repository", () => {
-    const body = "Restores it.\n\nThis reverts commit daa3203f4.\nReverts antelopejs/DMS#1093\nReverts AntelopeJS/other#7";
-    assert.deepEqual(revertedCommits(body, "AntelopeJS/dms"), [{ sha: "daa3203f4" }, { pull: 1093 }]);
-    assert.deepEqual(revertedCommits("Mentions This reverts commit daa3203f4 inline.", "AntelopeJS/dms"), []);
+    const body =
+      "Restores it.\n\nThis reverts commit daa3203f4.\nReverts antelopejs/DMS#1093\nReverts AntelopeJS/other#7";
+    assert.deepEqual(revertedCommits(body, "AntelopeJS/dms"), [
+      { sha: "daa3203f4" },
+      { pull: 1093 },
+    ]);
+    assert.deepEqual(
+      revertedCommits(
+        "Mentions This reverts commit daa3203f4 inline.",
+        "AntelopeJS/dms",
+      ),
+      [],
+    );
   });
 });
 
 describe("isRegistrySpec", () => {
   test("accepts a semver range or an npm alias to one, and nothing that resolves outside the registry", () => {
-    for (const spec of registrySpecs) assert.equal(isRegistrySpec(spec), true, spec);
-    for (const spec of nonRegistrySpecs) assert.equal(isRegistrySpec(spec), false, spec);
+    for (const spec of registrySpecs)
+      assert.equal(isRegistrySpec(spec), true, spec);
+    for (const spec of nonRegistrySpecs)
+      assert.equal(isRegistrySpec(spec), false, spec);
   });
 
-  test("refuses a long run of comparators and spaces in linear time", { timeout: 2000 }, () => {
-    assert.equal(isRegistrySpec(`${Array.from({ length: 40 }, () => "1").join("      ")}!`), false);
-  });
+  test(
+    "refuses a long run of comparators and spaces in linear time",
+    { timeout: 2000 },
+    () => {
+      assert.equal(
+        isRegistrySpec(
+          `${Array.from({ length: 40 }, () => "1").join("      ")}!`,
+        ),
+        false,
+      );
+    },
+  );
 });
-
 
 describe("computePlan", () => {
   registerWorkspaceSpecTests();
@@ -336,12 +569,22 @@ describe("renderPlan", () => {
     const dms = source("dms-database", "0.5.3", ["fix: x"], {
       dependencies: { "@antelopejs/x": "0.2.0-next.3.gabc1234" },
     });
-    const nested = { ...source("dms-automation", "0.11.1", ["perf: faster"]), slug: "AntelopeJS/dms", directory: "packages/automation" };
+    const nested = {
+      ...source("dms-automation", "0.11.1", ["perf: faster"]),
+      slug: "AntelopeJS/dms",
+      directory: "packages/automation",
+    };
     const text = renderPlan(
       plan(
         [
           interfaceDatabase,
-          { ...mongodb, notes: [commit("fix(database): close the change feed"), commit("chore: tidy")] },
+          {
+            ...mongodb,
+            notes: [
+              commit("fix(database): close the change feed"),
+              commit("chore: tidy"),
+            ],
+          },
           dms,
           nested,
           source("foo", "1.0.0", ["test: x"]),

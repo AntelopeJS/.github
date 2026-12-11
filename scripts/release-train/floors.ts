@@ -1,11 +1,19 @@
 import type { PackageSource } from "./plan.ts";
-import { compareCore, isPreviewSpec, rangeFloor, requireVersion } from "./version.ts";
+import {
+  compareCore,
+  isPreviewSpec,
+  rangeFloor,
+  requireVersion,
+} from "./version.ts";
 
 /** A `package.json` field whose ranges on other `@antelopejs` packages a consumer must provide. */
 export type RequirementField = "engines" | "peerDependencies";
 
 /** The fields a {@link Requirement} comes from. */
-export const requirementFields: readonly RequirementField[] = ["engines", "peerDependencies"];
+export const requirementFields: readonly RequirementField[] = [
+  "engines",
+  "peerDependencies",
+];
 
 /** A range a package.json of a package declares on another `@antelopejs` package, which its consumer must provide. */
 export interface Requirement {
@@ -39,19 +47,31 @@ export function floorOf(spec: string): string | null {
 }
 
 function raisedRequirements(source: PackageSource): Raise[] {
-  const stable = new Map(source.stableRequirements.map((requirement) => [requirementKey(requirement), requirement.spec]));
+  const stable = new Map(
+    source.stableRequirements.map((requirement) => [
+      requirementKey(requirement),
+      requirement.spec,
+    ]),
+  );
   return source.requirements.flatMap((requirement): Raise[] => {
     const floor = floorOf(requirement.spec);
     const spec = stable.get(requirementKey(requirement));
     if (floor === null) return [];
     if (spec === undefined) return [{ requirement, floor, before: null }];
     const before = floorOf(spec);
-    return before === null || compareCore(floor, before) <= 0 ? [] : [{ requirement, floor, before: { spec, floor: before } }];
+    return before === null || compareCore(floor, before) <= 0
+      ? []
+      : [{ requirement, floor, before: { spec, floor: before } }];
   });
 }
 
-function raiseLine({ requirement: { file, field, name, spec }, floor, before }: Raise): string {
-  if (before === null) return `adds ${field === "engines" ? "an" : "a"} ${field} floor on ${name} in ${file} at ${floor} (${spec})`;
+function raiseLine({
+  requirement: { file, field, name, spec },
+  floor,
+  before,
+}: Raise): string {
+  if (before === null)
+    return `adds ${field === "engines" ? "an" : "a"} ${field} floor on ${name} in ${file} at ${floor} (${spec})`;
   return `raises the ${field} floor on ${name} in ${file} from ${before.floor} to ${floor} (${before.spec} -> ${spec})`;
 }
 
