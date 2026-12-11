@@ -1,13 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { isList, isNumber, isObject, isText, parseJson, type Json } from "../ci-metrics/json.ts";
-import { HELD_REPOSITORIES, moveOf, parsePull, tickRebase, type Disarm, type RenovatePull } from "./renovate-sweep.ts";
+import { EJECTED_LABEL, EJECTED_LABEL_DESCRIPTION, HELD_REPOSITORIES, isEjected, moveOf, parsePull, tickRebase, type Disarm, type RenovatePull } from "./renovate-sweep.ts";
 
 const usage = `usage: node scripts/module-locks/renovate-sweep-main.ts <organisation> [--dry-run]
 
 Re-arms auto-merge on each green Renovate pull request of the organisation that the merge queue removed, that closing
 turned auto-merge off on, or that nothing ever armed while its body says Renovate automerges it, unless the queue removed
-its head: it ticks Renovate's rebase checkbox on that one, so the head is rebuilt before it is queued again. Ticks the box on
-each red one, not a major, whose base moved since its head was built a day or more ago.
+its head: that one gets the merge-queue-ejected label instead, which goes once a new commit lands. Ticks Renovate's rebase
+checkbox on each red one, not a major, whose base moved since its head was built a day or more ago.
 Prints one Markdown line per move; --dry-run prints them without making them.
 `;
 
@@ -18,9 +18,10 @@ const SEARCH = `query($search: String!, $cursor: String) {
       ... on PullRequest {
         number isDraft headRefName baseRefName isCrossRepository isInMergeQueue mergeable body
         autoMergeRequest { enabledAt }
+        labels(first: 20) { nodes { name } }
         repository { nameWithOwner isArchived defaultBranchRef { name } mergeQueue { id } }
         commits(last: 1) { nodes { commit { oid committedDate author { email } statusCheckRollup { state } } } }
-        removals: timelineItems(last: 3, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt } } }
+        removals: timelineItems(last: 3, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt actor { login } } } }
         timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) {
           nodes { __typename ... on RemovedFromMergeQueueEvent { actor { login } } ... on AutoMergeDisabledEvent { reasonCode } }
         }
@@ -132,6 +133,17 @@ function rearm(pull: RenovatePull): void {
   gh(["pr", "merge", "-R", pull.repo, String(pull.number), "--squash", "--auto"]);
 }
 
+/** Puts `EJECTED_LABEL` on the pull request, creating it in the repository first, or takes it off. */
+function label(pull: RenovatePull, on: boolean): void {
+  const number = String(pull.number);
+  if (!on) {
+    gh(["pr", "edit", "-R", pull.repo, number, "--remove-label", EJECTED_LABEL]);
+    return;
+  }
+  gh(["label", "create", EJECTED_LABEL, "-R", pull.repo, "--color", "d93f0b", "--description", EJECTED_LABEL_DESCRIPTION, "--force"]);
+  gh(["pr", "edit", "-R", pull.repo, number, "--add-label", EJECTED_LABEL]);
+}
+
 /** Ticks the rebase checkbox in the body as it is now, since Renovate may have rewritten it since the search. */
 function requestRebase(pull: RenovatePull): void {
   const body = gh(["pr", "view", "-R", pull.repo, String(pull.number), "--json", "body", "--jq", ".body"]).replace(/\n$/, "");
@@ -164,8 +176,13 @@ for (const pull of search.pulls) {
       process.stdout.write(`- ${link}: re-arm auto-merge (green, ${DISARMS[pull.disarm]})\n`);
     } else if (move === "rebase") {
       if (!dryRun) requestRebase(pull);
-      const why = pull.checks === "green" ? "green, removed from the merge queue" : `red, behind ${pull.baseRef}`;
-      process.stdout.write(`- ${link}: ask Renovate to rebase (${why})\n`);
+      process.stdout.write(`- ${link}: ask Renovate to rebase (red, behind ${pull.baseRef})\n`);
+    }
+    const ejected = isEjected(pull);
+    if (ejected !== pull.labelled) {
+      if (!dryRun) label(pull, ejected);
+      const head = pull.headSha.slice(0, 7);
+      process.stdout.write(ejected ? `- ${link}: label ${EJECTED_LABEL} (the merge queue removed ${head})\n` : `- ${link}: drop ${EJECTED_LABEL} (new head ${head})\n`);
     }
   } catch (error) {
     failed = 1;

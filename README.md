@@ -1427,7 +1427,7 @@ The preset:
   its own automerge check, which an `automergeSchedule` that never comes
   turns off, would put a green pull request back in the queue on each run
   after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
-  a removed one instead. `dms-mockup-testing` has neither a merge queue nor
+  a removed one once a new commit lands on it. `dms-mockup-testing` has neither a merge queue nor
   auto-merge (GitHub Actions is disabled there), so that check still merges
   its updates. In the `Altab-S-R-L` repositories only an `@antelopejs`
   update gets auto-merge, which the merge queue merges the same way, and
@@ -1489,14 +1489,15 @@ pull requests into `develop`, whose merge queue merges them:
   every update, gets it armed when its body says Renovate automerges it. A
   timeline GitHub does not answer arms nothing. Its base must be the default branch with a
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
-  Once the queue has removed a head, the sweep never queues that head again:
-  it ticks Renovate's rebase checkbox instead, so Renovate rebuilds the pull
-  request, its lockfile included, on the current base (a head whose lockfile
-  breaks only in the merge group, as `ERR_PNPM_BROKEN_LOCKFILE` on
-  `AntelopeJS/redis#100`, can only fail again). The new head gets auto-merge
-  once its checks pass. A head that is not Renovate's or the Renovate sync's
-  is left alone. A pull request a person dequeued, or whose auto-merge a person
-  turned off, stays as it is;
+  Once the queue has removed a head, the sweep never queues that head again
+  and puts the `merge-queue-ejected` label on the pull request, creating the
+  label in the repository first. It neither re-arms it nor ticks Renovate's
+  rebase checkbox: that tick made Renovate rebuild the same tree on the same
+  base and arm it, so the queue took and removed `AntelopeJS/api#203` each
+  hour. Once a new commit lands, from Renovate or anyone else, the sweep takes
+  the label off and the new head gets auto-merge as above. A pull request a
+  person dequeued, or whose auto-merge a person turned off, stays as it is,
+  and gets no label;
 - a red one whose head lacks commits of its base gets Renovate's rebase
   checkbox ticked. Renovate rebases it on the current base, and its checks run
   again against it. Once rebased, the head holds the base, so the pull request

@@ -145,7 +145,7 @@
       automerge: true,
     },
     {
-      description: "Renovate's own automerge check runs on each of its runs and puts a green pull request back in the merge queue each time the queue removed it, 24 times on one head of dms#1374. A schedule that never comes turns that check off. Renovate still arms GitHub's auto-merge when it opens a pull request and after each push to it, and the Renovate sweep re-arms a head the queue removed fewer than three times. dms-mockup-testing has neither a merge queue nor GitHub's auto-merge (GitHub Actions is disabled there), so Renovate's check still merges its updates",
+      description: "Renovate's own automerge check runs on each of its runs and puts a green pull request back in the merge queue each time the queue removed it, 24 times on one head of dms#1374. A schedule that never comes turns that check off. Renovate still arms GitHub's auto-merge when it opens a pull request and after each push to it, and the Renovate sweep re-arms a pull request the queue removed only once a new commit lands on it. dms-mockup-testing has neither a merge queue nor GitHub's auto-merge (GitHub Actions is disabled there), so Renovate's check still merges its updates",
       matchRepositories: ['!AntelopeJS/dms-mockup-testing'],
       automergeSchedule: ['before 12am'],
     },
