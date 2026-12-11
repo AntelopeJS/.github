@@ -156,7 +156,7 @@ describe("runners", () => {
       }
       assert.ok(isJsonObject(env), `${file} ${job} has no env`);
       for (const [name, value] of Object.entries(expected)) {
-        const raw = env[name];
+        const raw: unknown = env[name];
         assert.ok(isString(raw), `${file} ${job} sets no ${name}`);
         const at = (os: string): ReturnType<typeof evaluate> => (raw.startsWith("${{") ? evaluate(raw, { vars: {}, matrix: { os } }) : raw);
         assert.equal(at("ubuntu-latest"), value, `${file} ${job} ${name}`);
