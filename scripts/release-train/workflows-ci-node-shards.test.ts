@@ -140,6 +140,7 @@ describe("ci-node.yml shards", () => {
     ]);
   });
 });
+
 describe("ci-node.yml test shards", () => {
   test("test-shards splits the tests of each Node version into one job per shard, and the checks run once in their own Node leg", () => {
     const four = { ...noExtra, "node-versions": "[22, 24]", "test-shards": 4 };
@@ -243,6 +244,7 @@ describe("ci-node.yml test shards", () => {
     );
   });
 });
+
 describe("ci-node.yml shards and documentation changes", () => {
   test("a pull request that changes only documentation runs no test shard, and one that changes source runs all of them", () => {
     const summary = join(root, "shards-summary");

@@ -33,6 +33,7 @@ describe("isRegistrySpec", () => {
     },
   );
 });
+
 describe("renderPlan", () => {
   test("lists each release and refusal in order, then the unchanged and the left out", () => {
     const dms = source("dms-database", "0.5.3", ["fix: x"], {

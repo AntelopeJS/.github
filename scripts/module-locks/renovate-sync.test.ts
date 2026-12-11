@@ -114,6 +114,7 @@ describe("ci-renovate-sync.yml", () => {
     );
   });
 });
+
 describe("ci-renovate-sync.yml format script", () => {
   const formatRepository = (format: string, source: string): string => {
     const dir = syncRepository(undefined, "AGENTS.md");

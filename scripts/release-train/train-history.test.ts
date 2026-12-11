@@ -81,6 +81,7 @@ describe("plan reverted pull requests", () => {
     }
   });
 });
+
 describe("plan squash titles and task pull requests after a revert", () => {
   test("a squash commit titled with the ! of a reverted commit of its branch releases at the level of the commits left", () => {
     const squashed = (name: string, extra: string | null) =>
@@ -170,6 +171,7 @@ describe("plan squash titles and task pull requests after a revert", () => {
     assert.match(output(), /0\.5\.1 -> 0\.6\.0 \(minor\)/);
   });
 });
+
 describe("plan task levels and pins", () => {
   test("a task pull request keeps its title's level over a reverted pair of a lower level in its own or a stacked branch", () => {
     const titled = (name: string, stacked: boolean) =>

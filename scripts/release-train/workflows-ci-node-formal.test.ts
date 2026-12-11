@@ -127,6 +127,7 @@ describe("ci-node.yml formal checks", () => {
       assert.notEqual(status("formal-a", paths), 0, paths);
   });
 });
+
 describe("ci-node.yml formal checks, skills and gate", () => {
   test("a check runs the skill's check.mjs unless run gives the commands, fails on the first failing command, and reports its exit and time", () => {
     const step = stepOf(ciNode, "Run the formal check");

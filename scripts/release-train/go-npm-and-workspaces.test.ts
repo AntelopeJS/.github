@@ -80,6 +80,7 @@ describe("go waits for npm", () => {
     );
   });
 });
+
 describe("go workspaces", () => {
   test("releases every listed package of a repository, each from the head the release before it left", () => {
     const workspace = repository("go-workspace", (path) => {
@@ -171,6 +172,7 @@ describe("go workspaces", () => {
     );
   });
 });
+
 describe("go workspace pins", () => {
   test("stops when the version a workspace sibling packs to moved since the plan", () => {
     const workspace = repository("go-siblings", (path) => {
@@ -224,6 +226,7 @@ describe("go workspace pins", () => {
     );
   });
 });
+
 describe("go re-plans", () => {
   test("releases a tooling-only dependent after the sibling whose release moved its workspace range out of the published one", () => {
     const workspace = repository("go-moves", (path) => {

@@ -99,6 +99,7 @@ describe("module-locks-refresh.yml", () => {
     assert.match(body, /^\+version: "\^2\.0\.0"$/m);
   });
 });
+
 describe("module-locks-refresh.yml runs and reports", () => {
   test("reports current when nothing changed", () => {
     const dir = repository(lock("antelope-lock", "@antelopejs/api@1.0.0"));

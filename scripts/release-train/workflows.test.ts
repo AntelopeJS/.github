@@ -87,6 +87,7 @@ describe("release-npm.yml apply dependency ranges, runtime specs", () => {
     assert.deepEqual([passed.status, passed.stdout], [0, ""]);
   });
 });
+
 describe("release-npm.yml apply dependency ranges, siblings and remaining previews", () => {
   test("Apply dependency ranges refuses a runtime spec on a released workspace sibling that is not workspace:, but not in a repin", () => {
     const manifest = (name: string, fields: JsonObject = {}) =>
@@ -177,6 +178,7 @@ describe("release-npm.yml apply dependency ranges, siblings and remaining previe
     );
   });
 });
+
 describe("release-npm.yml apply dependency ranges, rewrites", () => {
   test("Apply dependency ranges rewrites only the preview specs of a name and names the commit", () => {
     const directory = packageDirectory(`release-ranges`, {

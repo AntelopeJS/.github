@@ -99,6 +99,7 @@ describe("module-locks-refresh.yml opens the pull request and turns on its auto-
       assert.equal(base(repository), "main", repository);
   });
 });
+
 describe("module-locks-refresh.yml closes the pull request or deletes its branch", () => {
   test("closes the pull request when nothing changed, and turns on no auto-merge", () => {
     const calls = publish({ open: OPEN, state: "current" });

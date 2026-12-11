@@ -99,6 +99,7 @@ describe("release-npm.yml repin of the devDependency ranges", () => {
     assert.deepEqual([empty.status, empty.outputs], [1, ""]);
   });
 });
+
 describe("release-npm.yml repin of every package.json", () => {
   test("a repin run moves the preview pin of every package.json of the repository to the stable range, workspace or not", () => {
     const preview = "0.9.0-next.4.g1a2b3c4";
@@ -196,6 +197,7 @@ describe("release-npm.yml repin of every package.json", () => {
     }
   });
 });
+
 describe("release-npm.yml repin outside the install workspace", () => {
   test("a repin run refreshes and commits the lockfile of a project outside the install workspace", () => {
     const preview = "0.9.0-next.4.g1a2b3c4";
@@ -285,6 +287,7 @@ describe("release-npm.yml repin outside the install workspace", () => {
     );
   });
 });
+
 describe("release-npm.yml repin of the config pins and the lockfile", () => {
   test("a repin run moves the preview pin of package.json, each antelope.config.ts and the lockfile to the stable range", () => {
     const range = ">=1.9.0 <1.10.0";

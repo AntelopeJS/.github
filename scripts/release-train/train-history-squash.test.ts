@@ -114,6 +114,7 @@ describe("plan partial clones and nested releases", () => {
     );
   });
 });
+
 describe("plan squash commit levels", () => {
   test("a squash commit releases at the level of the commits its pull request brought, whatever its title", () => {
     const squashed = (name: string, title: string) =>
@@ -210,6 +211,7 @@ describe("plan squash commit levels", () => {
     );
   });
 });
+
 describe("plan pins on an unchanged dependency", () => {
   test("a pin moves to an unchanged dependency's stable only when that stable tag holds the preview's commit", () => {
     let cursor = "";
@@ -279,6 +281,7 @@ describe("plan pins on an unchanged dependency", () => {
     );
   });
 });
+
 describe("plan stale checkouts", () => {
   test("a local checkout whose origin/<branch> lacks the head of a merged pull request stops the plan instead of reading the title alone", () => {
     const ids = { squash: "", head: "" };

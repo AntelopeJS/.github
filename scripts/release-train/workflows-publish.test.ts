@@ -136,6 +136,7 @@ describe("release-npm.yml stable release", () => {
     assert.ok(log.includes("ELIFECYCLE Command failed with exit code 1."), log);
   });
 });
+
 describe("release-npm.yml hooks and builds", () => {
   test("the after:bump hooks change and stage nothing in a package without sync or a docs-version script", () => {
     const { directory } = repository("release-bare-hooks", {

@@ -61,6 +61,7 @@ describe("plan nested packages and refs", () => {
     }
   });
 });
+
 describe("plan the tasks of a cycle", () => {
   test("lists the tasks of the cycle from the heads of the pull requests merged since the stable tag", () => {
     const promoted = repository("promoted", (path) => {
@@ -161,6 +162,7 @@ describe("plan the tasks of a cycle", () => {
     );
   });
 });
+
 describe("plan merge commits and sibling manifests", () => {
   test("a pull request merged into main with a merge commit releases at the level of the merge commit's title", () => {
     const name = "main-merged";

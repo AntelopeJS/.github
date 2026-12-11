@@ -110,6 +110,7 @@ describe("go refusals and retries", () => {
     );
   });
 });
+
 describe("go runs gh cannot read", () => {
   test("retries a run gh cannot read up to 8 times in a row", () => {
     const fails = (count: number): "fail"[] =>

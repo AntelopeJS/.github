@@ -128,6 +128,7 @@ describe("module-locks-renovate.yml locks", () => {
     }
   });
 });
+
 describe("module-locks-renovate.yml commit", () => {
   test("commits the locks without running git hooks, and stops after two lock commits on the branch", () => {
     const { dir } = bump(
@@ -197,6 +198,7 @@ describe("module-locks-renovate.yml commit", () => {
     );
   });
 });
+
 describe("module-locks-renovate.yml Checks-Passed", () => {
   test("marks the lock commit Checks-Passed only when no job of the run failed but on the module locks", () => {
     const job = (
@@ -299,6 +301,7 @@ describe("module-locks-renovate.yml Checks-Passed", () => {
     );
   });
 });
+
 describe("module-locks-renovate.yml wait", () => {
   test("waits for the jobs of the run that still run before it pushes, so the lock commit cancels none of them", () => {
     const bin = join(root, `wait-bin-${nextRun()}`);

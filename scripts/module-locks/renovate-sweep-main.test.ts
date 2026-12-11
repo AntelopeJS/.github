@@ -85,6 +85,7 @@ describe("renovate-sweep-main.ts", () => {
     assert.equal(run.status, 1);
   });
 });
+
 describe("renovate-sweep-main.ts errors", () => {
   test("reports the first line of a base comparison that is not JSON", () => {
     const run = sweep(

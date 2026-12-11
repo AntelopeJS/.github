@@ -102,6 +102,7 @@ describe("renovate-sweep re-arming", () => {
     );
   });
 });
+
 describe("renovate-sweep ejected heads", () => {
   test("leaves a green head the merge queue removed out of the queue, and marks it ejected until a new commit lands", () => {
     const earlier = "2026-11-20T11:37:34Z";
@@ -175,6 +176,7 @@ describe("renovate-sweep ejected heads", () => {
     );
   });
 });
+
 test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it, as replayed on AntelopeJS/api#203", () => {
   let builtAt = Date.parse("2026-12-10T01:41:32Z");
   let removedAt = Date.parse("2026-12-10T01:43:40Z");

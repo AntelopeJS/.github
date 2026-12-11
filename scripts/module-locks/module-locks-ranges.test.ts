@@ -95,6 +95,7 @@ describe("module-locks-refresh.yml ranges", () => {
     );
   });
 });
+
 describe("module-locks-refresh.yml nested workspaces", () => {
   test("leaves every manifest and the lockfile alone when the update moved no range", () => {
     const dir = repository({

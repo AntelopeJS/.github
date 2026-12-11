@@ -114,6 +114,7 @@ describe("go dispatch", () => {
     );
   });
 });
+
 describe("go failed runs", () => {
   test("a failed repin run published nothing, so the train stops without asking npm", () => {
     const { system, calls, errors } = fakeSystem({

@@ -114,6 +114,7 @@ describe("ci-node.yml eligibility and Windows legs", () => {
     );
   });
 });
+
 describe("ci-node.yml cancelled runs", () => {
   test("a newer run of the same pull request cancels the older run whole, and any cancelled run's checks end cancelled instead of failing", () => {
     const [, group = "", cancel = ""] =

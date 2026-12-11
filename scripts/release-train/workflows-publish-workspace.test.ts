@@ -105,6 +105,7 @@ describe("release-npm.yml stable workspace release", () => {
     assert.equal(git(runner, "status", "--porcelain"), "");
   });
 });
+
 describe("release-npm.yml preview refusals", () => {
   test("Publish preview refuses a package that would ship a spec resolving only inside its repository", () => {
     const local = [

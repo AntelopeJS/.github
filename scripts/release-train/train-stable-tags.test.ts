@@ -112,6 +112,7 @@ describe("plan workspace roots", () => {
     );
   });
 });
+
 describe("plan stable tags", () => {
   test("a tag above the version of package.json on the default branch is never the stable release", () => {
     const accidental = repository("accidental-major", (path) => {

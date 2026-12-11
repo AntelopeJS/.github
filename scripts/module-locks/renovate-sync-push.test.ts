@@ -107,6 +107,7 @@ describe("ci-renovate-sync.yml push job", () => {
     }
   });
 });
+
 describe("ci-renovate-sync.yml push job refusals", () => {
   test("refuses a workflow antelopejs-sync writes when the branch is not a Renovate branch", () => {
     for (const branch of ["fix/ci", "main", "x-renovate/ci"]) {
