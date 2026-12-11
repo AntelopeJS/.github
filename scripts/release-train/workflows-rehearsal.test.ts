@@ -43,7 +43,7 @@ function pullRequest(files: Record<string, string>): Checkout {
   const runner = join(root, `rehearsal-${checkouts}-runner`);
   git(root, "clone", "--quiet", bare, runner);
   commitFiles(runner, "feat: first", {
-    ".gitignore": "node_modules\n",
+    ".gitignore": "node_modules\npnpm-lock.yaml\n",
     "synced.txt": "0.4.2",
     "sync.mjs": 'import { readFileSync, writeFileSync } from "node:fs";\nwriteFileSync("synced.txt", JSON.parse(readFileSync("package.json", "utf8")).version);\n',
     "hook.sh": 'echo before:init >> "$HOOK_LOG"\ngit config --local --get-all http.https://github.com/.extraheader >> "$HOOK_LOG" || true\n',
