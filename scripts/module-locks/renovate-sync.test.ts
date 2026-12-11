@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { readText } from "./helpers/read.ts";
 import { SYNC_PATH, syncRepository } from "./helpers/sync.ts";
-import { git, repoFile, root, runStep, write } from "./helpers/workflow.ts";
+import { git, nextRun, repoFile, repository, root, runStep, write } from "./helpers/workflow.ts";
 import { nestedWorkspace, WORKSPACE_LOCK, workspacePnpm } from "./helpers/workspaces.ts";
 
 const renovateSync = repoFile(".github/workflows/ci-renovate-sync.yml");
@@ -13,6 +13,7 @@ const DETECT = "Detect a dependency bump";
 const SYNC = "Run antelopejs-sync and the format script";
 const APPLY = "Apply the sync output";
 const CREDENTIALS = "Require the release app secrets";
+const ALIGN = "Align oxfmt and oxlint with the peers of @antelopejs/tooling-configs";
 const INSTALL = "Install dependencies, and each nested workspace the root install leaves without node_modules";
 
 const renovateBranch = (dir: string, files: Record<string, string>): void => {
@@ -169,6 +170,46 @@ describe("ci-renovate-sync.yml", () => {
     assert.equal(sync.status, 0, sync.stdout);
     assert.equal(sync.outputs.changed, "true");
     assert.match(readText(join(sync.temp, "renovate-sync.patch")), /\+\+\+ b\/\.github\/workflows\/release\.yml/);
+  });
+});
+
+describe("ci-renovate-sync.yml oxfmt and oxlint alignment", () => {
+  const manifest = (toolingConfigs: string): string => `${JSON.stringify({ name: "app", devDependencies: { "@antelopejs/tooling-configs": toolingConfigs, oxfmt: "0.81.0", oxlint: "1.96.0" } }, null, 2)}\n`;
+  const consumer = (bumped: boolean) => {
+    const dir = repository({ "package.json": manifest("~0.11.0"), "pnpm-lock.yaml": "a\n" });
+    write(dir, {
+      "node_modules/@antelopejs/tooling-configs/package.json": `${JSON.stringify({ peerDependencies: { oxfmt: "^0.81.0 || ^0.82.0", oxlint: "1.96.0 || 1.98.0" } })}\n`,
+    });
+    git(dir, "checkout", "-qb", "renovate/antelopejs-tooling-configs");
+    write(dir, bumped ? { "package.json": manifest("~0.12.0") } : { "pnpm-lock.yaml": "b\n" });
+    git(dir, "commit", "-qam", "chore(deps): bump");
+    const bin = join(dir, "..", `npm-bin-${nextRun()}`);
+    mkdirSync(bin);
+    writeFileSync(join(bin, "npm"), `#!/usr/bin/env bash\ncase "$2" in oxfmt@*) echo '["0.81.0","0.82.1"]';; oxlint@*) echo '"1.98.0"';; esac\n`);
+    chmodSync(join(bin, "npm"), 0o755);
+    return { dir, env: { ...SYNC_PATH, PATH: `${bin}:${SYNC_PATH.PATH}`, BASE_REF: "main" } };
+  };
+
+  test("moves oxfmt and oxlint to the newest versions the new tooling-configs peers accept", () => {
+    const { dir, env } = consumer(true);
+
+    const align = runStep(renovateSync, ALIGN, dir, env);
+
+    assert.equal(align.status, 0, align.stdout + align.stderr);
+    // SAFETY: the step rewrites a package.json written by manifest(), whose devDependencies map names to version strings.
+    const { devDependencies } = JSON.parse(readText(join(dir, "package.json"))) as { devDependencies: Record<string, string> };
+    assert.equal(devDependencies.oxfmt, "0.82.1");
+    assert.equal(devDependencies.oxlint, "1.98.0");
+    assert.equal(devDependencies["@antelopejs/tooling-configs"], "~0.12.0");
+  });
+
+  test("leaves oxfmt and oxlint alone when the pull request does not bump tooling-configs", () => {
+    const { dir, env } = consumer(false);
+
+    const align = runStep(renovateSync, ALIGN, dir, env);
+
+    assert.equal(align.status, 0, align.stdout + align.stderr);
+    assert.equal(readText(join(dir, "package.json")), manifest("~0.11.0"));
   });
 });
 
