@@ -31,6 +31,14 @@ on:
         description: Publish a preview under the npm dist-tag next from a workflow_dispatch of the default branch or of a work/* branch
         default: false
         type: boolean
+      rehearsal:
+        description: Rehearse the stable release of the checked-out commit on the runner, pushing, releasing and publishing nothing; ci-node.yml sets it for a pull request that touches a manifest or a release file
+        default: false
+        type: boolean
+      rehearsal-commands:
+        description: With rehearsal, the multiline shell commands to run at the repository root on the bumped tree
+        default: ""
+        type: string
     secrets:
       RELEASE_APP_ID:
         description: ID of the GitHub App whose installation token creates the release commit, tag, and GitHub release
@@ -44,11 +52,11 @@ on:
 
 jobs:
   release:
-    if: github.event_name != 'push' && (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview')))
+    if: inputs.rehearsal || (github.event_name != 'push' && (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview'))))
     runs-on: ${{ github.event.repository.visibility != 'public' && (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     environment: ${{ github.event_name != 'pull_request' && 'npm-publish' || '' }}
     concurrency:
-      group: npm-release-${{ github.repository }}-${{ github.event_name }}-${{ github.event.pull_request.number }}-${{ inputs.package-directory }}-${{ inputs.preview }}
+      group: npm-release-${{ github.repository }}-${{ github.event_name }}-${{ github.event.pull_request.number }}-${{ inputs.package-directory }}-${{ inputs.preview }}${{ inputs.rehearsal && '-rehearsal' || '' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
       LANG: C.UTF-8
@@ -62,8 +70,11 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           PREVIEW: ${{ inputs.preview }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PREVIEW" = true ] && { [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] || [[ "$GITHUB_REF" == refs/heads/work/* ]]; }; then
+          if [ "$REHEARSAL" = true ]; then
+            echo "mode=rehearsal" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PREVIEW" = true ] && { [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] || [[ "$GITHUB_REF" == refs/heads/work/* ]]; }; then
             echo "mode=preview" >> "$GITHUB_OUTPUT"
             echo "tag=next" >> "$GITHUB_OUTPUT"
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PREVIEW" != true ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
@@ -337,8 +348,18 @@ jobs:
           held() {
             [ -n "$(npm view "$1@$2" version 2>/dev/null || true)" ]
           }
+          next_patch_of() {
+            local latest major minor patch
+            latest=$(latest_of "$1")
+            if [ -n "$latest" ]; then
+              IFS=. read -r major minor patch <<< "$latest"
+              echo "$major.$minor.$((patch + 1))"
+            else
+              node -p "require('./package.json').version.split('-')[0]"
+            fi
+          }
           preview_of() {
-            local name previous latest major minor patch base
+            local name previous base
             name=$(node -p "require('./package.json').name")
             previous=$(npm view "$name@next" gitHead 2>/dev/null || true)
             if [ -n "$previous" ] && git cat-file -e "$previous^{commit}" 2>/dev/null && PREVIOUS=$previous node <<'NODE'
@@ -359,17 +380,13 @@ jobs:
             then
               return 0
             fi
-            latest=$(latest_of "$name")
-            if [ -n "$latest" ]; then
-              IFS=. read -r major minor patch <<< "$latest"
-              base="$major.$minor.$((patch + 1))"
-            else
-              base=$(node -p "require('./package.json').version.split('-')[0]")
-            fi
+            base=$(next_patch_of "$name")
             echo "$base-next.$(git rev-list --count HEAD).g$(git rev-parse --short=7 HEAD)"
           }
           name=$(node -p "require('./package.json').name")
-          if [ "$MODE" = pull-request ]; then
+          if [ "$MODE" = rehearsal ]; then
+            version=$(next_patch_of "$name")
+          elif [ "$MODE" = pull-request ]; then
             version="0.0.0-pr.$PULL_REQUEST.$(git rev-list --count HEAD).g$(git rev-parse --short=7 HEAD)"
             if held "$name" "$version"; then
               echo "::notice::$name@$version is already published."
@@ -665,7 +682,7 @@ jobs:
           done
 
       - name: Build the interface packages
-        if: steps.mode.outputs.mode == 'stable'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'rehearsal'
         working-directory: ${{ steps.workspace.outputs.install-directory }}
         run: |
           pnpm -r --filter './packages/interface-*' --if-present build
@@ -675,7 +692,7 @@ jobs:
         run: pnpm add --global @antelopejs/core
 
       - name: Configure release identity
-        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'repin'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'repin' || steps.mode.outputs.mode == 'rehearsal'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -743,7 +760,7 @@ jobs:
           git push --quiet origin "HEAD:refs/heads/$GITHUB_REF_NAME"
 
       - name: Write the README ranges script
-        if: steps.mode.outputs.mode == 'stable'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'rehearsal'
         run: |
           cat > "$RUNNER_TEMP/readme-ranges.cjs" <<'SCRIPT'
           const fs = require('node:fs')
@@ -800,12 +817,13 @@ jobs:
           SCRIPT
 
       - name: Write release notes
-        if: steps.mode.outputs.mode == 'stable'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'rehearsal'
         working-directory: ${{ inputs.package-directory }}
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           DEPENDENCY_RANGES: ${{ inputs.dependency-ranges }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
+          MODE: ${{ steps.mode.outputs.mode }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RESUME: ${{ steps.version.outputs.resume }}
           WORKSPACE_DIRECTORY: ${{ steps.workspace.outputs.install-directory }}
@@ -825,7 +843,8 @@ jobs:
             }
           }
           const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {})
-          const { GITHUB_REPOSITORY: slug, DEFAULT_BRANCH, RELEASE_VERSION, RESUME, RUNNER_TEMP, WORKSPACE_DIRECTORY } = process.env
+          const { GITHUB_REPOSITORY: slug, DEFAULT_BRANCH, MODE, RELEASE_VERSION, RESUME, RUNNER_TEMP, WORKSPACE_DIRECTORY } = process.env
+          const rehearsal = MODE === 'rehearsal'
           const config = readJson('.release-it.json')
           const [prefix = 'v', suffix = ''] = (config.git?.tagName || 'v${version}').split('${version}')
           const tag = (version) => `${prefix}${version}${suffix}`
@@ -841,7 +860,7 @@ jobs:
             .at(-1)
           const nested = git('ls-files', '-z', '--', '*/.release-it.json').split('\0').filter(Boolean)
             .map((file) => `:(exclude)${file.slice(0, -'/.release-it.json'.length)}`)
-          const pulls = JSON.parse(run('gh', ['pr', 'list', '--repo', slug, '--base', DEFAULT_BRANCH, '--state', 'merged', '--limit', '100', '--json', 'number,mergeCommit,headRefOid']))
+          const pulls = (rehearsal ? [] : JSON.parse(run('gh', ['pr', 'list', '--repo', slug, '--base', DEFAULT_BRANCH, '--state', 'merged', '--limit', '100', '--json', 'number,mergeCommit,headRefOid'])))
             .filter((pull) => pull.mergeCommit?.oid && holds('merge-base', '--is-ancestor', pull.mergeCommit.oid, 'HEAD') && holds('cat-file', '-e', `${pull.headRefOid}^{commit}`))
           const shipped = (pull) => from !== undefined && holds('merge-base', '--is-ancestor', pull.mergeCommit.oid, `refs/tags/${tag(from)}`)
           const current = pulls.filter((pull) => !shipped(pull))
@@ -926,6 +945,10 @@ jobs:
           if (config.plugins && Object.keys(config.plugins).length === 0) delete config.plugins
           config.github = { ...config.github, releaseNotes: `cat '${notes}'` }
           config.git = { ...config.git, requireCleanWorkingDir: false }
+          if (rehearsal) {
+            config.git = { ...config.git, push: false, requireUpstream: false, requireCommits: false, requireBranch: false }
+            config.github = { ...config.github, release: false }
+          }
           const workspace = path.join(git('rev-parse', '--show-toplevel').trim(), WORKSPACE_DIRECTORY)
           config.hooks = {
             ...config.hooks,
@@ -937,7 +960,7 @@ jobs:
             ),
           }
           if (config.npm !== false) {
-            if (config.npm?.publish !== false && RESUME !== 'true') {
+            if (config.npm?.publish !== false && RESUME !== 'true' && !rehearsal) {
               const hooks = config.hooks ?? {}
               config.hooks = { ...hooks, 'before:npm:release': [hooks['before:npm:release'] ?? []].flat().concat(`bash '${RUNNER_TEMP}/publish.sh' latest`) }
             }
@@ -1100,16 +1123,19 @@ jobs:
           fi
 
       - name: Publish stable release
-        if: steps.mode.outputs.mode == 'stable'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'rehearsal'
         working-directory: ${{ inputs.package-directory }}
         env:
+          MODE: ${{ steps.mode.outputs.mode }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_ANTELOPE_TOKEN }}
         run: |
-          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
-          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
-          trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
+          if [ "$MODE" != rehearsal ]; then
+            auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+            git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+            trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
+          fi
 
           node <<'NODE'
           const fs = require('node:fs')
@@ -1121,5 +1147,14 @@ jobs:
           }
           NODE
 
+          require_branch=("--git.requireBranch=$GITHUB_REF_NAME")
+          [ "$MODE" != rehearsal ] || require_branch=()
           prerelease_tags='*.*.*-*'
-          pnpm exec release-it --config "$RUNNER_TEMP/release-it.json" --ci --verbose "--git.requireBranch=$GITHUB_REF_NAME" "--git.tagExclude=$prerelease_tags" "--increment=$RELEASE_VERSION"
+          pnpm exec release-it --config "$RUNNER_TEMP/release-it.json" --ci --verbose "${require_branch[@]}" "--git.tagExclude=$prerelease_tags" "--increment=$RELEASE_VERSION"
+
+      - name: Run the rehearsal commands on the bumped tree
+        if: steps.mode.outputs.mode == 'rehearsal' && inputs.rehearsal-commands != ''
+        env:
+          REHEARSAL_COMMANDS: ${{ inputs.rehearsal-commands }}
+        run: |
+          bash -euo pipefail -c "$REHEARSAL_COMMANDS"

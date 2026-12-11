@@ -1092,10 +1092,179 @@ jobs:
           path: ${{ runner.temp }}/e2e/playwright-report
           retention-days: 14
 
+  rehearsal-plan:
+    name: Release rehearsal plan
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Pick the tier
+        id: tier
+        uses: AntelopeJS/.github/.github/actions/ci-tier@v2
+        with:
+          selection: ${{ vars.CI_SELECTION }}
+
+      - name: List the packages to rehearse
+        id: plan
+        env:
+          TIER: ${{ steps.tier.outputs.tier }}
+          BASE: ${{ steps.tier.outputs.base }}
+        run: |
+          cat > "$RUNNER_TEMP/release-callers.awk" <<'AWK'
+          function indentation(line) {
+            return match(line, /[^ ]/) - 1
+          }
+          function key(line,    name) {
+            name = line
+            sub(/^ +/, "", name)
+            sub(/:.*$/, "", name)
+            return name
+          }
+          function value(line,    text) {
+            text = line
+            sub(/^[^:]*:[ \t]*/, "", text)
+            sub(/[ \t]+#.*$/, "", text)
+            sub(/[ \t\r]+$/, "", text)
+            if (text ~ /^".*"$/ || text ~ /^\047.*\047$/) text = substr(text, 2, length(text) - 2)
+            return text
+          }
+          function reset() {
+            uses = ""
+            registry = ""
+            directory = "."
+            core = "false"
+            keys = 0
+            entries = 0
+            inwith = 0
+          }
+          function flush() {
+            if (uses ~ /^AntelopeJS\/\.github\/\.github\/workflows\/release-npm-public\.yml@/ || (uses ~ /^AntelopeJS\/\.github\/\.github\/workflows\/release-npm\.yml@/ && registry == "public")) {
+              printf "%s\t%s\t%s\t%s\n", FILENAME, job, (directory == "" ? "." : directory), core
+            }
+            reset()
+          }
+          BEGIN { reset() }
+          /^[ \t]*(#.*)?$/ { next }
+          /^jobs:[ \t]*(#.*)?$/ { injobs = 1; jobs = 0; next }
+          {
+            depth = indentation($0)
+            if (depth == 0) {
+              if (injobs) flush()
+              injobs = 0
+              next
+            }
+            if (!injobs) next
+            if (jobs == 0) jobs = depth
+            if (depth == jobs) {
+              flush()
+              job = key($0)
+              next
+            }
+            if (keys == 0) keys = depth
+            if (depth == keys) {
+              inwith = 0
+              if (key($0) == "uses") uses = value($0)
+              else if (key($0) == "with") inwith = 1
+              next
+            }
+            if (!inwith) next
+            if (entries == 0) entries = depth
+            if (depth != entries) next
+            if (key($0) == "package-directory") directory = value($0)
+            else if (key($0) == "install-core") core = (value($0) == "true" ? "true" : "false")
+            else if (key($0) == "registry") registry = value($0)
+          }
+          END { if (injobs) flush() }
+          AWK
+
+          packages='[]'
+          summary="Release rehearsal: none, tier \`$TIER\`."
+          if [[ "$TIER" != none ]]; then
+            changed=$(git -c core.quotepath=off diff --name-only --no-renames "$BASE" HEAD)
+            trigger=""
+            while IFS= read -r file; do
+              case "$file" in
+                package.json | */package.json | .release-it.json | */.release-it.json | pnpm-lock.yaml | */pnpm-lock.yaml | pnpm-workspace.yaml | */pnpm-workspace.yaml | .npmrc | */.npmrc | changelogen.config.json | */changelogen.config.json | .github/workflows/* | packages/interface-*/*)
+                  trigger=$file
+                  break
+                  ;;
+              esac
+            done <<< "$changed"
+            summary="Release rehearsal: none, no manifest or release file changed."
+            if [[ -n "$trigger" ]]; then
+              callers=""
+              while IFS= read -r -d '' workflow; do
+                callers+=$(awk -f "$RUNNER_TEMP/release-callers.awk" "$workflow")$'\n'
+              done < <(git ls-files -z -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
+              rows=""
+              while IFS=$'\t' read -r workflow job directory core; do
+                [[ -n "$workflow" ]] || continue
+                if [[ "$directory" == *'{{'* ]]; then
+                  echo "::warning file=$workflow::$job passes package-directory as an expression, so its package is not rehearsed."
+                  continue
+                fi
+                directory=${directory#./}
+                directory=${directory%/}
+                rows+="${directory:-.}"$'\t'"$core"$'\n'
+              done <<< "$callers"
+              packages=$(jq -Rnc '[inputs | select(. != "") | split("\t") | {directory: .[0], "install-core": (.[1] == "true")}] | group_by(.directory) | map({directory: .[0].directory, "install-core": any(.[]; ."install-core")})' <<< "$rows")
+              summary="Release rehearsal: none, no caller of a public release workflow names a package (\`$trigger\` changed)."
+              unreleased=false
+              mapfile -t directories < <(jq -r '.[].directory' <<< "$packages")
+              for directory in "${directories[@]}"; do
+                if [[ "$directory" != . && -z "$(git ls-files -- ":(literal)$directory/.release-it.json")" ]]; then
+                  echo "::error::$directory is released by a caller but has no tracked .release-it.json, so the release train never releases it. Add its .release-it.json."
+                  unreleased=true
+                fi
+              done
+              if [[ "$unreleased" == true ]]; then
+                exit 1
+              fi
+              if [[ "$packages" != '[]' ]]; then
+                summary="Release rehearsal: $(jq -r 'map("`\(.directory)`") | join(", ")' <<< "$packages") (\`$trigger\` changed)."
+              fi
+            fi
+          fi
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  rehearsal:
+    name: Release rehearsal
+    needs: [rehearsal-plan]
+    if: needs.rehearsal-plan.outputs.packages != '' && needs.rehearsal-plan.outputs.packages != '[]'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.rehearsal-plan.outputs.packages) }}
+    uses: AntelopeJS/.github/.github/workflows/release-npm.yml@v2
+    with:
+      registry: public
+      package-directory: ${{ matrix.directory }}
+      install-core: ${{ matrix.install-core }}
+      rehearsal: true
+      rehearsal-commands: |
+        pnpm install --frozen-lockfile
+        ${{ inputs.setup-commands }}
+        ANTELOPEJS_CHECKS_SKIP=test pnpm run checks
+
   gate:
     name: checks
     if: ${{ !cancelled() }}
-    needs: [eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report]
+    needs: [eligibility, shards, node, stress, formal, e2e-suite, e2e, e2e-report, rehearsal-plan, rehearsal]
     runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}

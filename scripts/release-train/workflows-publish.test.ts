@@ -8,16 +8,8 @@ import { parseObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 import { afterBump, commitFiles, evaluate, fakeNpm, git, hermeticGit, packageDirectory, packagePath, repository, root, runStep, stepOf, text } from "./workflows-helpers.ts";
 import type { Evaluated, StepResult } from "./workflows-helpers.ts";
+import { ghOnly, realNpm, recordingNpm, releaseIt } from "./workflows-release-it.ts";
 
-const realNpm = realpathSync(spawnSync("sh", ["-c", "command -v npm"], { encoding: "utf8" }).stdout.trim());
-const recordingNpm = join(root, "recording-npm", "bin");
-mkdirSync(recordingNpm, { recursive: true });
-symlinkSync(join(dirname(realNpm), "..", "node_modules"), join(recordingNpm, "..", "node_modules"));
-writeFileSync(
-  join(recordingNpm, "npm"),
-  `#!/bin/sh\nif [ "$1" = publish ]; then printf '%s\\n' "$PWD" "$@" > "$NPM_PUBLISH_LOG"; exit 0; fi\nexec '${realNpm}' "$@"\n`,
-);
-chmodSync(join(recordingNpm, "npm"), 0o755);
 const sleeper = join(root, "sleeper");
 mkdirSync(sleeper);
 writeFileSync(
@@ -25,11 +17,6 @@ writeFileSync(
   `#!/bin/sh\necho "$@" >> "$FAKE_SLEEPS"\nif [ "$(wc -l < "$FAKE_SLEEPS")" -eq "\${FAKE_PUBLISHED_AFTER:-0}" ]; then printf '%s\\n' "$FAKE_PUBLISHED" >> "$FAKE_VIEWS"; fi\n`,
 );
 chmodSync(join(sleeper, "sleep"), 0o755);
-const ghOnly = join(root, "gh-only");
-mkdirSync(ghOnly);
-symlinkSync(join(fakeNpm, "gh"), join(ghOnly, "gh"));
-const releaseIt = process.env.RELEASE_IT ?? "";
-assert.ok(existsSync(releaseIt), "RELEASE_IT names the bin/release-it.js of release-it 19, which the stable run tests drive");
 
 interface Publication {
   manifest: unknown;

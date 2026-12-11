@@ -27,6 +27,14 @@ on:
         description: Publish a preview under the npm dist-tag next from a workflow_dispatch of the default branch or of a work/* branch
         default: false
         type: boolean
+      rehearsal:
+        description: Rehearse the stable release of the checked-out commit on the runner, pushing, releasing and publishing nothing; ci-node.yml sets it for a pull request that touches a manifest or a release file
+        default: false
+        type: boolean
+      rehearsal-commands:
+        description: With rehearsal, the multiline shell commands to run at the repository root on the bumped tree
+        default: ""
+        type: string
       integration-branch:
         description: Unused. Kept so that a caller that passes it keeps working
         type: string
@@ -57,6 +65,8 @@ jobs:
       install-core: ${{ inputs.install-core }}
       package-directory: ${{ inputs.package-directory }}
       preview: ${{ inputs.preview }}
+      rehearsal: ${{ inputs.rehearsal }}
+      rehearsal-commands: ${{ inputs.rehearsal-commands }}
     secrets:
       RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

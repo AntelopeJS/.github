@@ -123,7 +123,7 @@ describe("release-npm.yml", () => {
   test("the job skips every push, so a caller that still triggers on one publishes nothing, runs every dispatch, and a pull request only when it carries the preview label, a labeled event only for that label", () => {
     const job = /^ {4}if: (.*)$/m.exec(text)?.[1] ?? "";
     const gate = (event: string, action: string, labels: string[], label = "", branch = "main") =>
-      evaluate(job, { github: { event_name: event, ref_name: branch, event: { action, label: { name: label }, pull_request: { labels }, repository: { default_branch: "main" } } } });
+      evaluate(job, { inputs: { rehearsal: false }, github: { event_name: event, ref_name: branch, event: { action, label: { name: label }, pull_request: { labels }, repository: { default_branch: "main" } } } });
     assert.equal(gate("push", "", []), false);
     assert.equal(gate("push", "", [], "", "next"), false);
     assert.equal(gate("workflow_dispatch", "", []), true);
