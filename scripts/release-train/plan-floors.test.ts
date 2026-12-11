@@ -12,7 +12,8 @@ import {
 import { main } from "./train.ts";
 import { entry, plan, source } from "./helpers/plan-sources.ts";
 import type { Requirement } from "./floors.ts";
-import { computePlan, type PackageSource } from "./plan.ts";
+import { computePlan } from "./plan.ts";
+import { type PackageSource } from "./plan-types.ts";
 
 const frontend = (engines: string) => ({
   name: "@antelopejs/dms-frontend-vue",

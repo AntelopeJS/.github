@@ -4,8 +4,8 @@ import {
   commitLevel,
   revertedCommits,
   withoutReverts,
-  type Commit,
-} from "./plan.ts";
+} from "./commit-levels.ts";
+import { type Commit } from "./plan-types.ts";
 import { readText } from "./helpers/read.ts";
 import { commit, plan, source } from "./helpers/plan-sources.ts";
 

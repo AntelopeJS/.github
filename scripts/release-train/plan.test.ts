@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan, type Manifest, type PackageSource } from "./plan.ts";
+import { renderPlan } from "./plan-render.ts";
+import { type Manifest, type PackageSource } from "./plan-types.ts";
 import { at, entry, names, plan, source } from "./helpers/plan-sources.ts";
 
 describe("computePlan workspace specs", () => {

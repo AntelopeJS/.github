@@ -18,14 +18,14 @@ import {
   releaseRun,
   type RunOutcome,
 } from "./github.ts";
+import { computePlan } from "./plan.ts";
+import { renderPlan } from "./plan-render.ts";
 import {
-  computePlan,
-  renderPlan,
   type Holder,
   type PackageSource,
   type Plan,
   type Run,
-} from "./plan.ts";
+} from "./plan-types.ts";
 import type { System } from "./system.ts";
 
 interface Command {

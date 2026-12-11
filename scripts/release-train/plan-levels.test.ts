@@ -8,7 +8,7 @@ import {
   plan,
   source,
 } from "./helpers/plan-sources.ts";
-import type { Manifest } from "./plan.ts";
+import type { Manifest } from "./plan-types.ts";
 
 function planned(
   name: string,

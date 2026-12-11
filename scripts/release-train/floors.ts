@@ -1,4 +1,4 @@
-import type { PackageSource } from "./plan.ts";
+import type { PackageSource } from "./plan-types.ts";
 import {
   compareCore,
   isPreviewSpec,

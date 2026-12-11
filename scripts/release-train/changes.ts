@@ -1,5 +1,5 @@
 import { floorOf } from "./floors.ts";
-import type { DependencyField, PackageSource } from "./plan.ts";
+import type { DependencyField, PackageSource } from "./plan-types.ts";
 import { admits, compareCore, isPreviewSpec } from "./version.ts";
 
 const runtimeFields: readonly DependencyField[] = [

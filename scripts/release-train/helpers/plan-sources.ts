@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { commitLevel } from "../commit-levels.ts";
+import { computePlan } from "../plan.ts";
 import {
-  commitLevel,
-  computePlan,
   type Commit,
   type Entry,
   type Manifest,
   type PackageSource,
   type Reverted,
-} from "../plan.ts";
+} from "../plan-types.ts";
 
 export function commit(
   subject: string,

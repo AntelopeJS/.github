@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan } from "./plan.ts";
+import { renderPlan } from "./plan-render.ts";
 import { nonRegistrySpecs, registrySpecs } from "./registry-specs.ts";
 import { isRegistrySpec } from "./version.ts";
 import {

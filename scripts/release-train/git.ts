@@ -3,15 +3,17 @@ import { dirname, join, posix } from "node:path";
 import { requirementFields, type Requirement } from "./floors.ts";
 import {
   commitLevel,
-  dependencyFields,
   highestLevel,
   revertedCommits,
   withoutReverts,
+} from "./commit-levels.ts";
+import {
+  dependencyFields,
   type Commit,
   type ConfigPin,
   type Manifest,
   type PackageSource,
-} from "./plan.ts";
+} from "./plan-types.ts";
 import { compareCore, isPreviewSpec, parseVersion } from "./version.ts";
 import {
   isJsonObject,

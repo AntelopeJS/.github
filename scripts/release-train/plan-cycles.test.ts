@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan, type Manifest } from "./plan.ts";
+import { renderPlan } from "./plan-render.ts";
+import { type Manifest } from "./plan-types.ts";
 import { at, commit, entry, plan, source } from "./helpers/plan-sources.ts";
 
 function registerToolingCycleTests(): void {
