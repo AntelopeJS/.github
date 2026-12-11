@@ -50,7 +50,7 @@ const suiteOf = (event: Event): string => {
   return picked.outputs.suite ?? "";
 };
 
-describe("ci-node.yml e2e", () => {
+describe("ci-node.yml e2e job and tiers", () => {
   test("a caller that passes no e2e-script gets no E2E job, and one that passes it gets the suite pick", () => {
     assert.equal(
       evaluate(ifOf("e2e-suite"), { inputs: { "e2e-script": "" } }),
@@ -122,7 +122,9 @@ describe("ci-node.yml e2e", () => {
     );
     assert.equal(readText(summary), "Tier `nightly`: e2e suite `full`\n");
   });
+});
 
+describe("ci-node.yml e2e shards and suite", () => {
   test("a run of every test splits into e2e-shards E2E jobs, the @smoke ones run in one, and e2e-shards that is not a whole number fails the pick", () => {
     const shards = (event: Event): string[] =>
       evaluateStrings(/^ {8}shard: (.*)$/m.exec(jobText("e2e"))?.[1] ?? "", {
@@ -177,7 +179,9 @@ describe("ci-node.yml e2e", () => {
       "pnpm run e2e --shard=2/3 --reporter=blob,list",
     );
   });
+});
 
+describe("ci-node.yml e2e checks and report", () => {
   test("checks fails when the E2E suite pick or an E2E job the suite runs did not succeed, or the report of a run of every test", () => {
     const fail =
       /^ {8}if: (.*)$/m.exec(

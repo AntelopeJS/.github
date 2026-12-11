@@ -74,7 +74,7 @@ const single = {
 };
 const root_package = [{ directory: ".", "install-core": false }];
 
-describe("the rehearsal plan of ci-node.yml", () => {
+describe("the rehearsal plan of ci-node.yml, changed files", () => {
   test("plans nothing in the tier none, and nothing for a change to no manifest and no release file", () => {
     const none = plan(single, { "package.json": '{"name":"x"}\n' }, "none");
     assert.deepEqual([none.status, none.packages], [0, []]);
@@ -125,7 +125,9 @@ describe("the rehearsal plan of ci-node.yml", () => {
       }
     }
   });
+});
 
+describe("the rehearsal plan of ci-node.yml, packages and skips", () => {
   test("lists each package of a multi-package caller once, with whether it installs the CLI, and only those whose caller publishes to the public registry", () => {
     const release = (id: string, entries: string[]) =>
       job(id, publicWorkflow, entries);
@@ -218,7 +220,9 @@ describe("the rehearsal plan of ci-node.yml", () => {
       /^::warning file=\.github\/workflows\/release\.yml::release passes package-directory as an expression/m,
     );
   });
+});
 
+describe("the rehearsal plan of ci-node.yml, refusals", () => {
   test("fails for a package of a workspace that has no .release-it.json, which the release train would never release", () => {
     const caller = workflow(
       job("release-a", publicWorkflow, ["package-directory: packages/a"]),
