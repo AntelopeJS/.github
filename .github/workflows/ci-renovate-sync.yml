@@ -93,7 +93,7 @@ jobs:
               const manifest = JSON.parse(raw);
               const field = manifest.devDependencies?.[tool] === undefined ? "dependencies" : "devDependencies";
               manifest[field][tool] = spec;
-              fs.writeFileSync("package.json", `${JSON.stringify(manifest, null, raw.match(/^[ \t]+/m)?.[0] ?? 2)}\n`);
+              fs.writeFileSync("package.json", JSON.stringify(manifest, null, raw.match(/^[ \t]+/m)?.[0] ?? 2) + "\n");
             ' "$tool" "${prefix}${newest}"
           done
           if ! git diff --quiet -- package.json; then
