@@ -12,7 +12,7 @@ import {
   source,
 } from "./helpers/plan-sources.ts";
 
-function registerPinTests(): void {
+describe("computePlan pins on unchanged packages", () => {
   test("a pin on an unchanged package moves to its stable release", () => {
     const x = source("x", "0.2.1", ["chore: tidy"]);
     const pinned = source("dms", "0.20.2", [], {
@@ -94,7 +94,9 @@ function registerPinTests(): void {
       ],
     ]);
   });
+});
 
+describe("computePlan refusals of pins", () => {
   test("refuses a package whose preview dependency is left out, unlisted or has no stable release", () => {
     const excluded = plan(
       [interfaceDatabase, mongodb],
@@ -155,7 +157,7 @@ function registerPinTests(): void {
       "depends on preview @antelopejs/y@^0.1.0-next.2, which is not an exact version",
     ]);
   });
-}
+});
 
 function registerConfigPinTests(): void {
   test("a release moves the preview an antelope.config.ts loads, and keeps one it cannot move without blocking", () => {
@@ -199,7 +201,7 @@ function registerConfigPinTests(): void {
   });
 }
 
-function registerPinReleaseTests(): void {
+describe("computePlan pins moved to stable releases and cycles", () => {
   test("moves a pin of the preview cut from a release commit to that stable release, whose tag holds the commit", () => {
     const dependent = source("e", "0.1.0", ["fix: e"], {
       dependencies: { "@antelopejs/p": "1.2.5-next.40.g20d3668" },
@@ -309,7 +311,9 @@ function registerPinReleaseTests(): void {
     });
     assert.equal(entry(entries, "c").status, "release");
   });
+});
 
+describe("computePlan devDependency previews that release after", () => {
   test("a devDependency preview on a package that releases after it is kept and blocks nothing", () => {
     const a = source("a", "0.1.0", ["fix: x"], {
       dependencies: { "@antelopejs/b": ">=0.1.0 <0.2.0" },
@@ -362,10 +366,6 @@ function registerPinReleaseTests(): void {
       ].join("\n"),
     );
   });
-}
-
-describe("computePlan", () => {
-  registerPinTests();
-  registerPinReleaseTests();
-  registerConfigPinTests();
 });
+
+describe("computePlan config pins", registerConfigPinTests);

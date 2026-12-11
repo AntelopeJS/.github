@@ -4,7 +4,7 @@ import { renderPlan } from "./plan-render.ts";
 import { type Manifest } from "./plan-types.ts";
 import { at, commit, entry, plan, source } from "./helpers/plan-sources.ts";
 
-function registerToolingCycleTests(): void {
+describe("computePlan tooling cycles, exclusions and levels", () => {
   test("an excluded package is in no cycle, and its dependents read it as not in this release", () => {
     const a = source("a", "0.1.0", ["fix: x"], {
       dependencies: { "@antelopejs/b": ">=0.1.0 <0.2.0" },
@@ -82,7 +82,9 @@ function registerToolingCycleTests(): void {
       { status: "unchanged", source: silent, reason: null },
     ]);
   });
+});
 
+describe("computePlan tooling cycles, runtime dependency fields", () => {
   test("a cycle of tooling commits only plans no release, even for a commit that moves a devDependency", () => {
     const pack = {
       devDependencies: { "@antelopejs/tooling-configs": "^0.8.0" },
@@ -159,7 +161,9 @@ function registerToolingCycleTests(): void {
       );
     }
   });
+});
 
+describe("computePlan tooling cycles, dependents and reasons", () => {
   test("a tooling-only dependency releases a patch when a dependent pins its newer preview at runtime, and only then", () => {
     const dependency = source("interface-database", "0.4.2", [
       "build: move to 0.8",
@@ -259,8 +263,4 @@ function registerToolingCycleTests(): void {
       );
     }
   });
-}
-
-describe("computePlan", () => {
-  registerToolingCycleTests();
 });
