@@ -454,7 +454,7 @@ function sweepNode(armed: boolean, removals: number[]): Json {
     autoMergeRequest: armed ? { enabledAt: ARMED_AT } : null,
     repository: { nameWithOwner: "AntelopeJS/dms", isArchived: false, defaultBranchRef: { name: "main" }, mergeQueue: { id: "MQ_1" } },
     commits: { nodes: [{ commit: { oid: "b".repeat(40), committedDate: ARMED_AT, author: { email: "29139614+renovate[bot]@users.noreply.github.com" }, statusCheckRollup: { state: "SUCCESS" } } }] },
-    removals: { nodes: removals.slice(-3).map((at) => ({ createdAt: new Date(at).toISOString() })) },
+    removals: { nodes: removals.slice(-3).map((at) => ({ createdAt: new Date(at).toISOString(), actor: { login: "github-merge-queue" } })) },
     timelineItems: { nodes: [last] },
   };
 }

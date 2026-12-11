@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import type { Json } from "../ci-metrics/json.ts";
 import { readText } from "./helpers/read.ts";
-import { moveOf, parsePull, tickRebase, type RenovatePull } from "./renovate-sweep.ts";
+import { EJECTED_LABEL, isEjected, moveOf, parsePull, tickRebase, type RenovatePull } from "./renovate-sweep.ts";
 
 const BODY = "Update rimraf.\n\n---\n\n🚦 **Automerge**: Enabled.\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this PR, check this box\n";
 
@@ -31,7 +31,12 @@ interface Node {
   head?: string;
   fork?: boolean;
   author?: string;
+  /** When the head was committed, `HEAD_AT` unless set. */
+  builtAt?: string;
   removals?: string[];
+  /** Who removed it from the queue each time, the merge queue unless set. */
+  removedBy?: string;
+  labels?: string[];
   /** GitHub answered `timelineItems` as null, as it does beside an error on that field. */
   unreadTimeline?: boolean;
 }
@@ -51,6 +56,13 @@ function lastEvent(last: Last | null | undefined): Json[] {
 /** The sweep's clock in the tests of `moveOf`, a week after the head was built. */
 const NOW = Date.parse("2026-11-27T15:42:14Z");
 const HOUR = 60 * 60 * 1000;
+/**
+ * On AntelopeJS/api#203 on 2026-12-10, Renovate rebuilt the same tree on the same base two minutes after a sweep acted
+ * on it, armed auto-merge on its push, and GitHub queued the new head at once.
+ */
+const RENOVATE_REBUILD = 2 * 60 * 1000;
+/** The queue removed each of those heads on a failed check 75 seconds after it took it. */
+const QUEUE_FAILURE = 75 * 1000;
 
 /** A search node shaped as GitHub's GraphQL API answered for AntelopeJS/brevo-private#49 on 2026-11-27. */
 function node(scene: Node = {}): Json {
@@ -64,6 +76,7 @@ function node(scene: Node = {}): Json {
     mergeable: scene.mergeable ?? "MERGEABLE",
     body: scene.body ?? BODY,
     autoMergeRequest: scene.autoMerge === true ? { enabledAt: "2026-11-27T00:24:04Z" } : null,
+    labels: { nodes: (scene.labels ?? []).map((name) => ({ name })) },
     repository: {
       nameWithOwner: scene.repo ?? "AntelopeJS/brevo-private",
       isArchived: false,
@@ -74,13 +87,13 @@ function node(scene: Node = {}): Json {
       nodes: [{
         commit: {
           oid: "a".repeat(40),
-          committedDate: HEAD_AT,
+          committedDate: scene.builtAt ?? HEAD_AT,
           author: { email: scene.author ?? RENOVATE },
           statusCheckRollup: scene.rollup === null ? null : { state: scene.rollup ?? "SUCCESS" },
         },
       }],
     },
-    removals: { nodes: (scene.removals ?? []).map((at) => ({ createdAt: at })) },
+    removals: { nodes: (scene.removals ?? []).map((at) => ({ createdAt: at, actor: { login: scene.removedBy ?? "github-merge-queue" } })) },
     timelineItems: scene.unreadTimeline === true ? null : { nodes: lastEvent(scene.last) },
   };
 }
@@ -127,15 +140,22 @@ describe("renovate-sweep", () => {
     assert.equal(moveOf(pull({ unreadTimeline: true, removals: [] }), current, NOW), "none");
   });
 
-  test("asks Renovate to rebuild a green head the merge queue removed instead of queuing it again, as AntelopeJS/redis#100", () => {
+  test("leaves a green head the merge queue removed out of the queue, and marks it ejected until a new commit lands", () => {
     const earlier = "2026-11-20T11:37:34Z";
-    const ejected = [QUEUE_REMOVAL];
-    assert.equal(moveOf(pull({ removals: ejected }), current, NOW), "rebase");
-    assert.equal(moveOf(pull({ removals: [earlier, earlier, QUEUE_REMOVAL] }), current, NOW), "rebase");
-    assert.equal(moveOf(pull({ removals: [earlier, earlier] }), current, NOW), "rearm", "the earlier removals were of an older head");
-    assert.equal(moveOf(pull({ removals: ejected, author: "antony@example.com" }), current, NOW), "none", "a rebase would drop someone's commit");
-    assert.equal(moveOf(pull({ removals: ejected, body: BODY.replace("- [ ]", "- [x]") }), current, NOW), "none", "the request is waiting for Renovate");
-    assert.equal(moveOf(pull({ removals: ejected, mergeQueue: false }), current, NOW), "none");
+    const ejected = pull({ removals: [QUEUE_REMOVAL] });
+    assert.equal(moveOf(ejected, current, NOW), "none");
+    assert.equal(isEjected(ejected), true);
+    assert.equal(isEjected(pull({ removals: [earlier, earlier, QUEUE_REMOVAL] })), true);
+    const rebuilt = pull({ removals: [earlier, earlier] });
+    assert.equal(moveOf(rebuilt, current, NOW), "rearm", "the earlier removals were of an older head");
+    assert.equal(isEjected(rebuilt), false, "a new commit landed after the removals");
+    assert.equal(isEjected(pull({ repo: "AntelopeJS/cloud", removals: [QUEUE_REMOVAL] })), false, "the sweep leaves held repositories alone");
+  });
+
+  test("reads the ejected label, and counts only the merge queue's removals", () => {
+    assert.equal(pull().labelled, false);
+    assert.equal(pull({ labels: ["dependencies", EJECTED_LABEL] }).labelled, true);
+    assert.equal(pull({ removals: [QUEUE_REMOVAL], removedBy: "antony" }).headRemovals, 0, "a person dequeued it");
   });
 
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {
@@ -211,6 +231,21 @@ describe("renovate-sweep", () => {
   });
 });
 
+test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it, as replayed on AntelopeJS/api#203", () => {
+  let builtAt = Date.parse("2026-12-10T01:41:32Z");
+  let removedAt = Date.parse("2026-12-10T01:43:40Z");
+  const queued: string[] = [];
+  for (let hour = 2; hour < 24; hour++) {
+    const now = Date.UTC(2026, 11, 10, hour, 29);
+    const scene = pull({ builtAt: new Date(builtAt).toISOString(), removals: [new Date(removedAt).toISOString()] });
+    if (moveOf(scene, current, now) === "none") continue;
+    builtAt = now + RENOVATE_REBUILD;
+    removedAt = builtAt + QUEUE_FAILURE;
+    queued.push(new Date(builtAt).toISOString());
+  }
+  assert.deepEqual(queued, []);
+});
+
 const scratch = mkdtempSync(join(tmpdir(), "renovate-sweep-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 writeFileSync(
@@ -235,14 +270,14 @@ interface Sweep {
 
 let sweeps = 0;
 
-/** Runs the sweep with `--dry-run` against a `gh` whose GraphQL answer is `answer`, as GitHub's text. */
-function sweep(answer: string): Sweep {
+/** Runs the sweep, with `--dry-run` unless `live`, against a `gh` whose GraphQL answer is `answer`, as GitHub's text. */
+function sweep(answer: string, live = false): Sweep {
   sweeps++;
   const file = join(scratch, `answer-${sweeps}`);
   const log = join(scratch, `gh-${sweeps}.log`);
   writeFileSync(file, answer);
   const main = new URL("renovate-sweep-main.ts", import.meta.url).pathname;
-  const result = spawnSync(process.execPath, [main, "AntelopeJS", "--dry-run"], {
+  const result = spawnSync(process.execPath, [main, "AntelopeJS", ...(live ? [] : ["--dry-run"])], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${scratch}:${process.env.PATH}`, GH_ANSWER: file, GH_LOG: log },
   });
@@ -272,6 +307,20 @@ describe("renovate-sweep-main.ts", () => {
     const run = sweep(page(node({ repo: "AntelopeJS/mysql", last: null, removals: [] }), node({ last: CLOSED, removals: [] })));
     assert.equal(run.stdout, "- AntelopeJS/mysql#49: re-arm auto-merge (green, auto-merge never armed)\n- AntelopeJS/brevo-private#49: re-arm auto-merge (green, auto-merge dropped when it was closed)\n");
     assert.equal(run.status, 0);
+  });
+
+  test("labels a pull request whose head the merge queue removed, and drops the label once a new commit landed", () => {
+    const ejected = node({ repo: "AntelopeJS/api", removals: [QUEUE_REMOVAL] });
+    const rebuilt = node({ labels: [EJECTED_LABEL], removals: [] });
+    const run = sweep(page(ejected, rebuilt));
+    assert.equal(
+      run.stdout,
+      "- AntelopeJS/api#49: label merge-queue-ejected (the merge queue removed aaaaaaa)\n" +
+        "- AntelopeJS/brevo-private#49: re-arm auto-merge (green, removed from the merge queue)\n" +
+        "- AntelopeJS/brevo-private#49: drop merge-queue-ejected (new head aaaaaaa)\n",
+    );
+    assert.deepEqual(sweep(page(ejected, rebuilt), true).calls, ["gh api graphql", "gh label create", "gh pr edit", "gh pr merge", "gh pr edit"]);
+    assert.equal(sweep(page(node({ labels: [EJECTED_LABEL], removals: [QUEUE_REMOVAL] }))).stdout, "", "the label is already there");
   });
 
   test("retries an answer that is not JSON, then reports its first line", () => {
