@@ -3,7 +3,7 @@ import {
   type Checkout,
   type MergedPull,
   type Revision,
-} from "./git.ts";
+} from "./git-checkout.ts";
 import type { Run } from "./plan-types.ts";
 import { isJsonObject, isNumber, isString, parseJson } from "./json.ts";
 import type { System } from "./system.ts";

@@ -15,7 +15,8 @@ import {
   short,
   tip,
 } from "./fixtures.ts";
-import { readSource, resolveRevision } from "./git.ts";
+import { readSource } from "./git.ts";
+import { resolveRevision } from "./git-checkout.ts";
 import { main } from "./train.ts";
 
 function registerRevertTests(): void {

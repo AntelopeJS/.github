@@ -4,13 +4,13 @@ import { join, posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   openCheckout,
-  readSource,
   resolveRevision,
-  workspacePackages,
   type Checkout,
   type Revision,
   type Target,
-} from "./git.ts";
+} from "./git-checkout.ts";
+import { readSource } from "./git.ts";
+import { workspacePackages } from "./git-manifests.ts";
 import {
   awaitRegistry,
   commitSearch,
