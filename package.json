@@ -24,7 +24,8 @@
     "lint": "oxlint",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "knip": "knip"
+    "knip": "knip",
+    "test": "PNPM=$PWD/scripts/test-tools/node_modules/.bin/pnpm RELEASE_IT=$PWD/scripts/test-tools/node_modules/release-it/bin/release-it.js RENOVATE_MODULES=$PWD/scripts/test-tools/node_modules LOG_LEVEL=warn node --test --test-concurrency=4 'scripts/ci-gates/*.test.ts' 'scripts/ci-metrics/*.test.ts' 'scripts/ci-tier/*.test.ts' 'scripts/ci-verdict/*.test.ts' 'scripts/interface-consumers/*.test.ts' 'scripts/module-locks/*.test.ts' 'scripts/release-train/*.test.ts'"
   },
   "dependencies": {
     "yaml": "2.9.1"
