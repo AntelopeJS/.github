@@ -486,6 +486,8 @@ keeps working unchanged.
 | `install-core` | `false`, and `true` for `release-npm-private.yml` | Install the AntelopeJS CLI before releasing. |
 | `package-directory` | `.` | Directory of the package, relative to the repository root. |
 | `preview` | `false` | `true` makes a `workflow_dispatch` of the default branch or of a `work/*` branch publish a [preview](#preview-versions) under `next`. It ignores `release-version` and `release-commit`. |
+| `rehearsal` | `false` | `true` rehearses the stable release of the checked-out commit and publishes nothing, whatever the event: see [release rehearsal](#release-rehearsal). `ci-node.yml` sets it for a pull request that changes a manifest or a release file. |
+| `rehearsal-commands` | `""` | With `rehearsal`, the multiline shell commands that run at the repository root on the bumped tree, after release-it. |
 | `integration-branch` | none | Unused. Only the two wrappers declare it, so that a caller that passes it keeps working. |
 
 A stable or repin run writes with a token of the `antelopejs-release` GitHub
@@ -1028,6 +1030,49 @@ jobs:
         pnpm-lock.yaml
         e2e/playground/antelope.config.ts
 ```
+
+### Release rehearsal
+
+A release that only a release run exercises breaks after the merge, not before
+it: `release-npm.yml` builds the interface packages and runs release-it only in
+a stable run, and a pull request reaches it only with the `preview` label. So a
+pull request that changes a manifest or a release file rehearses the stable
+release of the packages the repository releases. Two jobs run for it, on
+`pull_request` only and before the gate.
+
+`Release rehearsal plan` picks the packages. It plans none in the `none` tier,
+and none when no file the pull request changes since the diff base is one of
+these: a `package.json`, `.release-it.json`, `pnpm-lock.yaml`,
+`pnpm-workspace.yaml`, `.npmrc` or `changelogen.config.json` at any depth, a
+file under `.github/workflows/`, or a file under `packages/interface-*/`. A pull
+request that changes none of them runs only the plan, which ends in seconds.
+Otherwise it reads the tracked `.github/workflows/*.yml` and `*.yaml` files and
+takes the package of each job that calls `release-npm-public.yml`, or
+`release-npm.yml` with `registry: public`: its `package-directory`, `.` when it
+has none, and whether its `install-core` is `true`. A `package-directory` given
+by an expression is skipped with a warning. The plan fails for a package other
+than `.` that has no tracked `.release-it.json`, because the release train finds
+a workspace package only by that file and would never release it.
+
+`Release rehearsal` calls `release-npm.yml` with `rehearsal: true` once per
+planned package, in parallel, each on a clean checkout of the pull request
+head. It runs the steps of a stable release: the interface build, the README
+ranges script, the release notes and release-it with the `.release-it.json` of
+the package, so its hooks run and a package that lost release-it, or its
+configuration, fails as the release would. The version is the next patch of the
+latest one on npm, or the `package.json` version without its prerelease suffix
+for a first release. Release-it commits and tags on the runner only. Then, on
+the bumped tree, the job runs `pnpm install --frozen-lockfile`, `setup-commands`
+and `pnpm run checks` with `test` in `ANTELOPEJS_CHECKS_SKIP`. The `gate` job
+needs both jobs, so a failed rehearsal fails `ci / checks`.
+
+A rehearsal never pushes a commit, a branch or a tag, never creates a GitHub
+release, never publishes to npm, and never asks for the release app token or its
+secrets. It does not apply `dependency-ranges`, so a preview pin that the
+release train has not replaced yet does not fail it. It reads no pull request
+for the release notes. A package released to the private registry,
+through `release-npm-private.yml` or `release-npm.yml` with `registry: private`,
+is not rehearsed, since `ci-node.yml` receives no `NPM_ANTELOPE_TOKEN`.
 
 ### The verdict of a caller
 
