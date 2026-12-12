@@ -56,6 +56,27 @@ describe("a release rehearsal of a pull request", () => {
     assert.equal(git(runner, "tag", "--points-at", "HEAD"), "v0.4.2");
   });
 
+  test("the rehearsal commands see no repo-level git identity, so the tooling-configs git:identity check passes", () => {
+    const manifest = {
+      name: "@antelopejs/x",
+      version: "0.4.2",
+      scripts: { sync: "node sync.mjs" },
+      devDependencies: { "release-it": "19.2.4" },
+    };
+    const { runner } = pullRequest({
+      "package.json": `${JSON.stringify(manifest, null, 2)}\n`,
+      ".release-it.json": JSON.stringify({ git: { tagName: "v${version}" } }),
+    });
+    mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
+    symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
+    const rehearsal = rehearse(
+      runner,
+      `git config --local --get-regexp '^user\\.' > "$REHEARSAL_LOG" || echo none > "$REHEARSAL_LOG"`,
+    );
+    assert.equal(rehearsal.failed, undefined, output(rehearsal));
+    assert.equal(readText(`${rehearsal.log}-commands.log`), "none\n");
+  });
+
   test("a package with release-it is released on the runner alone: it bumps, runs its hooks, commits and tags locally, pushes nothing, and the rehearsal commands then run on the bumped tree", () => {
     const manifest = {
       name: "@antelopejs/x",
