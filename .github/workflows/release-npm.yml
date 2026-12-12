@@ -1185,4 +1185,6 @@ jobs:
         env:
           REHEARSAL_COMMANDS: ${{ inputs.rehearsal-commands }}
         run: |
+          git config --local --unset-all user.name || true
+          git config --local --unset-all user.email || true
           bash -euo pipefail -c "$REHEARSAL_COMMANDS"
