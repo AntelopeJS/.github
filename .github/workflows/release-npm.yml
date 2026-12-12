@@ -776,7 +776,7 @@ jobs:
               try {
                 newest.set(name, execFileSync('npm', ['view', name, 'dist-tags.latest'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim())
               } catch (error) {
-                console.log(`::warning::The README version ranges of ${name} stay as they are: npm view ${name} failed. ${String(error.stderr ?? '').trim()}`)
+                console.log(`::warning::The README and docs version ranges of ${name} stay as they are: npm view ${name} failed. ${String(error.stderr ?? '').trim()}`)
                 newest.set(name, '')
               }
             }
@@ -798,10 +798,14 @@ jobs:
             return compare(top, [floor[0], floor[1] + 1, 0]) === 0 && compare(release, floor) >= 0 && compare(release, top) < 0
           })
           const field = (body, key) => new RegExp(String.raw`(?<![\w$-])["']?${key}["']?\s*:\s*["']([^"'\n]+)["']`).exec(body)
-          for (const project of projects) {
-            const readme = path.join(project.path, 'README.md')
-            if (!fs.existsSync(readme)) continue
-            const text = fs.readFileSync(readme, 'utf8')
+          const documents = (directory) => {
+            const docs = path.join(directory, 'docs')
+            const pages = fs.existsSync(docs) ? fs.readdirSync(docs, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.md')).map((entry) => entry.name).sort() : []
+            return [path.join(directory, 'README.md'), ...pages.map((page) => path.join(docs, page))]
+          }
+          for (const file of projects.flatMap((project) => documents(project.path))) {
+            if (!fs.existsSync(file)) continue
+            const text = fs.readFileSync(file, 'utf8')
             let written = text
             for (const object of [...text.matchAll(/\{[^{}]*\}/g)].toReversed()) {
               const name = field(object[0], 'package')?.[1]
@@ -812,7 +816,7 @@ jobs:
               const end = object.index + range.index + range[0].length - 1
               written = `${written.slice(0, end - range[1].length)}~${release.slice(1, 4).join('.')}${written.slice(end)}`
             }
-            if (written !== text) fs.writeFileSync(readme, written)
+            if (written !== text) fs.writeFileSync(file, written)
           }
           SCRIPT
 
