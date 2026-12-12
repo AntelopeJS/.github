@@ -213,8 +213,18 @@ Repositories call the reusable workflows of this repository,
 `release-npm-private.yml`, from their own `release.yml`. See the
 [caller workflow](README.md#caller-workflow).
 
-Repositories call the shared workflows at the `v2` tag, which moves to each
-merge on `main` that changes them. `v1` stays frozen for the repositories that
+Repositories call the shared workflows at the `v2` tag. `move-v2.yml` moves it
+to each merge on `main` that changes `.github/workflows/**`,
+`.github/actions/**`, `scripts/ci-gates/**` or `scripts/interface-consumers/**`,
+once the `checks` check run of that commit succeeded. A merge through the queue
+has that run, so a change reaches every caller as soon as it merges.
+
+To roll `v2` back, dispatch the workflow with a commit of `main`:
+`gh workflow run move-v2.yml --repo AntelopeJS/.github -f commit=<sha>`. The
+rollback holds until the next merge on those paths moves `v2` again, so revert
+the bad change on `main` too. See [Moving v2](README.md#moving-v2).
+
+`v1` stays frozen for the repositories that
 have not synced yet, and is deleted once the rollout is done.
 
 ### Working on `main`
