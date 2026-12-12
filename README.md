@@ -390,7 +390,13 @@ A stable run then does the following.
    project loads the module at the range its manifests name. It deletes the
    `antelope-lock/<name>@<preview>/` folder next to that `antelope.config.ts`,
    or next to the closest `package.json` above that `antelope.test.ts`, where
-   `ajs module test` records the locks of a test configuration.
+   `ajs module test` records the locks of a test configuration. It then fails
+   with a `still pins` error naming each file and line where a tracked file
+   still holds a preview version it moved, and each tracked
+   `antelope-lock/<name>@<preview>/` folder left in the repository. It reads
+   every tracked file except `pnpm-lock.yaml`, `package-lock.json` and
+   `CHANGELOG.md`, and matches only the exact preview versions it moved, so
+   another preview stays.
 4. It fails when `dependencies`, `peerDependencies` or `optionalDependencies`
    still hold a prerelease spec, or a spec that does not resolve from the
    registry other than `workspace:`. A `devDependencies` preview gives a

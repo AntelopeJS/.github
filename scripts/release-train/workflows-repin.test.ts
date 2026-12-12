@@ -129,7 +129,7 @@ describe("release-npm.yml repin of every package.json", () => {
         dependencies: { "@antelopejs/other": "1.0.0-next.1.gabc1234" },
       }),
       "packages/automation/test/malformed/package.json":
-        '{ "devDependencies": { "@antelopejs/frontend": "0.9.0-next.4.g1a2b3c4"\n',
+        '{ "devDependencies": { "@antelopejs/frontend": "^0.8.0"\n',
       "packages/automation/test/null/package.json": "null\n",
     };
     const bare = join(root, "repin-all-origin.git");
