@@ -435,8 +435,8 @@ A stable run then does the following.
    runs the workspace root's `sync` script, then
    `node scripts/check-docs-module-version.mts --write` in the package, each
    when it exists. It then rewrites each `@antelopejs/*` config example in
-   the `README.md` and the `docs/*.md` files of the workspace root and of
-   each workspace package (`docs/` is not read recursively) whose
+   the `README.md` and each `docs/*.md` file, not those of subfolders, of
+   the workspace root and of each workspace package whose
    `version` range the `readme:version` step of `antelopejs-checks` refuses,
    to the tilde on the newest version: the one in that package's
    `package.json` for a package of the workspace, the `latest` dist-tag for
@@ -1622,6 +1622,13 @@ filter, and calls the reusable `ci-metrics-checks.yml`, `ci-tier-checks.yml`,
 `module-locks-checks.yml` and `release-train-checks.yml`. It fails and names
 each one whose result is not `success`.
 
+`scripts/next-branch-setup.sh <owner>/<repo>` sets up a rolling branch for a
+repository that still keeps one, `cloud` with its `develop`, and defaults to
+`--branch develop`. It prints the
+changes it would make; with `--apply` it makes them and prints only failures.
+It can run again at any time and changes only what differs. A trunk repository
+does not run it.
+
 ### Moving v2
 
 `move-v2.yml` moves the `v2` tag, so a change to the shared workflows reaches
@@ -1630,8 +1637,8 @@ the callers once it merges. It runs on a push to `main` that touches
 `scripts/interface-consumers/**`, the files callers read at `v2`: the actions
 run `scripts/ci-gates/bin.mjs` and `scripts/interface-consumers/*.ts` at the
 ref of the action, and `npx github:AntelopeJS/.github#v2` runs
-`scripts/ci-gates`. Runs queue one after the other, and a run never cancels
-another.
+`scripts/ci-gates`. Two runs never overlap: a new run waits for the running
+one, and replaces a run that still waits.
 
 On a push, the run moves `v2` to the pushed commit when the latest check run
 named `checks` on that commit succeeded. The merge queue attaches that run to
@@ -1657,13 +1664,6 @@ minted from `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` with the
 `protect v tags` (`refs/tags/v*`, which blocks updates and non-fast-forward
 pushes) must list the app as a bypass actor, besides the admin role. No
 repository calls this workflow.
-
-`scripts/next-branch-setup.sh <owner>/<repo>` sets up a rolling branch for a
-repository that still keeps one, `cloud` with its `develop`, and defaults to
-`--branch develop`. It prints the
-changes it would make; with `--apply` it makes them and prints only failures.
-It can run again at any time and changes only what differs. A trunk repository
-does not run it.
 
 ### Develop sync
 

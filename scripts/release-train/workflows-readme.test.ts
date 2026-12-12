@@ -78,7 +78,7 @@ const readme = (ranges: Record<string, string>, playground: string) => {
 };
 
 describe("release-npm.yml README config ranges", () => {
-  test("a stable run gives each README config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
+  test("a stable run gives each README and docs/*.md config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
     const bare = join(root, "release-readme.git");
     git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
     const seed = join(root, "release-readme-seed");
