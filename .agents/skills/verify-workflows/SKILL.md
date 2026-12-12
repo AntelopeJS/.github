@@ -55,7 +55,7 @@ Read these results on your pull request. Rerun only the scoped row of a check th
 - `Checks` (`checks.yml`, on pull requests and the merge queue). Seven legs run on Linux: `ci-gates`, `ci-metrics`, `ci-tier`, `ci-verdict`, `interface-consumers`, `module-locks` and `release-train`. Each leg tests and actionlints its folder, and `release-train` also runs `pnpm run checks`, the full guardrail pack with every suite. The `checks` job fails when a leg did not succeed. It is the check the merge queue requires.
 - `ci-metrics-nightly.yml`, `verdict-conformance.yml` and `template-demo-sync.yml` also run on a pull request that touches their paths, and nightly or hourly on schedule.
 - The schedule-only runs: `link-rot.yml`, `templates-fresh-clone.yml` and `renovate-sweep.yml`.
-- How a reusable workflow behaves inside a caller (Windows legs, browser suites, releases). Nothing here runs it. It reaches callers only when Antony moves the `v2` tag.
+- How a reusable workflow behaves inside a caller (Windows legs, browser suites, releases). Nothing here runs it. It reaches callers once it merges, because `move-v2.yml` moves the `v2` tag to a merge that touches the workflows, the actions, `scripts/ci-gates` or `scripts/interface-consumers`. To roll a bad change back, dispatch Move v2 with the last good commit of `main`: `gh workflow run move-v2.yml -f commit=<sha>`, and revert the change on `main`.
 
 ## Done
 

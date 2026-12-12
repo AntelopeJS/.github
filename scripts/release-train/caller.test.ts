@@ -375,6 +375,7 @@ test("no workflow declares or reads RELEASE_GITHUB_TOKEN, and each workflow that
     "ci-renovate-sync.yml",
     "module-locks-refresh.yml",
     "module-locks-renovate.yml",
+    "move-v2.yml",
     "next-sync.yml",
     "release-npm.yml",
     "renovate-sweep.yml",
@@ -408,6 +409,10 @@ test("each release app token asks only the permissions its job uses", () => {
   assert.deepEqual(asked("module-locks-refresh.yml"), [
     "permission-contents: write",
     "permission-pull-requests: write",
+    "permission-workflows: write",
+  ]);
+  assert.deepEqual(asked("move-v2.yml"), [
+    "permission-contents: write",
     "permission-workflows: write",
   ]);
   assert.deepEqual(asked("template-demo-sync.yml"), [

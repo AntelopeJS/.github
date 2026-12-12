@@ -435,7 +435,8 @@ A stable run then does the following.
    runs the workspace root's `sync` script, then
    `node scripts/check-docs-module-version.mts --write` in the package, each
    when it exists. It then rewrites each `@antelopejs/*` config example in
-   the `README.md` of the workspace root and of each workspace package whose
+   the `README.md` and each `docs/*.md` file, not those of subfolders, of
+   the workspace root and of each workspace package whose
    `version` range the `readme:version` step of `antelopejs-checks` refuses,
    to the tilde on the newest version: the one in that package's
    `package.json` for a package of the workspace, the `latest` dist-tag for
@@ -1627,6 +1628,42 @@ repository that still keeps one, `cloud` with its `develop`, and defaults to
 changes it would make; with `--apply` it makes them and prints only failures.
 It can run again at any time and changes only what differs. A trunk repository
 does not run it.
+
+### Moving v2
+
+`move-v2.yml` moves the `v2` tag, so a change to the shared workflows reaches
+the callers once it merges. It runs on a push to `main` that touches
+`.github/workflows/**`, `.github/actions/**`, `scripts/ci-gates/**` or
+`scripts/interface-consumers/**`, the files callers read at `v2`: the actions
+run `scripts/ci-gates/bin.mjs` and `scripts/interface-consumers/*.ts` at the
+ref of the action, and `npx github:AntelopeJS/.github#v2` runs
+`scripts/ci-gates`. Two runs never overlap: a new run waits for the running
+one, and replaces a run that still waits.
+
+On a push, the run moves `v2` to the pushed commit when the latest check run
+named `checks` on that commit succeeded. The merge queue attaches that run to
+the commit it lands, and a push that bypassed the queue has none, so `v2`
+stays where it is and the run fails with an error that names the commit. The
+run also leaves `v2` alone when it already points at the commit, or when it is
+not an ancestor of the commit, which means an operator moved it ahead.
+
+To move `v2` to a commit of `main` by hand, or to roll it back, dispatch the
+workflow with the commit.
+
+```sh
+gh workflow run move-v2.yml --repo AntelopeJS/.github -f commit=<sha>
+```
+
+A dispatch refuses a commit that does not resolve or is not an ancestor of
+`main`, and reads no check run. A rollback holds until the next merge on those
+paths moves `v2` again, so revert the bad change on `main` as well.
+
+The run pushes the tag with a token of the `antelopejs-release` GitHub App,
+minted from `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` with the
+`contents: write` and `workflows: write` permissions. The ruleset
+`protect v tags` (`refs/tags/v*`, which blocks updates and non-fast-forward
+pushes) must list the app as a bypass actor, besides the admin role. No
+repository calls this workflow.
 
 ### Develop sync
 

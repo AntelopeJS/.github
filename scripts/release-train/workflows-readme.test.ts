@@ -61,19 +61,24 @@ symlinkSync(join(fakeNpm, "gh"), join(ghOnly, "gh"));
 const source = (name: string, version: string, quote = '"'): string =>
   `      source: {\n        type: ${quote}package${quote},\n        package: ${quote}${name}${quote},\n        version: ${quote}${version}${quote},\n      },\n`;
 
-const readme = (ranges: Record<string, string>, playground: string) => ({
-  "README.md": [
+const readme = (ranges: Record<string, string>, playground: string) => {
+  const config = [
     "# mongodb\n\n```typescript [antelope.config.ts]\nexport default defineConfig({\n  modules: {\n",
     ...Object.entries(ranges).map(
       ([name, version]) => `    "${name}": {\n${source(name, version)}    },\n`,
     ),
     "  },\n});\n```\n",
-  ].join(""),
-  "playground/README.md": `# playground\n\n\`\`\`ts\nconst x = {\n${source("@antelopejs/mongodb", playground, "'")}};\n\`\`\`\n`,
-});
+  ].join("");
+  return {
+    "README.md": config,
+    "playground/README.md": `# playground\n\n\`\`\`ts\nconst x = {\n${source("@antelopejs/mongodb", playground, "'")}};\n\`\`\`\n`,
+    "docs/guide.md": config,
+    "docs/nested/old.md": config,
+  };
+};
 
 describe("release-npm.yml README config ranges", () => {
-  test("a stable run gives each README config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
+  test("a stable run gives each README and docs/*.md config example whose range readme:version refuses the tilde on the newest version, in the release commit", () => {
     const bare = join(root, "release-readme.git");
     git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
     const seed = join(root, "release-readme-seed");
@@ -84,6 +89,14 @@ describe("release-npm.yml README config ranges", () => {
       "@antelopejs/edge": "latest",
       lodash: "~1.0.0",
     };
+    const seeded = readme(
+      {
+        "@antelopejs/mongodb": "~1.8.6",
+        "@antelopejs/stripe": "~1.2.2",
+        ...kept,
+      },
+      "^1.8.0",
+    );
     commitFiles(seed, "feat: first", {
       ".gitignore": "node_modules\n",
       "package.json": `${JSON.stringify({ name: "@antelopejs/mongodb", version: "1.8.6" }, null, 2)}\n`,
@@ -93,14 +106,7 @@ describe("release-npm.yml README config ranges", () => {
         git: { tagName: "v${version}" },
         github: { release: false },
       }),
-      ...readme(
-        {
-          "@antelopejs/mongodb": "~1.8.6",
-          "@antelopejs/stripe": "~1.2.2",
-          ...kept,
-        },
-        "^1.8.0",
-      ),
+      ...seeded,
     });
     git(seed, "tag", "v1.8.6");
     commitFiles(seed, "feat: x", { "index.js": "x\n" });
@@ -143,14 +149,17 @@ describe("release-npm.yml README config ranges", () => {
       );
       hooks = result.stderr;
     }
-    const released = readme(
-      {
-        "@antelopejs/mongodb": "~1.9.0",
-        "@antelopejs/stripe": "~1.3.0",
-        ...kept,
-      },
-      "~1.9.0",
-    );
+    const released = {
+      ...readme(
+        {
+          "@antelopejs/mongodb": "~1.9.0",
+          "@antelopejs/stripe": "~1.3.0",
+          ...kept,
+        },
+        "~1.9.0",
+      ),
+      "docs/nested/old.md": seeded["docs/nested/old.md"],
+    };
     assert.deepEqual(
       Object.keys(released).map((file) => git(bare, "show", `v1.9.0:${file}`)),
       Object.values(released).map((content) => content.trimEnd()),
@@ -162,7 +171,7 @@ describe("release-npm.yml README config ranges", () => {
     ]);
     assert.match(
       hooks,
-      /::warning::The README version ranges of @antelopejs\/unpublished stay as they are: npm view @antelopejs\/unpublished failed\. npm error code E404/,
+      /::warning::The README and docs version ranges of @antelopejs\/unpublished stay as they are: npm view @antelopejs\/unpublished failed\. npm error code E404/,
     );
     assert.equal(git(runner, "status", "--porcelain"), "");
   });
