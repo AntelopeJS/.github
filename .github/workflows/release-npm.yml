@@ -555,9 +555,17 @@ jobs:
             process.exit(1)
           }
           if (names.length) {
+            const movedPins = new Map()
+            const recordMove = (name, spec) => {
+              const version = /\d+\.\d+\.\d+-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*/.exec(spec)[0]
+              movedPins.set(`${name}@${version}`, { name, version })
+            }
             const pinStable = (file, manifest) => {
               const pinned = fields.flatMap((field) => names.filter((name) => isPreview(manifest[field]?.[name] ?? '')).map((name) => [field, name]))
-              for (const [field, name] of pinned) manifest[field][name] = ranges[name]
+              for (const [field, name] of pinned) {
+                recordMove(name, manifest[field][name])
+                manifest[field][name] = ranges[name]
+              }
               if (pinned.length) fs.writeFileSync(file, reserialize(fs.readFileSync(file, 'utf8'), manifest))
             }
             const parsed = (file) => {
@@ -588,8 +596,24 @@ jobs:
             }
             const moved = configPins.filter((pin) => Object.hasOwn(ranges, pin.name))
             for (const { file, name, spec } of moved) {
+              recordMove(name, spec)
               fs.rmSync(path.join(lockFolder(file), 'antelope-lock', `${name}@${spec}`), { recursive: true, force: true })
             }
+            const leftovers = top === null ? [] : [...movedPins.values()].flatMap(({ name, version }) => {
+              const lockDirs = [...new Set(git(['ls-files', '-z', '--', `:(glob)**/*@${version}/**`], top).split('\0').filter((file) => file !== '' && fs.existsSync(path.join(top, file))).map((file) => file.slice(0, file.indexOf(`@${version}/`) + version.length + 1)))]
+              let found = ''
+              try {
+                found = execFileSync('git', ['grep', '-nwzIF', '-e', version, '--', ':(exclude,glob)**/pnpm-lock.yaml', ':(exclude,glob)**/package-lock.json', ':(exclude,glob)**/CHANGELOG.md'], { cwd: top, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+              } catch (error) {
+                if (error.status !== 1) throw error
+              }
+              const lines = [...found.matchAll(/^([^\0\n]*)\0(\d+)\0/gm)].map(([, file, line]) => ({ file, line })).filter(({ file }) => !lockDirs.some((dir) => file.startsWith(`${dir}/`)))
+              return [...lockDirs.map((file) => ({ file })), ...lines].map((hit) => ({ ...hit, name, version }))
+            })
+            for (const { file, line, name, version } of leftovers) {
+              console.log(`::error file=${file}${line === undefined ? '' : `,line=${line}`}::${file} still pins ${name} ${version}, which this release moves to ${ranges[name]}. Move it to the range or drop it, then rerun.`)
+            }
+            if (leftovers.length) process.exit(1)
             const tested = new Map()
             for (const { file, name } of moved.filter((pin) => path.basename(pin.file) === 'antelope.test.ts')) {
               const folder = lockFolder(file)
