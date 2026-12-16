@@ -24,7 +24,7 @@ test("a third-party major keeps its own pull request, so a breaking one holds ba
   );
 });
 
-test("a tooling configs major arrives with the linter majors it pins", async () => {
+test("a tooling configs major arrives with the other AntelopeJS packages and the linter majors it pins", async () => {
   const npm = {
     repository: "AntelopeJS/interface-core",
     manager: "npm",
@@ -40,7 +40,7 @@ test("a tooling configs major arrives with the linter majors it pins", async () 
   ])
     assert.equal(
       await branch({ ...npm, depName }),
-      "renovate/antelopejs-tooling-configs",
+      "renovate/antelopejs-packages",
       depName,
     );
   assert.equal(
@@ -50,7 +50,7 @@ test("a tooling configs major arrives with the linter majors it pins", async () 
       depName: "AntelopeJS/tooling-configs",
       packageFile: ".github/workflows/deploy.yml",
     }),
-    "renovate/antelopejs-tooling-configs",
+    "renovate/antelopejs-packages",
   );
 });
 
@@ -146,7 +146,7 @@ test("an @types/node update stays in the major each package declares and bumps t
   assert.equal((await rules({ ...types, updateType: "major" })).enabled, false);
 });
 
-test("a 0.x minor of an AntelopeJS package or of the tooling configs group merges on its own", async () => {
+test("a 0.x minor of an AntelopeJS package or of the tooling configs merges on its own", async () => {
   assert.equal(
     (
       await rules({
@@ -181,7 +181,7 @@ test("a 0.x minor of an AntelopeJS package or of the tooling configs group merge
   ]) {
     assert.equal(
       (await rules({ ...npm, depName })).groupName,
-      "AntelopeJS tooling configs",
+      "AntelopeJS packages",
       depName,
     );
     assert.equal((await rules({ ...npm, depName })).automerge, true, depName);
@@ -196,7 +196,7 @@ test("a 0.x minor of an AntelopeJS package or of the tooling configs group merge
   };
   assert.deepEqual(await rules(docsAction), {
     enabled: true,
-    groupName: "AntelopeJS tooling configs",
+    groupName: "AntelopeJS packages",
     automerge: true,
     minimumReleaseAge: undefined,
   });

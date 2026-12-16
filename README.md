@@ -1507,9 +1507,12 @@ The preset:
   every third-party update stays manual. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
-- bumps every `@antelopejs` package of a repository but the tooling configs in
-  one `AntelopeJS packages` pull request, majors included, since the interface
-  resolver couples core, the modules and the interfaces they declare. It
+- bumps every `@antelopejs` package of a repository, `@antelopejs/tooling-configs`
+  with the `oxfmt`, `oxlint` and `@oxlint/plugins` it pins and its docs action
+  included, in one `AntelopeJS packages` pull request, majors included, since
+  the interface resolver couples core, the modules and the interfaces they
+  declare, and since two pull requests would both edit `pnpm-lock.yaml` and
+  the second one queued would fail its merge group on the lockfile merge. It
   reads the module versions that `antelope.config.ts`, `antelope.test.ts`,
   `src/test/antelope-modules.ts` and `src/test/stack-modules.json` pin into
   the same pull request, whose locks the
@@ -1533,8 +1536,7 @@ The preset:
 - keeps `@types/node` in the major each package declares, and bumps the range
   in that package's `package.json`, since a lockfile-only update moves every
   workspace importer to one version;
-- groups GitHub Actions updates, and `@antelopejs/tooling-configs` with the
-  linters it pins, majors included;
+- groups GitHub Actions updates;
 - updates nothing in `.github/workflows/ci.yml`, `release.yml` and
   `next-sync.yml`, which `antelopejs-sync` writes and `sync:check` holds to
   its output. Their action pins move in tooling-configs. This repository's

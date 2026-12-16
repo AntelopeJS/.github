@@ -76,7 +76,7 @@ export function node(scene: Node = {}): Json {
   return {
     number: 49,
     isDraft: scene.draft ?? false,
-    headRefName: scene.head ?? "renovate/antelopejs-tooling-configs",
+    headRefName: scene.head ?? "renovate/antelopejs-packages",
     baseRefName: scene.base ?? "main",
     isCrossRepository: scene.fork ?? false,
     isInMergeQueue: scene.inQueue ?? false,
