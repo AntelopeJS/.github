@@ -21,6 +21,8 @@ echo "gh $1 $2" >> "$GH_LOG"
 case "$1 $2" in
   "api graphql") cat "$GH_ANSWER" ;;
   "api repos/AntelopeJS/web/compare/"*) printf '<!DOCTYPE html>\n<html><body>Unicorn!</body></html>\n' ;;
+  "api repos/AntelopeJS/interface-stripe/compare/"*) echo '{"behind_by":1}' ;;
+  "api repos/AntelopeJS/mongodb/compare/"*) echo '{"behind_by":0}' ;;
   "api repos/"*"/compare/"*) echo "HTTP 404: Not Found" >&2; exit 1 ;;
   *) exit 0 ;;
 esac

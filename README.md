@@ -1484,8 +1484,9 @@ The preset:
   request and after each push to it, and never queues one on a later run:
   its own automerge check, which an `automergeSchedule` that never comes
   turns off, would put a green pull request back in the queue on each run
-  after the queue removed it. The [Renovate sweep](#renovate-sweep) re-arms
-  a removed one once a new commit lands on it. `dms-mockup-testing` has neither a merge queue nor
+  after the queue removed it. The [Renovate sweep](#renovate-sweep) has
+  Renovate rebase a removed one once its base moved, and re-arms the new
+  head. `dms-mockup-testing` has neither a merge queue nor
   auto-merge (GitHub Actions is disabled there), so that check still merges
   its updates. In the `Altab-S-R-L` repositories only an `@antelopejs`
   update gets auto-merge, which the merge queue merges the same way, and
@@ -1527,7 +1528,9 @@ The preset:
 - updates nothing in template-dms-adonis's `demo/src`, `demo/content` and
   `demo/frontend-vue`, copies of template-dms-demo that the
   [template demo sync](#template-demo-sync) keeps in step;
-- ignores the commits of `github-actions[bot]` on its branches.
+- treats a branch that carries a commit of `github-actions[bot]`, as the
+  Renovate sync pushes, as edited, so it never rebases that branch on its own:
+  the [Renovate sweep](#renovate-sweep) asks it to.
 
 A repository's own `renovate.json` keeps only what is specific to it.
 
@@ -1549,23 +1552,29 @@ pull requests into `develop`, whose merge queue merges them:
   merge queue (for `cloud`, `develop`), and it must not conflict. A removal turns auto-merge off.
   Once the queue has removed a head, the sweep never queues that head again
   and puts the `merge-queue-ejected` label on the pull request, creating the
-  label in the repository first. It neither re-arms it nor ticks Renovate's
-  rebase checkbox: that tick made Renovate rebuild the same tree on the same
-  base and arm it, so the queue took and removed `AntelopeJS/api#203` each
-  hour. Once a new commit lands, from Renovate or anyone else, the sweep takes
-  the label off and the new head gets auto-merge as above. A pull request a
-  person dequeued, or whose auto-merge a person turned off, stays as it is,
-  and gets no label;
-- a red one whose head lacks commits of its base gets Renovate's rebase
-  checkbox ticked. Renovate rebases it on the current base, and its checks run
-  again against it. Once rebased, the head holds the base, so the pull request
-  gets no second request before the base moves again, and none while a
-  request is waiting for Renovate. When its head commit is not Renovate's or
-  the Renovate sync's, or Renovate noted someone else's commit, the sweep
-  leaves it alone, since the rebase would drop that commit.
+  label in the repository first. Once a new commit lands, from Renovate or
+  anyone else, the sweep takes the label off and the new head gets auto-merge
+  as above. A pull request a person dequeued, or whose auto-merge a person
+  turned off, stays as it is, and gets no label;
+- a red one, or a green one whose head the queue removed, gets Renovate's
+  rebase checkbox ticked once its head lacks commits of its base. Renovate
+  rebuilds it on the current base, `pnpm-lock.yaml` included, and its checks
+  run again against it. On 2026-12-15 Renovate opened two pull requests in
+  `AntelopeJS/interface-stripe` in one run; #76 merged ahead of #75 in the
+  queue, and git merged #75's `pnpm-lock.yaml` onto it with a duplicated key,
+  so the queue removed #75 and only a rebuilt lockfile could merge it. The
+  sweep asks only while the base moved: on the same base the tick rebuilt the
+  same tree, so the queue took and removed `AntelopeJS/api#203` each hour.
+  Each rebase builds a new head, so the sweep asks only once the head is a day
+  old, and never while a request is waiting for Renovate. A
+  major gets none, since its checks stay red until someone migrates it. When
+  its head commit is not Renovate's or the Renovate sync's, or Renovate noted
+  someone else's commit, the sweep leaves it alone, since the rebase would
+  drop that commit.
 
 The preset keeps `rebaseWhen: 'conflicted'`: `behind-base-branch` would rebase
-every open Renovate pull request on every merge, green ones included.
+every open Renovate pull request on every merge, green ones included, and
+Renovate resolves `auto` to `conflicted` on a base with a merge queue.
 
 `gh workflow run renovate-sweep.yml` runs it on demand as a dry run, which
 changes nothing and lists the moves it would make in the job summary;
