@@ -24,7 +24,7 @@ describe("ci-renovate-sync.yml oxfmt and oxlint alignment", () => {
     write(dir, {
       "node_modules/@antelopejs/tooling-configs/package.json": `${JSON.stringify({ peerDependencies: { oxfmt: "^0.81.0 || ^0.82.0", oxlint: "1.96.0 || 1.98.0" } })}\n`,
     });
-    git(dir, "checkout", "-qb", "renovate/antelopejs-tooling-configs");
+    git(dir, "checkout", "-qb", "renovate/antelopejs-packages");
     write(
       dir,
       bumped

@@ -146,7 +146,7 @@
         "oxlint",
         "@oxlint/plugins",
       ],
-      groupName: "AntelopeJS tooling configs",
+      groupName: "AntelopeJS packages",
       separateMajorMinor: false,
       schedule: ["* 0-3 * * *"],
     },
