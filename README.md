@@ -1441,6 +1441,20 @@ full. A branch that already holds two of these
 commits gets no third: the job fails and names the locks to commit by hand. The
 lock of a version a range resolved to stays until the next refresh deletes it.
 
+A repository whose tests build the project in a clone, as template-dms-demo's
+do, records no lock in its own workspace, so its checks upload none. Its caller
+names the projects in `projects`: the job then installs the dependencies and runs
+`ajs project modules install` in each one on the pull request's head, with the
+workspace shim of the [refresh](#module-locks-refresh), and handles the locks it
+writes as above, after any the checks uploaded. No check ran with those locks, so
+the commit never carries `Checks-Passed` and the checks run again in full on it.
+
+| Input                              | Default | Description                                                                                                                                   |
+| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | `""`    | Newline-separated folders that hold an `antelope.config.ts`, whose locks the job records itself. Empty records none and keeps to the uploads. |
+| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the lock commit, so the checks run on the new head.                                      |
+| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                               |
+
 ```yaml
 jobs:
   ci:

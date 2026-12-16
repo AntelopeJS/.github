@@ -2,6 +2,11 @@ name: Module locks of a Renovate pull request
 
 on:
   workflow_call:
+    inputs:
+      projects:
+        description: Newline-separated folders that hold an antelope.config.ts whose locks this job records itself with ajs project modules install, for a repository whose tests build the project in a clone and so record no lock in their own workspace; empty records none
+        default: ""
+        type: string
     secrets:
       RELEASE_APP_ID:
         description: ID of the GitHub App whose installation token pushes the locks to the Renovate branch, so that the pull request's checks run again on the new head
@@ -33,18 +38,22 @@ jobs:
       BASE_REF: ${{ github.base_ref }}
       HEAD_REF: ${{ github.head_ref }}
     steps:
-      - name: Find the module locks the checks recorded
+      - name: Find the module locks the checks recorded, and whether the job records the projects' own
         id: recorded
         env:
           GH_TOKEN: ${{ github.token }}
+          PROJECTS: ${{ inputs.projects }}
         run: |
           names=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].name')
           if grep -q '^module-locks-' <<< "$names"; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "artifacts=true" >> "$GITHUB_OUTPUT"
+            echo "work=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "${PROJECTS//[[:space:]]/}" ]; then
+            echo "work=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Wait for the other jobs of the run that still run
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.work == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_SECONDS: "1800"
@@ -72,21 +81,21 @@ jobs:
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.work == 'true'
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.artifacts == 'true'
         with:
           pattern: module-locks-*
           merge-multiple: true
           path: ${{ runner.temp }}/module-locks-artifacts
 
       - name: Copy the recorded locks into the checkout
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.artifacts == 'true'
         run: |
           artifacts="$RUNNER_TEMP/module-locks-artifacts"
           lock='^([^/]+/)*antelope-lock/(@[^/]+/)?[^/@]+@[^/]+/[^./][^/]*$'
@@ -101,8 +110,58 @@ jobs:
             chmod 644 -- "$path"
           done < <(find "$artifacts" -mindepth 1 ! -type d -print0)
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.recorded.outputs.work == 'true' && inputs.projects != ''
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.recorded.outputs.work == 'true' && inputs.projects != ''
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.recorded.outputs.work == 'true' && inputs.projects != ''
+        run: pnpm install --frozen-lockfile --reporter=silent
+
+      - name: Record the locks of the bumped modules with ajs project modules install in each project
+        if: steps.recorded.outputs.work == 'true' && inputs.projects != ''
+        env:
+          PROJECTS: ${{ inputs.projects }}
+        run: |
+          # ajs installs each module with --ignore-workspace, which cannot resolve a workspace: range, so install in the workspace and dedupe it, as module-locks-refresh.yml does, so both record the same locks
+          shim="$RUNNER_TEMP/workspace-shim"
+          mkdir -p "$shim"
+          cat > "$shim/corepack" <<'SHIM'
+          #!/usr/bin/env bash
+          args=()
+          for arg in "$@"; do
+            [ "$arg" = --ignore-workspace ] || args+=("$arg")
+          done
+          "$REAL_COREPACK" "${args[@]}" || exit
+          if [ "${args[1]:-}" = install ]; then
+            exec "$REAL_COREPACK" "${args[0]}" dedupe
+          fi
+          SHIM
+          chmod +x "$shim/corepack"
+          export REAL_COREPACK
+          REAL_COREPACK=$(command -v corepack)
+          while IFS= read -r project; do
+            if [ -z "$project" ]; then
+              continue
+            fi
+            folder=$project
+            until [ -x "$folder/node_modules/.bin/ajs" ]; do
+              if [ "$folder" = . ] || [ "$folder" = / ]; then
+                echo "::error::No node_modules/.bin/ajs in ${project} or a folder above it: add @antelopejs/core to its dependencies."
+                exit 1
+              fi
+              folder=$(dirname "$folder")
+            done
+            PATH="$shim:$PATH" "$folder/node_modules/.bin/ajs" project modules install -p "$project" < /dev/null >&2
+          done <<< "$PROJECTS"
+
       - name: Delete the locks of the versions the bump replaces
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.work == 'true'
         run: |
           work="$RUNNER_TEMP/module-locks-renovate"
           mkdir -p "$work"
@@ -137,7 +196,7 @@ jobs:
 
       - name: Find whether every other job of the run passed
         id: run
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.work == 'true' && inputs.projects == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -159,7 +218,7 @@ jobs:
 
       - name: Commit the locks
         id: commit
-        if: steps.recorded.outputs.found == 'true'
+        if: steps.recorded.outputs.work == 'true'
         env:
           AUTHOR: 41898282+github-actions[bot]@users.noreply.github.com
           MESSAGE: "build(deps): record the module locks of the bumped modules"
