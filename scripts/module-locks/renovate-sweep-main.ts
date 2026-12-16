@@ -24,7 +24,7 @@ const usage = `usage: node scripts/module-locks/renovate-sweep-main.ts <organisa
 Re-arms auto-merge on each green Renovate pull request of the organisation that the merge queue removed, that closing
 turned auto-merge off on, or that nothing ever armed while its body says Renovate automerges it, unless the queue removed
 its head: that one gets the merge-queue-ejected label instead, which goes once a new commit lands. Ticks Renovate's rebase
-checkbox on each red one, not a major, whose base moved since its head was built a day or more ago.
+checkbox on each red or ejected one, not a major, whose base moved since its head was built a day or more ago.
 Prints one Markdown line per move; --dry-run prints them without making them.
 `;
 
@@ -306,7 +306,7 @@ for (const pull of search.pulls) {
     } else if (move === "rebase") {
       if (!dryRun) requestRebase(pull);
       process.stdout.write(
-        `- ${link}: ask Renovate to rebase (red, behind ${pull.baseRef})\n`,
+        `- ${link}: ask Renovate to rebase (${pull.checks === "red" ? "red" : DISARMS.queue}, behind ${pull.baseRef})\n`,
       );
     }
     const ejected = isEjected(pull);

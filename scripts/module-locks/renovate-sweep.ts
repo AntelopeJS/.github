@@ -49,7 +49,7 @@ export const EJECTED_LABEL = "merge-queue-ejected";
 
 /** What the label tells a reader, as its description in each repository. */
 export const EJECTED_LABEL_DESCRIPTION =
-  "The merge queue removed this head. Nothing queues it again until a new commit lands.";
+  "The merge queue removed this head. The Renovate sweep has it rebased once a day old and behind.";
 
 /** A row of the updates table Renovate opens its body with, for a major update. */
 const MAJOR_ROW = /^\|.*\| major \|/m;
@@ -271,29 +271,28 @@ export function isEjected(pull: RenovatePull): boolean {
   return pull.headRemovals >= REMOVAL_LIMIT && !isHeld(pull.repo, pull.baseRef);
 }
 
-/** The move for a green pull request: queue it, unless the queue removed its head. */
+/** The move for a green pull request whose head the queue never removed: queue it. */
 function greenMove(pull: RenovatePull): Move {
   const disarmed =
     pull.disarm !== "other" &&
     !pull.autoMergeArmed &&
     (pull.disarm !== "never" || pull.automerge);
-  return pull.queuedBase && disarmed && !isEjected(pull) && !pull.conflicting
-    ? "rearm"
-    : "none";
+  return pull.queuedBase && disarmed && !pull.conflicting ? "rearm" : "none";
 }
 
 /**
  * The move for a pull request at `now`, in milliseconds since the epoch. `behind` tells whether its head lacks
- * commits of its base; the sweep calls it only for a red pull request of bot commits, not a major, whose rebase
- * checkbox is unticked and whose head is a day old.
+ * commits of its base; the sweep calls it only for a red or ejected pull request of bot commits, not a major, whose
+ * rebase checkbox is unticked and whose head is a day old.
  *
  * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
  * when Renovate's body says it automerges, when nothing ever armed it, as long as the queue never removed its head.
- * A green one whose head the queue removed gets nothing: ticking its rebase checkbox made Renovate rebuild the same tree
- * on the same base and arm it, so the queue took and removed AntelopeJS/api#203 each hour. A red one
- * whose base moved since its head was built gets Renovate's rebase checkbox ticked, so Renovate rebases it on the newer
- * base and its checks run again. The rebase builds a new head, so the next request waits a day. A major gets no rebase:
- * its checks stay red until someone migrates it, so a rebase only spends a CI run.
+ * A head the queue removed is never queued again: Renovate's automerge check queued dms#1374's head 24 times. A red
+ * one, or a green one whose head the queue removed, gets Renovate's rebase checkbox ticked once its base moved since
+ * its head was built, so Renovate rebuilds it on the newer base, lockfile included, and its checks run again. On the
+ * same base the tick rebuilt the same tree, so the queue took and removed AntelopeJS/api#203 each hour. The rebase
+ * builds a new head, so the next request waits a day. A major gets no rebase: its checks stay red until someone
+ * migrates it, so a rebase only spends a CI run.
  */
 export function moveOf(
   pull: RenovatePull,
@@ -302,11 +301,12 @@ export function moveOf(
 ): Move {
   if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef))
     return "none";
-  if (pull.checks === "green") return greenMove(pull);
+  const ejected = isEjected(pull);
+  if (pull.checks === "green" && !ejected) return greenMove(pull);
   const dayOld =
     pull.headBuiltAt !== null && now - pull.headBuiltAt >= REBASE_INTERVAL;
   if (
-    pull.checks === "red" &&
+    (pull.checks === "red" || (pull.checks === "green" && ejected)) &&
     !pull.major &&
     pull.botOnly &&
     pull.rebaseBox === "unticked" &&

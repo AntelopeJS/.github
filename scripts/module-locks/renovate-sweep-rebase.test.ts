@@ -102,7 +102,7 @@ describe("renovate-sweep rebase requests", () => {
     );
   });
 
-  test("reads the base only for a red pull request with an unticked rebase checkbox", () => {
+  test("reads the base only for a red or ejected pull request with an unticked rebase checkbox", () => {
     let reads = 0;
     const counted = () => {
       reads++;
