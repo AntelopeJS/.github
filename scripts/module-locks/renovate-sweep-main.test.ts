@@ -36,28 +36,56 @@ describe("renovate-sweep-main.ts", () => {
   });
 
   test("labels a pull request whose head the merge queue removed, and drops the label once a new commit landed", () => {
-    const ejected = node({ repo: "AntelopeJS/api", removals: [QUEUE_REMOVAL] });
+    const ejected = node({
+      repo: "AntelopeJS/mongodb",
+      removals: [QUEUE_REMOVAL],
+    });
     const rebuilt = node({ labels: [EJECTED_LABEL], removals: [] });
     const run = sweep(page(ejected, rebuilt));
     assert.equal(
       run.stdout,
-      "- AntelopeJS/api#49: label merge-queue-ejected (the merge queue removed aaaaaaa)\n" +
+      "- AntelopeJS/mongodb#49: label merge-queue-ejected (the merge queue removed aaaaaaa)\n" +
         "- AntelopeJS/brevo-private#49: re-arm auto-merge (green, removed from the merge queue)\n" +
         "- AntelopeJS/brevo-private#49: drop merge-queue-ejected (new head aaaaaaa)\n",
     );
     assert.deepEqual(sweep(page(ejected, rebuilt), true).calls, [
       "gh api graphql",
+      "gh api repos/AntelopeJS/mongodb/compare/main...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "gh label create",
       "gh pr edit",
       "gh pr merge",
       "gh pr edit",
     ]);
     assert.equal(
-      sweep(page(node({ labels: [EJECTED_LABEL], removals: [QUEUE_REMOVAL] })))
-        .stdout,
+      sweep(
+        page(
+          node({
+            repo: "AntelopeJS/mongodb",
+            labels: [EJECTED_LABEL],
+            removals: [QUEUE_REMOVAL],
+          }),
+        ),
+      ).stdout,
       "",
       "the label is already there",
     );
+  });
+
+  test("asks Renovate to rebase an ejected pull request whose base moved, and keeps its label until the new head lands", () => {
+    const ejected = node({
+      repo: "AntelopeJS/interface-stripe",
+      labels: [EJECTED_LABEL],
+      removals: [QUEUE_REMOVAL],
+    });
+    assert.equal(
+      sweep(page(ejected)).stdout,
+      "- AntelopeJS/interface-stripe#49: ask Renovate to rebase (removed from the merge queue, behind main)\n",
+    );
+    assert.deepEqual(sweep(page(ejected), true).calls, [
+      "gh api graphql",
+      "gh api repos/AntelopeJS/interface-stripe/compare/main...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "gh pr view",
+    ]);
   });
 
   test("retries an answer that is not JSON, then reports its first line", () => {

@@ -4,11 +4,14 @@ import { EJECTED_LABEL, isEjected, moveOf } from "./renovate-sweep.ts";
 import {
   BODY,
   CLOSED,
+  HEAD_AT,
+  HOUR,
   NOW,
   QUEUE_FAILURE,
   QUEUE_REMOVAL,
   QUEUE_REMOVED,
   RENOVATE_REBUILD,
+  behind,
   current,
   pull,
 } from "./helpers/renovate-sweep.ts";
@@ -131,6 +134,16 @@ describe("renovate-sweep ejected heads", () => {
     );
   });
 
+  test("asks Renovate to rebase a green head the merge queue removed once its base moved and the head is a day old, as AntelopeJS/interface-stripe#75 waited after its sibling #76 merged ahead of it", () => {
+    const ejected = pull({ removals: [QUEUE_REMOVAL] });
+    assert.equal(moveOf(ejected, behind, NOW), "rebase");
+    assert.equal(
+      moveOf(ejected, behind, Date.parse(HEAD_AT) + 23 * HOUR),
+      "none",
+      "each rebase builds a new head, so the next one waits a day",
+    );
+  });
+
   test("reads the ejected label, and counts only the merge queue's removals", () => {
     assert.equal(pull().labelled, false);
     assert.equal(
@@ -177,20 +190,35 @@ describe("renovate-sweep ejected heads", () => {
   });
 });
 
-test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it, as replayed on AntelopeJS/api#203", () => {
+/**
+ * Replays AntelopeJS/api#203 from its removal on 2026-12-10 over `hours` hourly sweeps, with each head's base `base`: on
+ * each move Renovate builds a new head, GitHub queues it, and the queue removes it. Returns when each new head was built.
+ */
+function replayApi203(base: () => boolean, hours: number): string[] {
   let builtAt = Date.parse("2026-12-10T01:41:32Z");
   let removedAt = Date.parse("2026-12-10T01:43:40Z");
   const queued: string[] = [];
-  for (let hour = 2; hour < 24; hour++) {
+  for (let hour = 2; hour < 2 + hours; hour++) {
     const now = Date.UTC(2026, 11, 10, hour, 29);
     const scene = pull({
       builtAt: new Date(builtAt).toISOString(),
       removals: [new Date(removedAt).toISOString()],
     });
-    if (moveOf(scene, current, now) === "none") continue;
+    if (moveOf(scene, base, now) === "none") continue;
     builtAt = now + RENOVATE_REBUILD;
     removedAt = builtAt + QUEUE_FAILURE;
     queued.push(new Date(builtAt).toISOString());
   }
-  assert.deepEqual(queued, []);
+  return queued;
+}
+
+test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it on the same base, as replayed on AntelopeJS/api#203", () => {
+  assert.deepEqual(replayApi203(current, 22), []);
+});
+
+test("the sweep has Renovate rebuild a head the queue keeps removing at most once a day, however often its base moves", () => {
+  assert.deepEqual(replayApi203(behind, 72), [
+    "2026-12-11T02:31:00.000Z",
+    "2026-12-12T03:31:00.000Z",
+  ]);
 });
