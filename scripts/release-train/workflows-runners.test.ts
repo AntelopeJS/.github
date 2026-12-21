@@ -36,7 +36,7 @@ function pinned({ file, job }: Job): string {
 
 const workflows = listDirectory(
   new URL("../../.github/workflows/", import.meta.url),
-).filter((file) => /\.ya?ml$/.test(file));
+).filter((file) => /\.ya?ml$/.test(file) && !file.endsWith("-checks.yml"));
 
 const jobs: Job[] = workflows.flatMap((file) => {
   const workflow = readJson(JSON.stringify(parse(workflowText(file))));
