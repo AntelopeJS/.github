@@ -35,7 +35,7 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       );
     }
   });
-  test("the eligibility job takes the visibility from the payload, reads it with one API call when the payload has none, and fails on a failed read only when Windows may run", () => {
+  test("the eligibility job reads the visibility only when Windows may run, from the payload, else with one API call, and fails on a failed read", () => {
     const run = (
       weekday: number,
       event: string,
@@ -61,26 +61,23 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       assert.equal(result.status, 0, result.stderr);
       assert.equal(
         result.outputs,
-        `visibility=${visibility}\nwindows=${visibility === "public"}\nstress=true\n`,
+        `windows=${visibility === "public"}\nstress=true\n`,
       );
-      assert.equal(result.calls, read);
+      assert.equal(
+        result.calls,
+        read,
+        "a schedule payload carries no repository",
+      );
     }
     const weeknight = run(monday, "schedule", "public");
-    assert.equal(
-      weeknight.outputs,
-      "visibility=public\nwindows=false\nstress=false\n",
-      "a weeknight runs no Windows leg, but its jobs still pick their runner from the visibility",
-    );
+    assert.equal(weeknight.outputs, "windows=false\nstress=false\n");
     assert.equal(
       weeknight.calls,
-      read,
-      "a schedule payload carries no repository",
+      "",
+      "a weeknight runs no Windows leg, so no job needs the visibility",
     );
     const queued = run(monday, "merge_group", "", "public");
-    assert.equal(
-      queued.outputs,
-      "visibility=public\nwindows=true\nstress=true\n",
-    );
+    assert.equal(queued.outputs, "windows=true\nstress=true\n");
     assert.equal(
       queued.calls,
       "",
@@ -93,13 +90,6 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       "a failed read must not drop the Windows legs",
     );
     assert.equal(failed.outputs, "");
-    const failedWeeknight = run(monday, "schedule", "");
-    assert.equal(failedWeeknight.status, 0, failedWeeknight.stderr);
-    assert.equal(
-      failedWeeknight.outputs,
-      "visibility=\nwindows=false\nstress=false\n",
-      "a failed read with no Windows leg at stake leaves the jobs on Blacksmith",
-    );
   });
   test("a failed eligibility job fails the run instead of dropping the Windows legs", () => {
     assert.match(
@@ -107,11 +97,6 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       /^ {4}needs: \[eligibility, shards\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && needs\.shards\.result != 'failure' \}\}$/m,
     );
     assert.match(jobText("gate"), gateNeeds);
-    assert.match(
-      jobText("formal"),
-      /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && inputs\.formal-checks != '' && inputs\.formal-checks != '\[\]' \}\}$/m,
-      "Formal waits for the visibility a schedule payload lacks",
-    );
   });
 });
 

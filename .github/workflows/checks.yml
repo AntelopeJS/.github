@@ -41,7 +41,7 @@ jobs:
         release-train,
       ]
     if: ${{ always() }}
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}
     permissions: {}
     timeout-minutes: 5
     steps:
@@ -57,7 +57,7 @@ jobs:
     name: ci / checks
     needs: [checks]
     if: ${{ always() }}
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}
     permissions: {}
     timeout-minutes: 5
     steps:

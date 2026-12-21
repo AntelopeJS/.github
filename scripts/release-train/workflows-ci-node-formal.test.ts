@@ -40,9 +40,7 @@ const work = (tier: string, base: string, paths?: string[]): string => {
 
 describe("ci-node.yml formal checks", () => {
   test("a caller that passes no formal-checks gets no Formal job, and each entry is one Formal leg", () => {
-    const gate = (/^ {4}if: (.*)$/m.exec(formal)?.[1] ?? "")
-      .replace(/!cancelled\(\)/g, "true")
-      .replace(/needs\.eligibility\.result/g, "'skipped'");
+    const gate = /^ {4}if: (.*)$/m.exec(formal)?.[1] ?? "";
     assert.equal(
       evaluate(gate, { inputs: { "formal-checks": "" } }),
       false,

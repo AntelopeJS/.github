@@ -11,33 +11,27 @@ const blacksmith = {
   windows: "blacksmith-2vcpu-windows-2025",
 };
 const hosted = { linux: "ubuntu-latest", windows: "windows-latest" };
-const payload = "github.event.repository.visibility";
-/** A schedule payload carries no repository, so a ci-node job that waits for eligibility also reads the visibility that job read through the API. */
-const payloadOrApi = `(${payload} || needs.eligibility.outputs.visibility)`;
-/** ci-node.yml alone sends a private caller to Blacksmith only when its owner has the app; any other owner would queue forever. */
+/** ci-node.yml alone sends a caller to Blacksmith only when its owner has the app; any other owner would queue forever. */
 const owners =
   "(github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L')";
-const linux = (visibility: string, file: string): string =>
-  `vars.RUNNER_CI || (${visibility} == 'public' && '${hosted.linux}' || vars.RUNNER_CI_PRIVATE || ${file === "ci-node.yml" ? `(${owners} && '${blacksmith.linux}' || '${hosted.linux}')` : `'${blacksmith.linux}'`})`;
-const windows = (visibility: string): string =>
-  `vars.RUNNER_CI_WINDOWS || (${visibility} == 'public' && '${hosted.windows}' || (${owners} && '${blacksmith.windows}' || '${hosted.windows}'))`;
+const linux = (file: string): string =>
+  `vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || ${file === "ci-node.yml" ? `(${owners} && '${blacksmith.linux}' || '${hosted.linux}')` : `'${blacksmith.linux}'`}`;
+const windows = `vars.RUNNER_CI_WINDOWS || (${owners} && '${blacksmith.windows}' || '${hosted.windows}')`;
 
 /** One job of one workflow. */
 interface Job {
   file: string;
   job: string;
   runsOn: string;
-  readsEligibility: boolean;
 }
 
-/** The `runs-on` a job must carry: one expression, its visibility source picked by whether the job waits for ci-node's eligibility job. */
-function pinned({ file, job, readsEligibility }: Job): string {
-  const visibility = readsEligibility ? payloadOrApi : payload;
+/** The `runs-on` a job must carry: one expression, which reads the caller's visibility only for the npm release. */
+function pinned({ file, job }: Job): string {
   if (file === "ci-node.yml" && job === "node")
-    return `\${{ matrix.os == '${hosted.windows}' && (${windows(visibility)}) || (${linux(visibility, file)}) }}`;
+    return `\${{ matrix.os == '${hosted.windows}' && (${windows}) || (${linux(file)}) }}`;
   if (file === "release-npm.yml" && job === "release")
-    return `\${{ ${payload} != 'public' && (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || '${blacksmith.linux}') || '${hosted.linux}' }}`;
-  return `\${{ ${linux(visibility, file)} }}`;
+    return `\${{ github.event.repository.visibility != 'public' && (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || '${blacksmith.linux}') || '${hosted.linux}' }}`;
+  return `\${{ ${linux(file)} }}`;
 }
 
 const workflows = listDirectory(
@@ -54,12 +48,7 @@ const jobs: Job[] = workflows.flatMap((file) => {
     if (!isJsonObject(body) || body["runs-on"] === undefined) return [];
     const runsOn = body["runs-on"];
     assert.ok(isString(runsOn), `${file} ${job}: runs-on is not one label`);
-    const needs = body.needs;
-    const readsEligibility =
-      file === "ci-node.yml" &&
-      (needs === "eligibility" ||
-        (Array.isArray(needs) && needs.includes("eligibility")));
-    return [{ file, job, runsOn, readsEligibility }];
+    return [{ file, job, runsOn }];
   });
 });
 
@@ -70,7 +59,6 @@ const systems = [hosted.linux, hosted.windows] as const;
 interface Resolution {
   job: Job;
   visibility: (typeof visibilities)[number];
-  api: (typeof visibilities)[number];
   os: (typeof systems)[number];
   label: string;
 }
@@ -78,31 +66,28 @@ interface Resolution {
 function resolve(vars: JsonObject, owner = "AntelopeJS"): Resolution[] {
   return jobs.flatMap((job) =>
     visibilities.flatMap((visibility) =>
-      visibilities.flatMap((api) =>
-        systems.map((os) => {
-          const scope = {
-            vars,
-            matrix: { os },
-            github: {
-              repository_owner: owner,
-              event: { repository: { visibility } },
-            },
-            needs: { eligibility: { outputs: { visibility: api ?? "" } } },
-          };
-          const label = evaluate(job.runsOn, scope);
-          assert.ok(
-            isString(label) && label !== "",
-            `${job.file} ${job.job}: runs-on resolves to ${JSON.stringify(label)}`,
-          );
-          return { job, visibility, api, os, label };
-        }),
-      ),
+      systems.map((os) => {
+        const scope = {
+          vars,
+          matrix: { os },
+          github: {
+            repository_owner: owner,
+            event: { repository: { visibility } },
+          },
+        };
+        const label = evaluate(job.runsOn, scope);
+        assert.ok(
+          isString(label) && label !== "",
+          `${job.file} ${job.job}: runs-on resolves to ${JSON.stringify(label)}`,
+        );
+        return { job, visibility, os, label };
+      }),
     ),
   );
 }
 
-const where = ({ job, visibility, api, os }: Resolution): string =>
-  `${job.file} ${job.job} (payload ${visibility ?? "absent"}, API ${api ?? "absent"}, ${os})`;
+const where = ({ job, visibility, os }: Resolution): string =>
+  `${job.file} ${job.job} (${visibility ?? "no visibility"}, ${os})`;
 const isWindowsLeg = ({ job, os }: Resolution): boolean =>
   job.file === "ci-node.yml" && job.job === "node" && os === hosted.windows;
 const isRelease = ({ job }: Resolution): boolean =>
@@ -119,71 +104,36 @@ describe("runners, the pinned expression and public callers", () => {
       assert.equal(job.runsOn, pinned(job), `${job.file} ${job.job}`);
   });
 
-  test("with no variable set, a public caller runs on GitHub's runners and any other caller, or one whose visibility no source carries, on Blacksmith", () => {
+  test("with no variable set, every caller runs on Blacksmith whatever its visibility, but a public npm release on GitHub's runner", () => {
     for (const vars of unset) {
       for (const resolution of resolve(vars)) {
-        const visibility =
-          resolution.visibility ??
-          (resolution.job.readsEligibility && !isRelease(resolution)
-            ? resolution.api
-            : undefined);
         const system = isWindowsLeg(resolution) ? "windows" : "linux";
         assert.equal(
           resolution.label,
-          visibility === "public" ? hosted[system] : blacksmith[system],
+          isRelease(resolution) && resolution.visibility === "public"
+            ? hosted.linux
+            : blacksmith[system],
           where(resolution),
         );
       }
     }
   });
 
-  test("a private caller of another owner, with no variable, runs every ci-node job on GitHub's runners, and an Altab-S-R-L caller on Blacksmith", () => {
-    for (const resolution of resolve({}, "someone-else")) {
-      if (resolution.job.file !== "ci-node.yml") continue;
+  test("a caller of another owner, with no variable, runs every ci-node job on GitHub's runners whatever its visibility, and an Altab-S-R-L caller on Blacksmith", () => {
+    const ciNode = (owner: string): Resolution[] =>
+      resolve({}, owner).filter(({ job }) => job.file === "ci-node.yml");
+    for (const resolution of ciNode("someone-else"))
       assert.equal(
         resolution.label,
         isWindowsLeg(resolution) ? hosted.windows : hosted.linux,
         where(resolution),
       );
-    }
-    const altab = resolve({}, "Altab-S-R-L").filter(
-      ({ job, visibility }) =>
-        job.file === "ci-node.yml" && visibility === "private",
-    );
-    assert.ok(altab.length > 0);
-    for (const resolution of altab)
+    for (const resolution of ciNode("Altab-S-R-L"))
       assert.equal(
         resolution.label,
         blacksmith[isWindowsLeg(resolution) ? "windows" : "linux"],
         where(resolution),
       );
-  });
-
-  test("a schedule run of a public caller, whose payload carries no repository, runs the ci-node jobs that wait for eligibility on GitHub's runners", () => {
-    const waiting = jobs
-      .filter((job) => job.readsEligibility)
-      .map((job) => job.job);
-    assert.deepEqual(waiting, [
-      "node",
-      "stress",
-      "formal",
-      "e2e",
-      "e2e-report",
-      "gate",
-    ]);
-    for (const resolution of resolve({})) {
-      if (
-        !resolution.job.readsEligibility ||
-        resolution.visibility !== undefined ||
-        resolution.api !== "public"
-      )
-        continue;
-      assert.equal(
-        resolution.label,
-        isWindowsLeg(resolution) ? hosted.windows : hosted.linux,
-        where(resolution),
-      );
-    }
   });
 
   test("a set RUNNER_CI moves every Linux job, over RUNNER_CI_PRIVATE, and RUNNER_CI_WINDOWS the Windows legs, whatever the visibility, but a public npm release", () => {
@@ -210,7 +160,7 @@ describe("runners, the pinned expression and public callers", () => {
 });
 
 describe("runners, variables and locale", () => {
-  test("a set RUNNER_CI_PRIVATE moves every Linux job of a private, internal or visibility-less caller, and the private npm release, off Blacksmith, and leaves public callers and the Windows legs alone", () => {
+  test("a set RUNNER_CI_PRIVATE moves every Linux job of every caller, public ones included, and the private npm release, off Blacksmith, and leaves the public npm release and the Windows legs alone", () => {
     const vars = { RUNNER_CI_PRIVATE: "antelope-private" };
     const baseline = resolve({});
     const resolved = resolve(vars);
@@ -231,6 +181,10 @@ describe("runners, variables and locale", () => {
         (resolution) =>
           matches(resolution) && resolution.label === vars.RUNNER_CI_PRIVATE,
       );
+    assert.ok(
+      movedWhere(({ visibility }) => visibility === "public"),
+      "some public job moved",
+    );
     assert.ok(
       movedWhere(({ visibility }) => visibility === "private"),
       "some private job moved",

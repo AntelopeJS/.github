@@ -61,23 +61,15 @@ describe("ci-node.yml e2e job and tiers", () => {
       evaluate(ifOf("e2e-suite"), { inputs: { "e2e-script": "e2e" } }),
       true,
     );
-    const e2e = (result: string, suite: string, eligibility = "skipped") =>
+    const e2e = (result: string, suite: string) =>
       evaluate(ifOf("e2e"), {
-        needs: {
-          eligibility: { result: eligibility },
-          "e2e-suite": { result, outputs: { suite } },
-        },
+        needs: { "e2e-suite": { result, outputs: { suite } } },
       });
     assert.equal(e2e("skipped", ""), false);
     assert.equal(e2e("failure", ""), false);
     assert.equal(e2e("success", "none"), false);
     assert.equal(e2e("success", "smoke"), true);
-    assert.equal(e2e("success", "full", "success"), true);
-    assert.equal(
-      e2e("success", "full", "failure"),
-      false,
-      "a failed eligibility fails the run already",
-    );
+    assert.equal(e2e("success", "full"), true);
     for (const job of ["e2e-suite", "e2e", "e2e-report"])
       assert.doesNotMatch(
         /^ {4}name: (.*)$/m.exec(jobText(job))?.[1] ?? "",

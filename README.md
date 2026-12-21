@@ -782,7 +782,7 @@ caller's own tier job are skipped too:
 ```yaml
 jobs:
   tier:
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    runs-on: ${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}
     permissions:
       contents: read
     outputs:
@@ -875,35 +875,30 @@ job of it runs as before. When either API call fails, the job runs as before.
 The run's `ci / checks` then fails in seconds, on a commit no queue
 waits for.
 
-Every job picks its runner from the calling repository's visibility, which a
-reusable workflow reads from the caller's event as `github.event.repository.visibility`:
-GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 2 vCPU Ubuntu
-24.04 runner for a private or internal one. The organization variable
-`RUNNER_CI_PRIVATE` names that private Linux label, and the literal
+Every job runs on Blacksmith's 2 vCPU Ubuntu 24.04 runner, whatever the calling
+repository's visibility. The organization variable `RUNNER_CI_PRIVATE` names
+that Linux label for every caller, public ones included, and the literal
 `blacksmith-2vcpu-ubuntu-2404` is the fallback when it is unset, so a change of
-runner is a change of the variable, not of any caller.
-A `schedule` payload carries no repository, so in `ci-node.yml` the
-`Windows and Stress eligibility` job reads the visibility through the API on a
-schedule, and the jobs that wait for it (`node`, `stress`, `formal` and the
-gate, and `E2E` and `E2E report`) read its `visibility` output after the payload's. A job that finds no
-visibility lands on the private label. The caller's `RUNNER_CI` variable, when
-set, wins over `RUNNER_CI_PRIVATE` and over the visibility. Every job carries the same `runs-on`, with
-`(github.event.repository.visibility || needs.eligibility.outputs.visibility)`
-in place of the payload in the jobs that wait for eligibility:
+runner is a change of the variable, not of any caller. The caller's
+`RUNNER_CI` variable, when set, wins over `RUNNER_CI_PRIVATE`. Every job
+carries the same `runs-on`:
 
 ```yaml
-runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+runs-on: ${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}
 ```
 
 `ci-node.yml` alone keeps Blacksmith for the `AntelopeJS` and `Altab-S-R-L`
 owners, the two with the Blacksmith app. Its `runs-on` ends in
 `(github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'`
-(`windows-latest` for a Windows leg), so a private repository of any other owner
+(`windows-latest` for a Windows leg), so a repository of any other owner
 with no runner variable runs on GitHub's runners instead of queueing for a
 runner that does not exist.
 
-The Windows legs run only for a public repository, on `windows-latest`, unless
-`RUNNER_CI_WINDOWS` names another label. The npm release workflows keep a public repository's
+The Windows legs run only for a public repository, on Blacksmith's 2 vCPU
+Windows Server 2025 runner, `blacksmith-2vcpu-windows-2025`, unless
+`RUNNER_CI_WINDOWS` names another label. A `schedule` payload carries no
+repository, so on a schedule the `Windows and Stress eligibility` job reads the
+visibility that decides them through the API. The npm release workflows keep a public repository's
 release on `ubuntu-latest` whatever `RUNNER_CI` says, because npm trusted
 publishing and provenance refuse self-hosted runners, Blacksmith's included. A
 private repository's release runs on `RUNNER_CI`, else `RUNNER_CI_PRIVATE`, else
