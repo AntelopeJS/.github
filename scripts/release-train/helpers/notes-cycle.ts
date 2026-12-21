@@ -40,7 +40,7 @@ export function cycleRepository() {
   const close = by(
     "Carol",
     "fix(cursor): close on error",
-    "BREAKING CHANGE: the cursor throws",
+    "BREAKING CHANGE: the cursor throws\non a failed read.\n\nCo-authored-by: Bob <b@example.com>",
   );
   by("renovate[bot]", "ci: run the checks on Windows (#94)");
   by("Bob", "Update the README");
@@ -49,6 +49,24 @@ export function cycleRepository() {
   const head = by(
     antony,
     "feat(query)!: rename ReadCursor.next to ReadCursor.read (#101)",
+    [
+      "## Summary",
+      "",
+      "Rename the read.",
+      "",
+      "### Breaking change",
+      "",
+      "`ReadCursor.next` no longer exists. Migration: call `ReadCursor.read`.",
+      "",
+      "```sh",
+      "# find the callers",
+      "rg ReadCursor.next",
+      "```",
+      "",
+      "## Related issue",
+      "",
+      "Closes #99 and fixes AntelopeJS/core#12",
+    ].join("\n"),
   );
   git(repo, "checkout", "--quiet", "main");
   git(repo, "merge", "--quiet", "--squash", "next");

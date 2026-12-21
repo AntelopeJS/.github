@@ -192,6 +192,7 @@ describe("release-npm.yml release notes, the tasks of a cycle", () => {
     const commitLink = (sha: string): string =>
       `[${sha.slice(0, 7)}](https://github.com/AntelopeJS/interface-database/commit/${sha})`;
     const closeOnError = `- **cursor:** Close on error (${commitLink(close)})`;
+    const rename = `- **query:** Rename ReadCursor.next to ReadCursor.read (${pull(101)}, closes [#99](https://github.com/AntelopeJS/interface-database/issues/99), closes [AntelopeJS/core#12](https://github.com/AntelopeJS/core/issues/12))`;
     assert.equal(
       readText(join(root, "release-notes.md")),
       [
@@ -200,7 +201,7 @@ describe("release-npm.yml release notes, the tasks of a cycle", () => {
         "### 🚀 Enhancements",
         "",
         `- **query:** ReadCursor hands over rows in batches (${pull(97)})`,
-        `- **query:** Rename ReadCursor.next to ReadCursor.read (${pull(101)})`,
+        rename,
         "",
         "### 🩹 Fixes",
         "",
@@ -215,7 +216,17 @@ describe("release-npm.yml release notes, the tasks of a cycle", () => {
         "#### ⚠️ Breaking Changes",
         "",
         closeOnError,
-        `- **query:** Rename ReadCursor.next to ReadCursor.read (${pull(101)})`,
+        "",
+        "  the cursor throws",
+        "  on a failed read.",
+        rename,
+        "",
+        "  `ReadCursor.next` no longer exists. Migration: call `ReadCursor.read`.",
+        "",
+        "  ```sh",
+        "  # find the callers",
+        "  rg ReadCursor.next",
+        "  ```",
         "",
         "### ❤️ Contributors",
         "",

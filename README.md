@@ -422,7 +422,12 @@ A stable run then does the following.
    them and npm records `release-commit` as the `gitHead` of the version.
 6. It writes the release notes of the cycle in changelogen's format: the
    compare link, one line per task with one block per commit type and the
-   oldest first, the breaking changes and the contributors. It reads the tasks
+   oldest first, the breaking changes and the contributors. A line names the
+   issues its commit closes (`Closes #12`, `fixes owner/repo#12`), and a
+   breaking change carries its migration text under its line: the
+   `BREAKING CHANGE:` footer of the commit, or else the section of its body
+   under a heading that starts with "Breaking change", which a squash commit
+   copies from the pull request description. It reads the tasks
    the way the plan does, from the heads of the pull requests merged into the
    default branch since the last stable tag (`gh pr list` with the release
    app token), and fails when `gh` fails. It leaves out a revert

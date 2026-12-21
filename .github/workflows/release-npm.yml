@@ -934,6 +934,21 @@ jobs:
             ['docs', '📖 Documentation'], ['build', '📦 Build'], ['types', '🌊 Types'], ['revert', '⏪ Reverts'],
             ['chore', '🏡 Chore'], ['examples', '🏀 Examples'], ['test', '✅ Tests'], ['style', '🎨 Styles'], ['ci', '🤖 CI'],
           ]
+          const migration = (body) => {
+            const footer = /^BREAKING[ -]CHANGE:[ \t]*(.*(?:\n.*\S.*)*)/m.exec(body)
+            if (footer !== null) return footer[1].trim()
+            const lines = body.split('\n')
+            const start = lines.findIndex((line) => /^#{1,6}\s+breaking change/i.test(line))
+            if (start === -1) return ''
+            const level = /^#+/.exec(lines[start])[0].length
+            const rest = lines.slice(start + 1)
+            let fenced = false
+            const end = rest.findIndex((line) => {
+              if (/^ {0,3}(?:```|~~~)/.test(line)) fenced = !fenced
+              return !fenced && (/^(#{1,6})\s/.exec(line)?.[1].length ?? 7) <= level
+            })
+            return rest.slice(0, end === -1 ? undefined : end).join('\n').trim()
+          }
           const listed = commits.toReversed().flatMap(({ sha, subject, body, author }) => {
             const match = header.exec(subject)
             if (match === null || !sections.some(([type]) => type === match[1])) return []
@@ -944,9 +959,14 @@ jobs:
               description = description.slice(0, pull.index)
             }
             if (links.length === 0) links.push(`[${sha.slice(0, 7)}](https://github.com/${slug}/commit/${sha})`)
+            const closes = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d+)\b/gi)]
+              .map(([, url, named, number]) => {
+                const repo = url ?? named ?? slug
+                return `closes [${repo.toLowerCase() === slug.toLowerCase() ? '' : repo}#${number}](https://github.com/${repo}/issues/${number})`
+              })
             const scope = match[2] ? `**${match[2]}:** ` : ''
-            const line = `- ${scope}${description.charAt(0).toUpperCase()}${description.slice(1)} (${links.join(', ')})`
-            return [{ type: match[1], breaking: match[3] === '!' || /^BREAKING[ -]CHANGE:/m.test(body), author, line }]
+            const line = `- ${scope}${description.charAt(0).toUpperCase()}${description.slice(1)} (${[...links, ...new Set(closes)].join(', ')})`
+            return [{ type: match[1], breaking: match[3] === '!' || /^BREAKING[ -]CHANGE:/m.test(body), author, line, migration: migration(body) }]
           })
           const names = Object.keys(JSON.parse(process.env.DEPENDENCY_RANGES || '{}'))
           const deps = names.length === 0 ? [] : [`- **deps:** Depend on the stable ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}`]
@@ -957,7 +977,9 @@ jobs:
             ...sections.flatMap(([type, title]) =>
               block(`### ${title}`, [...listed.filter((note) => note.type === type).map((note) => note.line), ...(type === 'fix' ? deps : [])]),
             ),
-            ...block('#### ⚠️ Breaking Changes', listed.filter((note) => note.breaking).map((note) => note.line)),
+            ...block('#### ⚠️ Breaking Changes', listed.filter((note) => note.breaking).map((note) =>
+              note.migration === '' ? note.line : `${note.line}\n\n${note.migration.replace(/^(?=.)/gm, '  ')}`,
+            )),
             ...block('### ❤️ Contributors', contributors.map((author) => `- ${author}`)),
           ].join('\n\n')
           const notes = `${RUNNER_TEMP}/release-notes.md`
