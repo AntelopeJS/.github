@@ -9,7 +9,7 @@ permissions:
 jobs:
   checks:
     # Blacksmith's 2 vCPU Ubuntu 24.04 runner, unless the caller's variable RUNNER_CI names another label.
-    runs-on: ${{ vars.RUNNER_CI || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404' }}
     permissions:
       contents: read
     timeout-minutes: 10
