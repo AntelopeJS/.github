@@ -23,6 +23,7 @@ export interface Config {
   automerge?: boolean;
   groupName?: string | null;
   separateMajorMinor?: boolean;
+  allowedVersions?: string;
   rangeStrategy?: string;
   minimumReleaseAge?: string | null;
   packageName?: string;
