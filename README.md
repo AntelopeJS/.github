@@ -1502,6 +1502,8 @@ The preset:
 - runs daily before 4:00 in Europe/Brussels, and rebases a branch only when it
   conflicts, since the merge queue tests the merged result;
 - opens no Dependency Dashboard issue;
+- writes conventional commit titles, such as `chore(deps): update ...`, in every
+  repository, whatever its earlier commits look like;
 - enables GitHub's auto-merge on every update, majors and 0.x minors
   included, so a green one enters the merge queue. Every update in
   `k8s-gitops-infra`, `antelope-hardening` and `antelope-compliance` stays
