@@ -1200,7 +1200,9 @@ pushes.
 With both secrets, the `push` job mints an installation token of that GitHub
 App, scoped to the calling repository with `contents: write`, plus
 `workflows: write` when the output changes a workflow antelopejs-sync writes,
-and pushes with it. The `renovate-sync` job, which installs and runs the bumped
+and pushes with it through the `push-head-branch` action, which tries a refused
+push 4 times in all, 5, 10 and 15 seconds apart, before the job fails. The
+`renovate-sync` job, which installs and runs the bumped
 dependencies, never holds the key or the token. A push made with the app token
 starts the pull request's checks on the new head, so no job waits for another
 run.
@@ -1439,7 +1441,8 @@ the locks of the same package whose version a line the pull request removed
 names and no line it adds names. It commits the result as `github-actions[bot]`,
 an author the [Renovate preset](#renovate-preset) ignores, with git hooks off.
 Only then does it mint an installation token of the same app and push, so the
-checks run on the new head. The jobs that recorded the locks fail, so the pull
+checks run on the new head. A refused push is tried again, as in the
+[Renovate sync](#renovate-sync). The jobs that recorded the locks fail, so the pull
 request cannot enter the merge queue before the lock commit lands. When no job
 of the run failed but on its `module-locks-committed` step, the aggregator jobs
 and the [Renovate sync](#renovate-sync) jobs aside, the commit carries a
@@ -1502,6 +1505,8 @@ The preset:
 - runs daily before 4:00 in Europe/Brussels, and rebases a branch only when it
   conflicts, since the merge queue tests the merged result;
 - opens no Dependency Dashboard issue;
+- writes conventional commit titles, such as `chore(deps): update ...`, in every
+  repository, whatever its earlier commits look like;
 - enables GitHub's auto-merge on every update, majors and 0.x minors
   included, so a green one enters the merge queue. Every update in
   `k8s-gitops-infra`, `antelope-hardening` and `antelope-compliance` stays
