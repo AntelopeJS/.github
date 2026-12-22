@@ -7,6 +7,7 @@
     "schedule:daily",
   ],
   timezone: "Europe/Brussels",
+  semanticCommits: "enabled",
   prConcurrentLimit: 3,
   dependencyDashboard: { enabled: false },
   rebaseWhen: "conflicted",
