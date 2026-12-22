@@ -1257,8 +1257,47 @@ jobs:
       install-core: ${{ matrix.install-core }}
       rehearsal: true
       rehearsal-commands: |
+        rehearsal_mode=full
+        if rehearsal_reason=$(BASE=${{ github.event.pull_request.head.sha }} node <<'NODE'
+        const { execFileSync } = require('node:child_process')
+        const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: Infinity })
+        const versionless = (blob) => {
+          const manifest = JSON.parse(git('cat-file', 'blob', blob))
+          if (typeof manifest.version !== 'string') throw new Error(`the manifest ${blob} has no version`)
+          return JSON.stringify({ ...manifest, version: null })
+        }
+        const isInert = ({ path, oldMode, mode, before, after, status }) => {
+          if (mode !== '100644' || (status === 'M' && oldMode !== mode)) return false
+          if (path.endsWith('.md')) return status === 'M' || status === 'A'
+          return /(^|\/)package\.json$/.test(path) && status === 'M' && versionless(before) === versionless(after)
+        }
+        const reasonToRunAll = () => {
+          if (git('status', '--porcelain') !== '') return 'the release left uncommitted files'
+          const fields = git('diff-tree', '-r', '--no-renames', '-z', process.env.BASE, 'HEAD').split('\0').slice(0, -1)
+          if (fields.length === 0) return 'the release committed no change'
+          for (let index = 0; index < fields.length; index += 2) {
+            const [oldMode, mode, before, after, status] = fields[index].slice(1).split(' ')
+            const path = fields[index + 1]
+            if (!isInert({ path, oldMode, mode, before, after, status })) return `the release commit changed ${JSON.stringify(path)} beyond Markdown and the version of a package.json`
+          }
+        }
+        const reason = reasonToRunAll()
+        console.log(reason ?? 'the release commit changed only Markdown and the version of package.json files')
+        process.exit(reason === undefined ? 0 : 1)
+        NODE
+        ); then
+          rehearsal_mode=light
+        fi
         pnpm install --frozen-lockfile
         ${{ inputs.setup-commands }}
+        if [ "$rehearsal_mode" = light ]; then
+          if ANTELOPEJS_CHECKS_SKIP=test,lint,typecheck pnpm run checks; then
+            echo "Release rehearsal checks: all but \`test\`, \`lint\` and \`typecheck\`, since $rehearsal_reason." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          rehearsal_reason="the checks failed without \`lint\` and \`typecheck\`"
+        fi
+        echo "Release rehearsal checks: all but \`test\`, since ${rehearsal_reason:-the release commit could not be read}." >> "$GITHUB_STEP_SUMMARY"
         ANTELOPEJS_CHECKS_SKIP=test pnpm run checks
 
   gate:
