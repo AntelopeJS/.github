@@ -473,7 +473,8 @@ describe("ci-renovate-sync.yml keeps the release app away from repository code",
       "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
       "name: Apply the sync output",
       "name: Create the push token",
-      "name: Commit the sync output and push it with the app token",
+      "name: Commit the sync output",
+      "name: Push the sync output with the app token",
     ]);
     assert.deepEqual(
       push.match(

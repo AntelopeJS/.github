@@ -249,6 +249,6 @@ jobs:
 
       - name: Push the locks to the Renovate branch
         if: steps.commit.outputs.committed == 'true'
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: git -c core.hooksPath=/dev/null push --no-verify -q "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/${HEAD_REF}"
+        uses: AntelopeJS/.github/.github/actions/push-head-branch@v2
+        with:
+          token: ${{ steps.token.outputs.token }}

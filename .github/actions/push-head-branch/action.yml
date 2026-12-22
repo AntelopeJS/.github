@@ -1,0 +1,29 @@
+name: Push to the head branch
+description: Push HEAD to the pull request's head branch with an app token, trying again after a short wait when the push is refused, since GitHub can refuse a token it has just created
+
+inputs:
+  token:
+    description: Installation token that may push to the branch
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Push HEAD to the head branch
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        HEAD_REF: ${{ github.head_ref }}
+      run: |
+        for attempt in 1 2 3 4; do
+          if git -c core.hooksPath=/dev/null push --no-verify -q "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/${HEAD_REF}"; then
+            exit 0
+          fi
+          if [ "$attempt" != 4 ]; then
+            echo "::warning::The push was refused (attempt ${attempt} of 4), trying again in $((attempt * 5))s."
+            sleep "$((attempt * 5))"
+          fi
+        done
+        echo "::error::The push to ${HEAD_REF} was refused 4 times; the last error is above."
+        exit 1

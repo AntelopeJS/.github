@@ -184,7 +184,6 @@ jobs:
       group: ci-renovate-sync-push-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
-      GH_REPO: ${{ github.repository }}
       HEAD_REF: ${{ github.head_ref }}
       AUTHOR: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
@@ -249,10 +248,12 @@ jobs:
           # Empty unless the patch changes a workflow antelopejs-sync writes; the action skips an empty permission.
           permission-workflows: ${{ steps.apply.outputs.workflows }}
 
-      - name: Commit the sync output and push it with the app token
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+      - name: Commit the sync output
         run: |
           GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="$AUTHOR" GIT_COMMITTER_NAME="github-actions[bot]" GIT_COMMITTER_EMAIL="$AUTHOR" \
             git -c core.hooksPath=/dev/null commit --no-verify -q -m "chore(deps): apply the antelopejs-sync and format output"
-          git -c core.hooksPath=/dev/null push --no-verify -q "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/${HEAD_REF}"
+
+      - name: Push the sync output with the app token
+        uses: AntelopeJS/.github/.github/actions/push-head-branch@v2
+        with:
+          token: ${{ steps.token.outputs.token }}
