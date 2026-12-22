@@ -128,22 +128,32 @@ test("every update type merges on its own, majors and third-party 0.x minors inc
   );
 });
 
-test("an @types/node update stays in the major each package declares and bumps that package's own range", async () => {
+test("an @types/node below 24 moves to 24 and one from 24 on keeps its major, each in that package's own range", async () => {
   const types = {
     repository: "AntelopeJS/api",
     manager: "npm",
     depName: "@types/node",
-    currentVersion: "20.17.30",
+    packageName: "@types/node",
+    updateType: "major",
     packageFile: "playground/package.json",
   };
-  const bump = { ...types, updateType: "minor" };
-  const minor = await applyPackageRules(
-    { ...config, ...bump, packageName: bump.depName },
-    "pre-lookup",
-  );
-  assert.equal(minor.enabled, true);
-  assert.equal(minor.rangeStrategy, "bump");
-  assert.equal((await rules({ ...types, updateType: "major" })).enabled, false);
+  for (const currentVersion of ["20.17.30", "22.19.1", "23.11.0"]) {
+    const dep = { ...types, currentVersion };
+    const older = await applyPackageRules({ ...config, ...dep }, "pre-lookup");
+    assert.equal(older.enabled, true, currentVersion);
+    assert.equal(older.allowedVersions, "<25", currentVersion);
+    assert.equal(older.separateMajorMinor, false, currentVersion);
+    assert.equal(older.rangeStrategy, "bump", currentVersion);
+  }
+  for (const currentVersion of ["24.0.0", "26.6.12"]) {
+    const dep = { ...types, currentVersion };
+    const current = await applyPackageRules(
+      { ...config, ...dep },
+      "pre-lookup",
+    );
+    assert.equal(current.enabled, false, currentVersion);
+    assert.equal(current.allowedVersions, undefined, currentVersion);
+  }
 });
 
 test("a 0.x minor of an AntelopeJS package or of the tooling configs merges on its own", async () => {

@@ -1545,7 +1545,8 @@ The preset:
   `merge_conflict` a pull request whose `pnpm-lock.yaml` change meets a
   sibling's. A third-party major keeps its own pull request, so a breaking
   one holds back no patch;
-- keeps `@types/node` in the major each package declares, and bumps the range
+- moves an `@types/node` below 24 to 24, the oldest Node.js the organization
+  runs, and keeps one on 24 or later in its major. It bumps the range
   in that package's `package.json`, since a lockfile-only update moves every
   workspace importer to one version;
 - groups GitHub Actions updates;
