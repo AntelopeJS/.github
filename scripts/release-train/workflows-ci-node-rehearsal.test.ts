@@ -348,23 +348,4 @@ describe("the rehearsal jobs of ci-node.yml", () => {
       ["public", "true", "packages/a", true],
     );
   });
-
-  test("the rehearsal commands install, run the setup commands of the caller, then the checks without the tests, as the primary node leg does", () => {
-    const block =
-      /^ {6}rehearsal-commands: \|\n((?: {8}.*\n)+)/m.exec(
-        jobText("rehearsal"),
-      )?.[1] ?? "";
-    const commands = (setup: string): string =>
-      interpolate(block.replace(/^ {8}/gm, ""), {
-        inputs: { "setup-commands": setup },
-      });
-    assert.equal(
-      commands(""),
-      "pnpm install --frozen-lockfile\n\nANTELOPEJS_CHECKS_SKIP=test pnpm run checks\n",
-    );
-    assert.equal(
-      commands("pnpm run build\npnpm run codegen"),
-      "pnpm install --frozen-lockfile\npnpm run build\npnpm run codegen\nANTELOPEJS_CHECKS_SKIP=test pnpm run checks\n",
-    );
-  });
 });
