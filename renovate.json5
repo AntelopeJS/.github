@@ -28,6 +28,7 @@
         "/(^|/)antelope\\.config\\.ts$/",
         "/(^|/)antelope\\.test\\.ts$/",
         "/(^|/)src/test/antelope-modules\\.ts$/",
+        "/(^|/)src/test/harness\\.ts$/",
         "/(^|/)README\\.md$/",
       ],
       matchStrings: [

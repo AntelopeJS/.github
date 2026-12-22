@@ -170,6 +170,13 @@ test("the custom managers read every shape a project or a test stack pins a modu
   );
   assert.deepEqual(
     pins(
+      "src/test/harness.ts",
+      'package: "@antelopejs/dms",\n        version: "0.30.0",',
+    ),
+    ["@antelopejs/dms@0.30.0"],
+  );
+  assert.deepEqual(
+    pins(
       "README.md",
       '    stripe: {\n      source: {\n        type: "package",\n        package: "@antelopejs/stripe",\n        version: "~1.3.0",\n      },',
     ),
