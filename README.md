@@ -1081,6 +1081,13 @@ the bumped tree, the job runs `pnpm install --frozen-lockfile`, `setup-commands`
 and `pnpm run checks` with `test` in `ANTELOPEJS_CHECKS_SKIP`. The `gate` job
 needs both jobs, so a failed rehearsal fails `ci / checks`.
 
+When the release changed only Markdown files and the `version` of `package.json`
+files, the checks also skip `lint` and `typecheck`, which already run on the
+primary Node.js job. Any other change, an uncommitted file or a diff the job
+cannot read runs them. Checks that fail without these two run again with them,
+and that second run decides, so a `checks` script that does not know the names
+still passes. The step summary says which checks ran and why.
+
 A rehearsal never pushes a commit, a branch or a tag, never creates a GitHub
 release, never publishes to npm, and never asks for the release app token or its
 secrets. It does not apply `dependency-ranges`, so a preview pin that the
