@@ -10,6 +10,7 @@ import {
   workspacePnpm,
 } from "./helpers/workspaces.ts";
 import {
+  FOLLOW,
   RAISE,
   RELOCK,
   UPDATE,
@@ -92,6 +93,56 @@ describe("module-locks-refresh.yml ranges", () => {
         readText(join(dir, folder, "package.json")),
       ),
       [manifest("2.0.0"), manifest("3.0.0"), manifest("2.0.0")],
+    );
+  });
+});
+
+describe("module-locks-refresh.yml test configurations", () => {
+  const config = (versions: Record<string, string>): string =>
+    Object.entries(versions)
+      .map(
+        ([name, version]) =>
+          `source: {\n  type: "package",\n  package: "@antelopejs/${name}",\n  version: "${version}",\n},\n`,
+      )
+      .join("");
+
+  test("moves src/test/antelope.test.ts only where the update moved a version its range no longer accepts, as cloud#995 needed", () => {
+    const dir = repository({
+      "antelope.config.ts": config({
+        dms: "0.28.0",
+        redis: "1.2.0",
+        "auth-jwt": "1.2.0",
+        mongodb: "1.9.1",
+        api: ">=1.7.0 <1.8.0",
+      }),
+      "src/test/antelope.test.ts": config({
+        dms: "0.28.0",
+        redis: "~1.2.0",
+        "auth-jwt": "~1.2.0",
+        mongodb: "1.9.0",
+        api: ">=1.7.0 <1.9.0",
+      }),
+      "e2e/playground/antelope.config.ts": config({ dms: "0.28.0" }),
+    });
+    installAjs(
+      dir,
+      `sed -i 's/0\\.28\\.0/0.28.1/; /redis/{n;s/1\\.2\\.0/1.3.0/}; /auth-jwt/{n;s/1\\.2\\.0/1.2.1/}; s/<1\\.8\\.0/<1.9.0/' "$6/antelope.config.ts"`,
+    );
+    const env = { PROJECTS: ".\ne2e/playground" };
+
+    assert.equal(runStep(refresh, UPDATE, dir, env).status, 0);
+    const follow = runStep(refresh, FOLLOW, dir, env);
+
+    assert.equal(follow.status, 0, follow.stdout + follow.stderr);
+    assert.equal(
+      readText(join(dir, "src/test/antelope.test.ts")),
+      config({
+        dms: "0.28.1",
+        redis: "~1.3.0",
+        "auth-jwt": "~1.2.0",
+        mongodb: "1.9.0",
+        api: ">=1.7.0 <1.9.0",
+      }),
     );
   });
 });

@@ -1344,7 +1344,10 @@ release its range accepts and leaves every `package.json` range as it is, and th
 command records the newest release each range accepts, resolves the
 dependencies of every locked module again and deletes the locks no environment
 uses. It runs a second time when the first run fails, until a core release
-carries AntelopeJS/antelopejs#535. The workflow then runs
+carries AntelopeJS/antelopejs#535. When a module's version moved in a project's
+`antelope.config.ts` and the range that project's `src/test/antelope.test.ts`
+declares for it no longer accepts the new one, the workflow writes the new
+version there, keeping a `~` or `^`. It then runs
 `pnpm install --no-frozen-lockfile`, the caller's `commands` and the
 repository's `sync` script, so a moved range reaches the files
 `antelopejs-sync` writes from it, such as the README compatibility table. It
@@ -1355,7 +1358,7 @@ token of the `antelopejs-release` GitHub App and opens a pull request into the
 default branch, or into `develop` in `cloud`, whose Renovate targets it, or
 updates the one already open. It refreshes the locks of that branch. The pull request body lists the module versions
 that moved, the locks resolved again at the same version, the ranges that moved
-in `antelope.config.ts` and `package.json`, and the other files that changed.
+in `antelope.config.ts`, `antelope.test.ts` and `package.json`, and the other files that changed.
 When that branch has a merge queue, it turns on squash auto-merge on
 that pull request, unless auto-merge is already on or the pull request is
 already in the queue, so the queue merges it once its checks pass. It never
