@@ -56,8 +56,9 @@ changed nothing it ships publishes nothing and says so in a
 notice. The preview version is
 `<base>-next.<commit count>.g<short sha>`, such as `0.4.3-next.161.g3f9a2c1`.
 The base is the patch after the current `latest` version on npm. A package that
-was never published uses the version of its `package.json` without its
-prerelease part. A rerun of the same commit finds the version already on npm and
+was never published, or whose `latest` is a prerelease such as the
+`0.0.0-placeholder.0` that reserves a name for trusted publishing, uses the
+version of its `package.json` without its prerelease part. A rerun of the same commit finds the version already on npm and
 publishes nothing.
 
 A preview moves only the `next` dist-tag. `latest` stays on the last stable

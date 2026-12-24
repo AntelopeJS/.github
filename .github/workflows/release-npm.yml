@@ -340,10 +340,12 @@ jobs:
           set -euo pipefail
           shopt -s inherit_errexit
           latest_of() {
-            if ! npm view "$1" version 2>"$RUNNER_TEMP/npm-view.log" && ! grep -q E404 "$RUNNER_TEMP/npm-view.log"; then
+            local latest
+            if ! latest=$(npm view "$1" version 2>"$RUNNER_TEMP/npm-view.log") && ! grep -q E404 "$RUNNER_TEMP/npm-view.log"; then
               cat "$RUNNER_TEMP/npm-view.log" >&2
               return 1
             fi
+            [[ "$latest" == *-* ]] || echo "$latest"
           }
           held() {
             [ -n "$(npm view "$1@$2" version 2>/dev/null || true)" ]

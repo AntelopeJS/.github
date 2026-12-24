@@ -210,6 +210,11 @@ describe("release-npm.yml rehearsal mode and version", () => {
       ).outputs,
       "version=0.2.0\n",
     );
+    assert.equal(
+      resolve(packagePath, { FAKE_LATEST: "0.0.0-placeholder.0" }).outputs,
+      "version=0.4.2\n",
+      "a prerelease that only holds the name on npm is no release",
+    );
     const held = resolve(packagePath, {
       FAKE_LATEST: "0.4.2",
       FAKE_PUBLISHED: "0.4.3",
