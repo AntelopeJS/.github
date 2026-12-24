@@ -290,6 +290,90 @@ npx -y "$cli" evals check "\${args[@]}"
 npx -y "$cli" evals --published "\${args[@]}" --min-recall 0.5 --min-precision 0.5
 `;
 
+/** A test file path as a SKILL.md names it. */
+const TEST_PATH = /[\w./-]+\.(?:test|spec)\.[cm]?[jt]sx?(?![\w-])/g;
+
+/**
+ * The formal-* skills of `.agents/skills/` that nothing runs. A workflow that names the skill, other than as a
+ * `<skill>/**` glob of a paths filter, runs it. Without one,
+ * a skill with a check.mjs needs a tracked file outside `.agents/` that names that check.mjs, as a repository's own
+ * runner does, and a skill without one is a test of the suite, which its SKILL.md names.
+ * It reads the files itself: the ci-gates action has no YAML parser installed.
+ * @param {string} root
+ * @returns {string[]}
+ */
+function unrunFormalSkills(root) {
+  /** @param {string[]} args */
+  const lines = (...args) =>
+    git(root, ...args)
+      .split("\n")
+      .filter(Boolean);
+  const files = lines("ls-files", "--", ".agents/skills/formal-*");
+  const skills = new Set(files.map((file) => file.split("/")[2] ?? ""));
+  if (skills.size === 0) return [];
+  /** @param {string} file */
+  const text = (file) => readFileSync(join(root, file), "utf8");
+  const workflows = lines("ls-files", "--", ".github/workflows")
+    .map((file) => text(file).replaceAll(/(^|\s)#.*$/gm, ""))
+    .join("\n");
+  const tests = lines(
+    "ls-files",
+    "--",
+    ":(glob)**/*.test.*",
+    ":(glob)**/*.spec.*",
+  ).filter((file) => !file.startsWith(".agents/"));
+  /** @param {string} skill */
+  const runs = (skill) => {
+    const named = new RegExp(
+      `(?<![\\w-])${skill.replaceAll(".", "\\.")}(?![\\w-]|/\\*)`,
+    );
+    if (named.test(workflows)) return true;
+    const folder = `.agents/skills/${skill}`;
+    if (files.includes(`${folder}/check.mjs`))
+      return (
+        lines(
+          "grep",
+          "-lF",
+          `${skill}/check.mjs`,
+          "--",
+          ".",
+          ":(exclude).agents",
+          ":(exclude).github/workflows",
+          ":(exclude)*.md",
+        ).length > 0
+      );
+    if (!files.includes(`${folder}/SKILL.md`)) return false;
+    return (text(`${folder}/SKILL.md`).match(TEST_PATH) ?? []).some((path) =>
+      tests.some((file) =>
+        `/${file}`.endsWith(`/${path.replace(/^\.\//, "")}`),
+      ),
+    );
+  };
+  return [...skills].filter((skill) => !runs(skill));
+}
+
+/**
+ * The evals of the published skills the change touches, after every formal-* skill is run by something.
+ * @param {Context} context
+ * @returns {Outcome}
+ */
+function skills({ root, base, env }) {
+  const unrun = unrunFormalSkills(root);
+  const evals = bash(SKILL_EVALS, root, {
+    ...env,
+    ANTELOPEJS_DIFF_BASE: base,
+  });
+  if (unrun.length === 0) return evals;
+  const reports = unrun.map(
+    (skill) =>
+      `.agents/skills/${skill}: nothing runs it. Add it to the formal-checks input of ci-node.yml, or, for a test of the normal suite with no check.mjs, name that test file in its SKILL.md.\n`,
+  );
+  return {
+    status: 1,
+    output: `${reports.join("")}${evals.status === 0 ? "" : evals.output}`,
+  };
+}
+
 const MODULE_LOCKS = `
 changes=$(git status --porcelain --untracked-files=all -- ':(glob)**/antelope-lock/**')
 if [ -n "$changes" ]; then
@@ -390,11 +474,7 @@ const RUNS = new Map([
         ANTELOPEJS_CHECKS_SKIP: skipCiGates(env.ANTELOPEJS_CHECKS_SKIP),
       }),
   ],
-  [
-    "skills",
-    ({ root, base, env }) =>
-      bash(SKILL_EVALS, root, { ...env, ANTELOPEJS_DIFF_BASE: base }),
-  ],
+  ["skills", skills],
   [
     "extra",
     ({ root, inputs, env }) =>
