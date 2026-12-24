@@ -1535,8 +1535,8 @@ The preset:
   declare, and since two pull requests would both edit `pnpm-lock.yaml` and
   the second one queued would fail its merge group on the lockfile merge. It
   reads the module versions that `antelope.config.ts`, `antelope.test.ts`,
-  `src/test/antelope-modules.ts` and `src/test/stack-modules.json` pin into
-  the same pull request, whose locks the
+  `src/test/antelope-modules.ts`, `src/test/harness.ts` and
+  `src/test/stack-modules.json` pin into the same pull request, whose locks the
   [Renovate lock job](#module-locks-of-a-renovate-pull-request) commits. It
   leaves alone an exact `@antelopejs` preview pin in a `package.json`, such
   as `0.11.16-next.359.g17b154c`. Renovate would turn it into an exact
