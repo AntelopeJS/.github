@@ -205,12 +205,20 @@
       automerge: true,
     },
     {
+      description: "A digest update means the tag beside a third-party action now names another commit, and it has no release date to wait on, so a person reads and merges it, in a pull request of its own that holds back no other update",
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["digest"],
+      matchPackageNames: ["!AntelopeJS/**"],
+      groupName: "GitHub Actions digests",
+      automerge: false,
+    },
+    {
       description: "Renovate's own automerge check runs on each of its runs and puts a green pull request back in the merge queue each time the queue removed it, 24 times on one head of dms#1374. A schedule that never comes turns that check off. Renovate still arms GitHub's auto-merge when it opens a pull request and after each push to it, and the Renovate sweep never re-arms a head the queue removed: it asks Renovate to rebase that head once it is a day old and its base moved, and the new head is armed again. dms-mockup-testing has neither a merge queue nor GitHub's auto-merge (GitHub Actions is disabled there), so Renovate's check still merges its updates",
       matchRepositories: ["!AntelopeJS/dms-mockup-testing"],
       automergeSchedule: ["before 12am"],
     },
     {
-      description: "A third-party release waits three days before it can auto-merge, so a compromised version is found and pulled first; a pin or a digest has no release date, so it does not wait",
+      description: "A third-party release waits three days before it can auto-merge, so a compromised version is found and pulled first; a pin or a digest has no release date, so it does not wait, and a person merges the digest of a third-party action",
       matchUpdateTypes: ["patch", "minor", "major"],
       matchPackageNames: ["!@antelopejs/**", "!AntelopeJS/**"],
       minimumReleaseAge: "3 days",

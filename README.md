@@ -1548,6 +1548,10 @@ The preset:
   every third-party update stays manual. A
   third-party patch, minor or major waits three days before it opens; an
   `@antelopejs` one, a pin and a digest do not;
+- leaves a digest update of a third-party GitHub Action to a person, in every
+  repository, in one `GitHub Actions digests` pull request. It opens when the
+  tag beside the pinned commit, such as `# v7`, names another commit. Compare the
+  two commits upstream before you merge it;
 - bumps every `@antelopejs` package of a repository, `@antelopejs/tooling-configs`
   with the `oxfmt`, `oxlint` and `@oxlint/plugins` it pins and its docs action
   included, in one `AntelopeJS packages` pull request, majors included, since
