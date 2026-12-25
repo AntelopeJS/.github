@@ -1199,8 +1199,7 @@ nothing from the repository: it checks out the head, applies the patch and
 pushes.
 
 With both secrets, the `push` job mints an installation token of that GitHub
-App, scoped to the calling repository with `contents: write`, plus
-`workflows: write` when the output changes a workflow antelopejs-sync writes,
+App, scoped to the calling repository with `contents: write` alone,
 and pushes with it through the `push-head-branch` action, which tries a refused
 push 4 times in all, 5, 10 and 15 seconds apart, before the job fails. The
 `renovate-sync` job, which installs and runs the bumped
@@ -1213,12 +1212,27 @@ push made with `GITHUB_TOKEN` starts no run whose checks the pull request's
 required status checks count, so a job would have to hold a runner while it
 waits for a dispatched run and copies its result.
 
-In `.github/workflows/`, the `push` job pushes only the three files
-antelopejs-sync writes, `ci.yml`, `release.yml` and `next-sync.yml`, and only
-on a `renovate/*` branch, so a tooling-configs bump that changes `ci.yml` lands
-with its sync. Any other workflow change is never pushed: the job that produced
-it ran the pull request's dependencies, so the `push` job fails, lists the
-refused paths in its summary and a human pushes the workflow change. A formatter's rewrite of
+The `push` job pushes no change under `.github/workflows/`, the `ci.yml`,
+`release.yml` and `next-sync.yml` that antelopejs-sync writes included. When
+the output holds one, the job pushes nothing, fails and lists the paths in its
+summary, and a person lands the whole output. The `renovate-sync-patch` artifact
+of the run holds it for 7 days, so nobody has to install the bump to get it. On
+the pull request's branch:
+
+```sh
+gh run download <run-id> -n renovate-sync-patch
+git apply --index renovate-sync.patch
+git diff --cached -- .github/workflows
+rm renovate-sync.patch
+git commit -m "chore(deps): apply the antelopejs-sync and format output"
+git push
+```
+
+A tooling-configs bump needs this only in the repositories whose workflows its
+release changes. A push of a workflow over HTTPS needs a token with the
+`workflow` scope (`gh auth refresh -s workflow`).
+
+A formatter's rewrite of
 existing files is pushed, whatever it changes (layout, quotes, commas), since a formatter alone is
 deterministic. When the `format` script runs a linter (its text, or the
 script it calls, names `lint` or `--fix`) and changes more than whitespace
@@ -1227,10 +1241,12 @@ pushed and the job fails with the paths in its summary, so a lint fix needs a
 human commit. On any
 other event the job is skipped.
 
-The workflow declares no permissions: it inherits the token permissions of the
-job that calls it, and uses its `GITHUB_TOKEN` only to check out the head and
-download the patch. The caller's `actions: write` and `statuses: write` grants
-are unused, and stay until `antelopejs-sync` stops writing them. Call it from
+The `renovate-sync` job asks `contents: read` alone, whatever the calling job
+grants: its `GITHUB_TOKEN` only checks out the head and downloads Node.js. The
+`push` job inherits the grants of the calling job, and uses its `GITHUB_TOKEN`
+only to check out the head. The caller's `actions: write` and
+`statuses: write` grants are unused; `antelopejs-sync` writes `contents: write`
+alone. Call it from
 its own job, next to `ci-node.yml` with `renovate-sync: false`, so that only
 that job holds write grants, and only on Renovate pull requests. That job
 forwards `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, as it does for
@@ -1440,7 +1456,8 @@ an `e2e` job that `needs` does not name. When the jobs API fails, it stops
 waiting with a warning. It then downloads the artifacts into a scratch folder. The job
 that uploaded them ran the bumped dependencies, so it copies into the pull
 request's head only regular files at `antelope-lock/<package>@<version>/<file>`
-paths, and fails on anything else. In the folder of each new lock, it deletes
+paths that go through no symlink, and fails on anything else. It installs and
+runs nothing from the pull request. In the folder of each new lock, it deletes
 the locks of the same package whose version a line the pull request removed
 names and no line it adds names. It commits the result as `github-actions[bot]`,
 an author the [Renovate preset](#renovate-preset) ignores, with git hooks off.
@@ -1462,17 +1479,20 @@ lock of a version a range resolved to stays until the next refresh deletes it.
 
 A repository whose tests build the project in a clone, as template-dms-demo's
 do, records no lock in its own workspace, so its checks upload none. Its caller
-names the projects in `projects`: the job then installs the dependencies and runs
-`ajs project modules install` in each one on the pull request's head, with the
-workspace shim of the [refresh](#module-locks-refresh), and handles the locks it
-writes as above, after any the checks uploaded. No check ran with those locks, so
+names the projects in `projects`: a `Record the module locks` job, which reads
+no secret, then installs the dependencies and runs `ajs project modules install`
+in each one on the pull request's head, with the workspace shim of the
+[refresh](#module-locks-refresh), and uploads the locks it wrote as the
+`module-locks-projects` artifact. The `Commit the module locks` job runs after it
+and handles them as above, with any the checks uploaded. When the recording
+fails, nothing is committed and the call fails. No check ran with those locks, so
 the commit never carries `Checks-Passed` and the checks run again in full on it.
 
-| Input                              | Default | Description                                                                                                                                   |
-| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`                         | `""`    | Newline-separated folders that hold an `antelope.config.ts`, whose locks the job records itself. Empty records none and keeps to the uploads. |
-| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the lock commit, so the checks run on the new head.                                      |
-| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                               |
+| Input                              | Default | Description                                                                                                                                        |
+| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | `""`    | Newline-separated folders that hold an `antelope.config.ts`, whose locks the workflow records itself. Empty records none and keeps to the uploads. |
+| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the lock commit, so the checks run on the new head.                                           |
+| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                                    |
 
 ```yaml
 jobs:
@@ -1861,8 +1881,10 @@ job summary, when the merge queue of its default branch does not wait on
   none requires the verdict. The verdict is `verdict / verdict` for a job that
   calls `ci-verdict.yml`, and `verdict` for an inline job.
 
-On a pull request the list does not fail the run, since it reads the
-organization as it is, not the change.
+On a pull request, a `preview` job runs the script with the run's
+`GITHUB_TOKEN` in place of the app's token, so its list covers only the public
+repositories. The list does not fail the run, since it reads the organization
+as it is, not the change.
 
 ## pnpm workspaces
 
