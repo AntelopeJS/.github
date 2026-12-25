@@ -21,6 +21,8 @@ jobs:
     # other or when the event carries no visibility, unless the caller's variable RUNNER_CI names another label.
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     concurrency:
       group: ci-renovate-sync-${{ github.event.pull_request.number }}
       cancel-in-progress: true

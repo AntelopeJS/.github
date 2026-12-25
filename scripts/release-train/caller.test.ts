@@ -464,6 +464,15 @@ describe("ci-renovate-sync.yml keeps the release app away from repository code",
     );
   });
 
+  test("the job that runs the repository's scripts only reads the repository, whatever its caller grants", () => {
+    const job = outside.slice(outside.indexOf("\n  renovate-sync:\n"));
+    assert.match(job, /pnpm run --silent --if-present sync/);
+    assert.deepEqual(
+      /^ {4}permissions:(.*)\n((?: {6}.*\n)*)/m.exec(job)?.slice(1),
+      ["", "      contents: read\n"],
+    );
+  });
+
   test("the push job installs and runs nothing from the repository", () => {
     const steps = [...push.matchAll(/^ {6}- (.*)$/gm)].map(([, line]) => line);
     assert.deepEqual(steps, [

@@ -1241,10 +1241,12 @@ pushed and the job fails with the paths in its summary, so a lint fix needs a
 human commit. On any
 other event the job is skipped.
 
-The workflow declares no permissions: it inherits the token permissions of the
-job that calls it, and uses its `GITHUB_TOKEN` only to check out the head and
-download the patch. The caller's `actions: write` and `statuses: write` grants
-are unused, and stay until `antelopejs-sync` stops writing them. Call it from
+The `renovate-sync` job asks `contents: read` alone, whatever the calling job
+grants: its `GITHUB_TOKEN` only checks out the head and downloads Node.js. The
+`push` job inherits the grants of the calling job, and uses its `GITHUB_TOKEN`
+only to check out the head. The caller's `actions: write` and
+`statuses: write` grants are unused; `antelopejs-sync` writes `contents: write`
+alone. Call it from
 its own job, next to `ci-node.yml` with `renovate-sync: false`, so that only
 that job holds write grants, and only on Renovate pull requests. That job
 forwards `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, as it does for
