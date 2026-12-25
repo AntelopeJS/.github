@@ -19,6 +19,13 @@ export const DOCS_ACTION = {
   commit: "c74ab4fb60a355c58c9faeb4ca61920c690f550e",
 };
 
+/** The agent-skills CLI that the skills gate runs, at the commit CI pins. Renovate updates this line. */
+export const SKILLS_CLI = {
+  repository: "AntelopeJS/agent-skills",
+  tag: "agent-skills-v0.13.0",
+  commit: "81b662572edcfc7866f99a56ee0ff86f97fbb3b8",
+};
+
 /** The gitleaks release the secrets gate runs, with the SHA-256 of its archive for each `<platform>_<arch>`. */
 export const GITLEAKS = {
   version: "8.30.1",
@@ -285,7 +292,7 @@ args=()
 for dir in "\${dirs[@]}"; do
   args+=(--skills "$dir")
 done
-cli="github:AntelopeJS/agent-skills#main"
+cli="github:${SKILLS_CLI.repository}#${SKILLS_CLI.commit}"
 npx -y "$cli" evals check "\${args[@]}"
 npx -y "$cli" evals --published "\${args[@]}" --min-recall 0.5 --min-precision 0.5
 `;

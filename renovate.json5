@@ -55,6 +55,16 @@
       ],
       datasourceTemplate: "github-tags",
     },
+    {
+      customType: "regex",
+      description: "The agent-skills CLI that the skills gate of antelopejs-ci runs, pinned by tag and commit",
+      managerFilePatterns: ["/^scripts/ci-gates/gates\\.mjs$/"],
+      matchStrings: [
+        'repository: "(?<depName>AntelopeJS/agent-skills)",\\s+tag: "(?<currentValue>[^"]+)",\\s+commit: "(?<currentDigest>[0-9a-f]{40})"',
+      ],
+      datasourceTemplate: "github-tags",
+      versioningTemplate: "regex:^agent-skills-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
   ],
   packageRules: [
     {

@@ -211,6 +211,10 @@ test("the custom managers read every shape a project or a test stack pins a modu
     docsAction ?? "",
     /^AntelopeJS\/tooling-configs@v\d+\.\d+\.\d+$/,
   );
+  assert.match(
+    skillsCli ?? "",
+    /^AntelopeJS\/agent-skills@agent-skills-v\d+\.\d+\.\d+$/,
+  );
   assert.deepEqual(others, []);
   assert.deepEqual(pins("package.json", '{ "@antelopejs/api": "1.7.5" }'), []);
   assert.deepEqual(
