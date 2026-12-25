@@ -1199,8 +1199,7 @@ nothing from the repository: it checks out the head, applies the patch and
 pushes.
 
 With both secrets, the `push` job mints an installation token of that GitHub
-App, scoped to the calling repository with `contents: write`, plus
-`workflows: write` when the output changes a workflow antelopejs-sync writes,
+App, scoped to the calling repository with `contents: write` alone,
 and pushes with it through the `push-head-branch` action, which tries a refused
 push 4 times in all, 5, 10 and 15 seconds apart, before the job fails. The
 `renovate-sync` job, which installs and runs the bumped
@@ -1213,12 +1212,27 @@ push made with `GITHUB_TOKEN` starts no run whose checks the pull request's
 required status checks count, so a job would have to hold a runner while it
 waits for a dispatched run and copies its result.
 
-In `.github/workflows/`, the `push` job pushes only the three files
-antelopejs-sync writes, `ci.yml`, `release.yml` and `next-sync.yml`, and only
-on a `renovate/*` branch, so a tooling-configs bump that changes `ci.yml` lands
-with its sync. Any other workflow change is never pushed: the job that produced
-it ran the pull request's dependencies, so the `push` job fails, lists the
-refused paths in its summary and a human pushes the workflow change. A formatter's rewrite of
+The `push` job pushes no change under `.github/workflows/`, the `ci.yml`,
+`release.yml` and `next-sync.yml` that antelopejs-sync writes included. When
+the output holds one, the job pushes nothing, fails and lists the paths in its
+summary, and a person lands the whole output. The `renovate-sync-patch` artifact
+of the run holds it for 7 days, so nobody has to install the bump to get it. On
+the pull request's branch:
+
+```sh
+gh run download <run-id> -n renovate-sync-patch
+git apply --index renovate-sync.patch
+git diff --cached -- .github/workflows
+rm renovate-sync.patch
+git commit -m "chore(deps): apply the antelopejs-sync and format output"
+git push
+```
+
+A tooling-configs bump needs this only in the repositories whose workflows its
+release changes. A push of a workflow over HTTPS needs a token with the
+`workflow` scope (`gh auth refresh -s workflow`).
+
+A formatter's rewrite of
 existing files is pushed, whatever it changes (layout, quotes, commas), since a formatter alone is
 deterministic. When the `format` script runs a linter (its text, or the
 script it calls, names `lint` or `--fix`) and changes more than whitespace

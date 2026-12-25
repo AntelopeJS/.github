@@ -430,7 +430,6 @@ test("each release app token asks only the permissions its job uses", () => {
   ]);
   assert.deepEqual(asked("ci-renovate-sync.yml"), [
     "permission-contents: write",
-    "permission-workflows: ${{ steps.apply.outputs.workflows }}",
   ]);
 });
 
