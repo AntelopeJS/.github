@@ -1881,8 +1881,10 @@ job summary, when the merge queue of its default branch does not wait on
   none requires the verdict. The verdict is `verdict / verdict` for a job that
   calls `ci-verdict.yml`, and `verdict` for an inline job.
 
-On a pull request the list does not fail the run, since it reads the
-organization as it is, not the change.
+On a pull request, a `preview` job runs the script with the run's
+`GITHUB_TOKEN` in place of the app's token, so its list covers only the public
+repositories. The list does not fail the run, since it reads the organization
+as it is, not the change.
 
 ## pnpm workspaces
 
