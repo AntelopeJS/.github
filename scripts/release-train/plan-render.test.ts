@@ -90,4 +90,18 @@ describe("renderPlan", () => {
       "Release plan from main, nothing to release\n\nUnchanged: @antelopejs/foo\n",
     );
   });
+
+  test("shows a control or text-direction character of a commit subject instead of sending it to the terminal", () => {
+    const text = renderPlan(
+      plan([
+        source("foo", "1.0.0", [
+          "fix: tidy\u001b[1A\u001b[2Krefused \u009b2J\u202eok",
+        ]),
+      ]),
+    );
+    assert.match(
+      text,
+      /^ {5}fix: tidy\\u\{1b\}\[1A\\u\{1b\}\[2Krefused \\u\{9b\}2J\\u\{202e\}ok$/m,
+    );
+  });
 });
