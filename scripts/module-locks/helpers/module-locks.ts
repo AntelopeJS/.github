@@ -20,8 +20,8 @@ export const COPY = "Copy the recorded locks into the checkout";
 export const COMMIT = "Commit the locks";
 export const RUN = "Find whether every other job of the run passed";
 export const WAIT = "Wait for the other jobs of the run that still run";
-export const RECORDED =
-  "Find the module locks the checks recorded, and whether the job records the projects' own";
+export const RECORDED = "Find the module locks the run recorded";
+export const COLLECT = "Collect the locks the install recorded";
 export const INSTALL =
   "Record the locks of the bumped modules with ajs project modules install in each project";
 export const LOCK_COMMIT =

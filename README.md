@@ -1454,7 +1454,8 @@ an `e2e` job that `needs` does not name. When the jobs API fails, it stops
 waiting with a warning. It then downloads the artifacts into a scratch folder. The job
 that uploaded them ran the bumped dependencies, so it copies into the pull
 request's head only regular files at `antelope-lock/<package>@<version>/<file>`
-paths, and fails on anything else. In the folder of each new lock, it deletes
+paths that go through no symlink, and fails on anything else. It installs and
+runs nothing from the pull request. In the folder of each new lock, it deletes
 the locks of the same package whose version a line the pull request removed
 names and no line it adds names. It commits the result as `github-actions[bot]`,
 an author the [Renovate preset](#renovate-preset) ignores, with git hooks off.
@@ -1476,17 +1477,20 @@ lock of a version a range resolved to stays until the next refresh deletes it.
 
 A repository whose tests build the project in a clone, as template-dms-demo's
 do, records no lock in its own workspace, so its checks upload none. Its caller
-names the projects in `projects`: the job then installs the dependencies and runs
-`ajs project modules install` in each one on the pull request's head, with the
-workspace shim of the [refresh](#module-locks-refresh), and handles the locks it
-writes as above, after any the checks uploaded. No check ran with those locks, so
+names the projects in `projects`: a `Record the module locks` job, which reads
+no secret, then installs the dependencies and runs `ajs project modules install`
+in each one on the pull request's head, with the workspace shim of the
+[refresh](#module-locks-refresh), and uploads the locks it wrote as the
+`module-locks-projects` artifact. The `Commit the module locks` job runs after it
+and handles them as above, with any the checks uploaded. When the recording
+fails, nothing is committed and the call fails. No check ran with those locks, so
 the commit never carries `Checks-Passed` and the checks run again in full on it.
 
-| Input                              | Default | Description                                                                                                                                   |
-| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`                         | `""`    | Newline-separated folders that hold an `antelope.config.ts`, whose locks the job records itself. Empty records none and keeps to the uploads. |
-| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the lock commit, so the checks run on the new head.                                      |
-| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                               |
+| Input                              | Default | Description                                                                                                                                        |
+| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | `""`    | Newline-separated folders that hold an `antelope.config.ts`, whose locks the workflow records itself. Empty records none and keeps to the uploads. |
+| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the lock commit, so the checks run on the new head.                                           |
+| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                                    |
 
 ```yaml
 jobs:
