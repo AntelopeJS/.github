@@ -220,6 +220,33 @@ describe("the docs gate", () => {
   });
 });
 
+describe("the skills gate", () => {
+  test("runs the agent-skills CLI at a full commit, not at a branch that moves", async () => {
+    const { cwd } = repo(
+      "skills",
+      {
+        "package.json": JSON.stringify({ antelopeJs: { skills: ["skills"] } }),
+      },
+      { "skills/query/SKILL.md": "# Query\n" },
+    );
+    const bin = fakes("skills", { npx: 0 });
+    assert.deepEqual(
+      await run(
+        ["skills"],
+        cwd,
+        env(join(root, "skills-cache"), {
+          PATH: `${bin}:${process.env.PATH}`,
+        }),
+      ),
+      { code: 0, output: "" },
+    );
+    const [check, evals] = read(join(bin, "npx.log")).split("\n");
+    const cli = /^-y github:AntelopeJS\/agent-skills#[0-9a-f]{40} evals /;
+    assert.match(check ?? "", cli);
+    assert.match(evals ?? "", cli);
+  });
+});
+
 describe("the secrets gate", () => {
   test("scans the commits since the remote default branch with the org rules", async () => {
     const { cwd, base } = repo("secrets", {});

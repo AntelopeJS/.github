@@ -337,3 +337,26 @@ test("the Markdown report counts per repository and organization-wide, and detai
   );
   assert.doesNotMatch(markdown, /### redis/);
 });
+
+test("a job or test name with backticks stays inside its code span, on one line", () => {
+  const broken = job("ci / `[build](https://example.com)`", "failure");
+  const markdown = formatNightlyMarkdown(
+    nightlyReport(
+      dataset(
+        repo([nightly(16, "a"), nightly(17, "b", [broken])], {
+          annotations: {
+            [String(broken.id)]: [
+              "src/a.test.ts > reads `[x](https://example.com)`",
+            ],
+          },
+        }),
+      ),
+    ),
+  );
+  const line = markdown.split("\n").find((text) => text.startsWith("- `ci /"));
+  assert.match(
+    line ?? "",
+    /^- `ci \/ '\[build\]\(https:\/\/example\.com\)'`, /,
+  );
+  assert.match(line ?? "", /; `[^`]*'\[x\]\(https:\/\/example\.com\)'`$/);
+});

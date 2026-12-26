@@ -8,6 +8,7 @@ import {
   type Json,
 } from "./json.ts";
 import {
+  code,
   failedLatest,
   type Failure,
   type NightlyReport,
@@ -48,10 +49,6 @@ export type IssueAction =
   | { kind: "none"; number: number | null };
 
 const hourMs = 3_600_000;
-
-/** The text as a Markdown code span in a table cell: no mention, link or column break can come out of it. */
-const code = (text: string): string =>
-  `\`${text.replaceAll("`", "'").replaceAll("|", "\\|").replaceAll("\n", " ")}\``;
 
 const minute = (iso: string): string =>
   `${iso.slice(0, 16).replace("T", " ")} UTC`;
