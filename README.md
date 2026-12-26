@@ -940,7 +940,7 @@ It reads the `with:` of the job of `.github/workflows/*.yml` that calls
 | `setup`        | `setup-commands`                                                                                                                                                                                                                                                                                                                        | the `Run setup commands` step                              |
 | `docs`         | the docs check of `AntelopeJS/tooling-configs` on `docs-files`, at the commit `scripts/ci-gates/gates.mjs` pins, with Vale when the repository opts in to the Docs standard: the 3000-word cap, the `DMS` and `AntelopeJS` spellings, links and TypeScript fences                                                                       | the `Check documentation` step, through this gate          |
 | `checks`       | `pnpm run checks` with `ci:gates` added to `ANTELOPEJS_CHECKS_SKIP`, since the other gates run here (it needs an `@antelopejs/tooling-configs` release that knows the `ci:gates` step): lint with the line caps, dependency-cruiser when `lint` runs it, typecheck, `sync:check`, the tests and every other step of `antelopejs-checks` | the `Run checks` and `Run tests` steps                     |
-| `skills`       | the offline skill evals, when a skill changed since the diff base, at the `AntelopeJS/agent-skills` commit `scripts/ci-gates/gates.mjs` pins                                                                                                                                                                                            | the `Skill eval, offline` step, through this gate          |
+| `skills`       | every `formal-*` skill is run by something ([Formal checks](#formal-checks)), then the offline skill evals, when a skill changed since the diff base, at the `AntelopeJS/agent-skills` commit `scripts/ci-gates/gates.mjs` pins                                                                                                         | the `Skill eval, offline` step, through this gate          |
 | `extra`        | `extra-commands`                                                                                                                                                                                                                                                                                                                        | the `Run extra commands` step                              |
 | `module-locks` | fails on an `antelope-lock/` file the run wrote and nobody committed, when `module-locks` is set                                                                                                                                                                                                                                        | the `Check that the module locks are committed` step       |
 | `secrets`      | gitleaks 8.30.1 on the commits since the diff base, with `scripts/ci-gates/gitleaks.toml`: gitleaks' rules plus fake `sk-ant-` keys and literal passwords in workflows                                                                                                                                                                  | none: GitGuardian checks each pull request as a GitHub App |
@@ -986,6 +986,14 @@ key of the skill and `pnpm-lock.yaml`, falling back to any skill's cache. It
 runs on the same runner as every job, with a 60-minute
 timeout against a hung checker. No time budget fails a check: the job summary
 gives the exit code and time in seconds of each check that exits.
+
+The `skills` gate fails a `formal-*` skill that nothing runs. A skill passes
+when a workflow names it, in `formal-checks` or in a job of its own. A skill with
+a `check.mjs` also passes when a tracked file outside `.agents/`, other than
+Markdown, names `<skill>/check.mjs`, such as the runner of a repository. A skill
+without one passes when its `SKILL.md` names a tracked test file outside
+`.agents/`, such as `tests/paging.test.cjs`, which the normal suite runs. The
+gate checks that the file exists, not that the suite includes it.
 
 A repository adopts it by moving each hand-written formal job of its `ci.yml`
 into the input of its `ci` job, then deleting those jobs and dropping them from
