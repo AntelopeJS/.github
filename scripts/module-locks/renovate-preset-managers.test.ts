@@ -37,7 +37,7 @@ test("a third-party release waits three days before it can merge on its own, a m
   );
 });
 
-test("a digest pin or bump of a GitHub Action merges on its own at once, since a digest has no release date to wait on", async () => {
+test("a digest pin of a GitHub Action merges on its own at once, while a person merges a digest bump, in a pull request apart from the other action updates", async () => {
   const checkout = {
     repository: "AntelopeJS/dms-api",
     manager: "github-actions",
@@ -45,18 +45,43 @@ test("a digest pin or bump of a GitHub Action merges on its own at once, since a
     currentVersion: "v7.0.1",
     packageFile: ".github/workflows/deploy.yml",
   };
-  for (const updateType of ["pinDigest", "digest"]) {
-    assert.deepEqual(
-      await rules({ ...checkout, updateType }),
-      {
-        enabled: true,
-        groupName: "GitHub Actions",
-        automerge: true,
-        minimumReleaseAge: undefined,
-      },
-      updateType,
-    );
-  }
+  const pinned = {
+    enabled: true,
+    groupName: "GitHub Actions",
+    automerge: true,
+    minimumReleaseAge: undefined,
+  };
+  const read = {
+    ...pinned,
+    groupName: "GitHub Actions digests",
+    automerge: false,
+  };
+  assert.deepEqual(
+    await rules({ ...checkout, updateType: "pinDigest" }),
+    pinned,
+  );
+  assert.deepEqual(await rules({ ...checkout, updateType: "digest" }), read);
+  assert.deepEqual(
+    await rules({
+      ...checkout,
+      repository: "AntelopeJS/cloud",
+      baseBranch: "develop",
+      updateType: "digest",
+    }),
+    read,
+    "cloud's develop, whose updates merge on green",
+  );
+  assert.equal(
+    (
+      await rules({
+        ...checkout,
+        depName: "AntelopeJS/tooling-configs",
+        updateType: "digest",
+      })
+    ).automerge,
+    true,
+    "an action of AntelopeJS",
+  );
 });
 
 test("template-dms-adonis's synced copy of template-dms-demo gets no update of its own, while its own manifests and other repositories do", async () => {
@@ -203,13 +228,17 @@ test("the custom managers read every shape a project or a test stack pins a modu
     ),
     ["@antelopejs/mongodb@1.8.4", "@antelopejs/api@1.7.5"],
   );
-  const [docsAction, ...others] = pins(
+  const [docsAction, skillsCli, ...others] = pins(
     "scripts/ci-gates/gates.mjs",
     readText(new URL("../ci-gates/gates.mjs", import.meta.url)),
   );
   assert.match(
     docsAction ?? "",
     /^AntelopeJS\/tooling-configs@v\d+\.\d+\.\d+$/,
+  );
+  assert.match(
+    skillsCli ?? "",
+    /^AntelopeJS\/agent-skills@agent-skills-v\d+\.\d+\.\d+$/,
   );
   assert.deepEqual(others, []);
   assert.deepEqual(pins("package.json", '{ "@antelopejs/api": "1.7.5" }'), []);

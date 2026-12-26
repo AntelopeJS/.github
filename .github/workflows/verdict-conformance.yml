@@ -17,7 +17,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The only job with the release app's token, which reads the private repositories too.
   conformance:
+    if: github.event_name != 'pull_request'
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:
       contents: read
@@ -48,7 +50,6 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: List the repositories whose merge queue does not wait on the verdict alone
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ORG: ${{ github.repository_owner }}
@@ -65,3 +66,34 @@ jobs:
             echo "::error::$(grep -c '^- ' "$RUNNER_TEMP/conformance.md") repositories do not wait on their verdict alone; the job summary lists them."
           fi
           exit "$status"
+
+  # Runs the script of a pull request on what its GITHUB_TOKEN reads, the public repositories.
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Install the YAML parser
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Show the list a scheduled run would write
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORG: ${{ github.repository_owner }}
+        run: node scripts/ci-verdict/main.ts "$ORG" | tee -a "$GITHUB_STEP_SUMMARY"

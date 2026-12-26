@@ -4,9 +4,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import {
@@ -125,6 +126,30 @@ describe("module-locks-renovate.yml locks", () => {
         /::error::The module-locks artifacts hold .*, which is not a module lock file/,
         path,
       );
+    }
+  });
+
+  test("refuses a lock whose folder or file the branch holds as a symlink, so nothing is written outside antelope-lock", () => {
+    for (const [link, target] of [
+      ["antelope-lock/@antelopejs/api@1.1.0", "../../.git/hooks"],
+      [
+        "antelope-lock/@antelopejs/api@1.1.0/marker",
+        "../../../.git/hooks/marker",
+      ],
+    ]) {
+      const dir = repository({ "README.md": "base\n" });
+      mkdirSync(dirname(join(dir, link)), { recursive: true });
+      symlinkSync(target, join(dir, link));
+      const temp = mkdtempSync(join(root, "artifacts-"));
+      write(join(temp, "module-locks-artifacts"), {
+        "antelope-lock/@antelopejs/api@1.1.0/marker": "marker\n",
+      });
+
+      const refused = runStep(renovate, COPY, dir, { RUNNER_TEMP: temp });
+
+      assert.equal(refused.status, 1, link);
+      assert.match(refused.stdout, /or goes through a symlink/, link);
+      assert.equal(existsSync(join(dir, ".git/hooks/marker")), false, link);
     }
   });
 });

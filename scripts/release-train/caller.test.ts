@@ -430,7 +430,6 @@ test("each release app token asks only the permissions its job uses", () => {
   ]);
   assert.deepEqual(asked("ci-renovate-sync.yml"), [
     "permission-contents: write",
-    "permission-workflows: ${{ steps.apply.outputs.workflows }}",
   ]);
 });
 
@@ -462,6 +461,15 @@ describe("ci-renovate-sync.yml keeps the release app away from repository code",
     assert.deepEqual(
       outside.match(/secrets\.|secrets\)|secrets: inherit|steps\.token\./g),
       null,
+    );
+  });
+
+  test("the job that runs the repository's scripts only reads the repository, whatever its caller grants", () => {
+    const job = outside.slice(outside.indexOf("\n  renovate-sync:\n"));
+    assert.match(job, /pnpm run --silent --if-present sync/);
+    assert.deepEqual(
+      /^ {4}permissions:(.*)\n((?: {6}.*\n)*)/m.exec(job)?.slice(1),
+      ["", "      contents: read\n"],
     );
   });
 

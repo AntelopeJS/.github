@@ -102,7 +102,9 @@ Repositories call `ci-node.yml` through the same `v2` tag as
 the [release workflows](#reusable-release-workflows). Call Node CI on the triggers its
 [tiers](README.md#node-ci) read, with the [Renovate sync](README.md#renovate-sync)
 in its own job so that only that job, and only on Renovate pull requests, holds
-a write token:
+a write token. It pushes no change to a workflow file: when a
+`@antelopejs/tooling-configs` bump moves `ci.yml` or `release.yml`, a person
+[lands the sync output](README.md#renovate-sync):
 
 ```yaml
 name: ci

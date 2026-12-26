@@ -350,8 +350,10 @@ export function failedLatest(result: NightlyReport): RepoNightlyReport[] {
 }
 
 const short = (sha: string): string => sha.slice(0, 7);
-const cell = (text: string): string =>
-  text.replaceAll("|", "\\|").replaceAll("\n", " ");
+
+/** The text as a Markdown code span, cut to `length`: no link, mention or line break can come out of it. */
+export const code = (text: string, length = Infinity): string =>
+  `\`${text.replaceAll("`", "'").replace(/\s+/g, " ").slice(0, length).replaceAll("|", "\\|")}\``;
 
 function describe(failure: Failure): string {
   const reproduced =
@@ -369,9 +371,9 @@ function describe(failure: Failure): string {
       ? ""
       : `; ${failure.tests
           .slice(0, 5)
-          .map((test) => `\`${cell(test).slice(0, 160)}\``)
+          .map((test) => code(test, 160))
           .join(", ")}`;
-  return `- \`${failure.job}\`, ${failure.kind}, ${reproduced}: **${failure.verdict}**. ${commits}${tests}`;
+  return `- ${code(failure.job)}, ${failure.kind}, ${reproduced}: **${failure.verdict}**. ${commits}${tests}`;
 }
 
 /** The report as Markdown, for a job summary. */

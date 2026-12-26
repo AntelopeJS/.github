@@ -70,6 +70,13 @@ export function renderEntry(entry: Entry, position: number): string[] {
   ];
 }
 
+/** The line with each control or text-direction character as `\u{…}`, so a terminal shows it instead of obeying it. */
+const visible = (line: string): string =>
+  line.replace(
+    /[\p{Cc}\p{Bidi_Control}]/gu,
+    (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+  );
+
 /** Renders a plan as the plain text an operator reads before saying go. */
 export function renderPlan(plan: Plan): string {
   const numbered = plan.entries.filter(
@@ -112,5 +119,7 @@ export function renderPlan(plan: Plan): string {
     ...quiet,
     ...(excluded === "" ? [] : [`Not now: ${excluded}`]),
     "",
-  ].join("\n");
+  ]
+    .map(visible)
+    .join("\n");
 }

@@ -25,7 +25,6 @@ const pushCheckout = (synced: Record<string, string>) => {
   return { dir, patch };
 };
 
-const RENOVATE = { HEAD_REF: "renovate/antelopejs-tooling-configs-0.x" };
 describe("ci-renovate-sync.yml push job", () => {
   test("applies an action change, which the app token pushes without a workflows permission", () => {
     const { dir, patch } = pushCheckout({
@@ -33,7 +32,6 @@ describe("ci-renovate-sync.yml push job", () => {
     });
 
     const apply = runStep(renovateSync, APPLY, dir, {
-      ...RENOVATE,
       PATCH: patch,
     });
 
@@ -42,53 +40,26 @@ describe("ci-renovate-sync.yml push job", () => {
       git(dir, "diff", "--cached", "--name-only"),
       ".github/actions/setup/action.yml",
     );
-    assert.equal(apply.outputs.workflows, undefined);
   });
 
-  test("applies the workflows antelopejs-sync writes on a Renovate branch, and asks the app token for workflows: write", () => {
-    const owned = [
-      ".github/workflows/ci.yml",
-      ".github/workflows/next-sync.yml",
-      ".github/workflows/release.yml",
-    ];
-    const { dir, patch } = pushCheckout({
-      "AGENTS.md": "synced\n",
-      ...Object.fromEntries(
-        owned.map((path): [string, string] => [path, "name: x\n"]),
-      ),
-    });
-
-    const apply = runStep(renovateSync, APPLY, dir, {
-      ...RENOVATE,
-      PATCH: patch,
-    });
-
-    assert.equal(apply.status, 0, apply.stdout);
-    assert.deepEqual(
-      git(dir, "diff", "--cached", "--name-only").split("\n"),
-      [...owned, "AGENTS.md"].sort(),
-    );
-    assert.equal(apply.outputs.workflows, "write");
-  });
-
-  test("refuses a patch that touches a workflow antelopejs-sync does not write, so it is not pushed", () => {
+  test("pushes nothing when the patch touches a workflow, the ones antelopejs-sync writes included, and lists it", () => {
     for (const path of [
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      ".github/workflows/next-sync.yml",
       ".github/workflows/deploy.yml",
       ".GitHub/Workflows/ci.yml",
-      ".github/workflows/ci.yaml",
       ".github/workflows/é.yml",
       '.github/workflows/a"b.yml',
     ]) {
       const { dir, patch } = pushCheckout({
         "AGENTS.md": "synced\n",
-        ".github/workflows/ci.yml": "name: x\n",
-        [path]: "name: x\n",
+        [path]: "name: marker\n",
       });
       const summary = join(root, "summary.md");
       writeFileSync(summary, "");
 
       const apply = runStep(renovateSync, APPLY, dir, {
-        ...RENOVATE,
         PATCH: patch,
         GITHUB_STEP_SUMMARY: summary,
       });
@@ -96,42 +67,15 @@ describe("ci-renovate-sync.yml push job", () => {
       assert.notEqual(apply.status, 0, path);
       assert.match(
         apply.stdout,
-        /::error::The sync output changes a workflow file antelopejs-sync does not write; nothing pushed\./,
+        /::error::The sync output changes a workflow file; nothing pushed\./,
       );
-      assert.ok(readText(summary).includes(`- ${path}`));
-      assert.ok(
-        !readText(summary).includes("- .github/workflows/ci.yml\n"),
-        path,
-      );
-      assert.equal(apply.outputs.workflows, undefined);
+      assert.ok(readText(summary).includes(`- ${path}\n`), path);
+      assert.ok(!readText(summary).includes("- AGENTS.md"), path);
     }
   });
 });
 
 describe("ci-renovate-sync.yml push job refusals", () => {
-  test("refuses a workflow antelopejs-sync writes when the branch is not a Renovate branch", () => {
-    for (const branch of ["fix/ci", "main", "x-renovate/ci"]) {
-      const { dir, patch } = pushCheckout({
-        ".github/workflows/ci.yml": "name: x\n",
-      });
-      const summary = join(root, "summary.md");
-      writeFileSync(summary, "");
-
-      const apply = runStep(renovateSync, APPLY, dir, {
-        HEAD_REF: branch,
-        PATCH: patch,
-        GITHUB_STEP_SUMMARY: summary,
-      });
-
-      assert.notEqual(apply.status, 0, branch);
-      assert.ok(
-        readText(summary).includes("- .github/workflows/ci.yml"),
-        branch,
-      );
-      assert.equal(apply.outputs.workflows, undefined);
-    }
-  });
-
   test("refuses a patch that renames a workflow away", () => {
     const dir = syncRepository(undefined, "AGENTS.md");
     write(dir, { ".github/workflows/old.yml": "name: old\n" });
@@ -143,7 +87,6 @@ describe("ci-renovate-sync.yml push job refusals", () => {
     git(dir, "reset", "-q", "--hard");
 
     const apply = runStep(renovateSync, APPLY, dir, {
-      ...RENOVATE,
       PATCH: patch,
       GITHUB_STEP_SUMMARY: join(root, "summary.md"),
     });
@@ -155,7 +98,6 @@ describe("ci-renovate-sync.yml push job refusals", () => {
     const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n" });
 
     const apply = runStep(renovateSync, APPLY, dir, {
-      ...RENOVATE,
       PATCH: patch,
     });
 
