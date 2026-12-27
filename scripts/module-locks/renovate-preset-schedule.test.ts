@@ -92,6 +92,24 @@ test("Renovate never opens a Node.js, pnpm or TypeScript major, which tooling-co
       packageFile: ".nvmrc",
     },
     {
+      manager: "github-actions",
+      depName: "actions/node-versions",
+      currentVersion: "24",
+      packageFile: ".github/workflows/e2e.yml",
+    },
+    {
+      manager: "dockerfile",
+      depName: "library/node",
+      currentVersion: "24",
+      packageFile: "Dockerfile.cloud",
+    },
+    {
+      manager: "dockerfile",
+      depName: "harbor.antelopejs.cloud/dockerhub-proxy/library/node",
+      currentVersion: "24",
+      packageFile: "Dockerfile.cloud",
+    },
+    {
       manager: "npm",
       depName: "node",
       currentVersion: "24.10.0",

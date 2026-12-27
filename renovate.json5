@@ -117,7 +117,14 @@
     },
     {
       description: "A Node.js, pnpm or TypeScript major is an org-wide migration done from tooling-configs, so Renovate never opens one",
-      matchPackageNames: ["node", "pnpm", "typescript"],
+      matchPackageNames: [
+        "node",
+        "actions/node-versions",
+        "library/node",
+        "harbor.antelopejs.cloud/dockerhub-proxy/library/node",
+        "pnpm",
+        "typescript",
+      ],
       matchUpdateTypes: ["major"],
       enabled: false,
     },
