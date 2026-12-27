@@ -278,7 +278,8 @@ export function mergedPulls(system: System): MergedPulls {
  * Answers whether the branch a checkout was read at holds a commit. The branch holds it when the commit
  * is an ancestor of the branch head, or of the head of a pull request merged into the branch. A squash
  * merge keeps a pull request's commits only in its head, so a pin to the preview of a merged pull request
- * finds its commit there. Any `gh` failure answers no.
+ * finds its commit there, also when the checkout lacks the commit because its branch is deleted. Any `gh` failure
+ * answers no.
  */
 export function commitSearch(
   system: System,
@@ -310,9 +311,10 @@ export function commitSearch(
       "--quiet",
       `${sha}^{commit}`,
     ]);
-    if (resolved.status !== 0) return false;
-    const commit = resolved.stdout.trim();
-    if (isAncestor(system, repository, commit, revision.name)) return true;
+    const local = resolved.status === 0;
+    const commit = local ? resolved.stdout.trim() : sha;
+    if (local && isAncestor(system, repository, commit, revision.name))
+      return true;
     return (pulls(slug, revision.branch) ?? []).some(
       (pull) =>
         isAncestor(system, repository, pull.mergeCommit, revision.name) &&

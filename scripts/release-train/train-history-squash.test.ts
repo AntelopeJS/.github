@@ -282,6 +282,58 @@ describe("plan pins on an unchanged dependency", () => {
   });
 });
 
+describe("plan pins on a deleted branch", () => {
+  test("a pin moves when only the merged pull request on GitHub still holds its commit", () => {
+    let head = "";
+    const remote = repository("deleted-branch", (path) => {
+      commit(path, "feat: first", {
+        "package.json": manifest("deleted-branch", "0.4.2"),
+      });
+      git(path, "tag", "v0.4.2");
+      git(path, "checkout", "--quiet", "-b", "work/cursor");
+      head = commit(path, "fix(query): new cursor", {
+        "src/cursor.ts": "export {};\n",
+      });
+      git(path, "checkout", "--quiet", "main");
+      const squash = commit(path, "fix(query): new cursor (#12)", {
+        "src/cursor.ts": "export {};\n",
+      });
+      git(path, "update-ref", "refs/pull/12/head", head);
+      git(path, "branch", "--quiet", "-D", "work/cursor");
+      pulls["AntelopeJS/deleted-branch"] = [
+        { number: 12, mergeCommit: { oid: squash }, headRefOid: head },
+      ];
+    });
+    const clone = join(dirname(remote), "deleted-branch-clone");
+    git(dirname(remote), "clone", "--quiet", `file://${remote}`, clone);
+    git(
+      clone,
+      "remote",
+      "set-url",
+      "origin",
+      "https://github.com/AntelopeJS/deleted-branch.git",
+    );
+    const dependent = repository("pins-deleted-branch", (path) => {
+      commit(path, "feat: first", {
+        "package.json": manifest("pins-deleted-branch", "1.8.6", {
+          dependencies: {
+            "@antelopejs/deleted-branch": `0.4.3-next.2.g${short(head)}`,
+          },
+        }),
+      });
+      git(path, "tag", "v1.8.6");
+    });
+    const { system, output, errors } = fakeSystem();
+    assert.equal(main(["plan", clone, dependent], system), 0, errors());
+    assert.ok(
+      output().includes(
+        `     @antelopejs/deleted-branch 0.4.3-next.2.g${short(head)} -> >=0.4.3 <0.5.0\n`,
+      ),
+      output(),
+    );
+  });
+});
+
 describe("plan git version", () => {
   test("a git that cannot look for a commit without fetching it stops the plan instead of reading the title alone", () => {
     const path = repository("old-git", (created) => {
