@@ -27,9 +27,10 @@ changes unless the repository explicitly requires them.
 ### The `pnpm run checks` contract
 
 Every repository defines a `checks` script that runs its whole gate:
-`typecheck`, `lint`, `format:check`, `knip`, `test`, `size`, `ratchet` and
-`sync:check`. `size` enforces the file size limit, `ratchet` fails when recorded
-debt grows, and `sync:check` fails when the files written by the
+`typecheck`, `lint`, `format:check`, `knip`, `test`, `size`, `suppressions` and
+`sync:check`. `size` enforces the file size limit, `suppressions` fails when a
+count rises above its ceiling in `guardrails.suppressions.json`, and
+`sync:check` fails when the files written by the
 [guardrail pack](https://github.com/AntelopeJS/tooling-configs#guardrail-pack)
 drift. The script must not modify files, and it exits with a non-zero status
 when a check fails.
@@ -43,18 +44,16 @@ predicts green CI when those optional checks also pass. Node.js comes from
 ### Guardrail pack
 
 `@antelopejs/tooling-configs` owns the lint and format presets, the git hooks,
-the `checks` scripts, `.nvmrc` and `guardrails.ratchet.json`. Run
+the `checks` scripts, `.nvmrc` and `guardrails.suppressions.json`. Run
 `pnpm exec antelopejs-sync` to write them, then `pnpm install`. Do not edit
-these files by hand. `sync:check` reports any difference.
+these files by hand. `sync:check` reports any difference. After you remove a
+suppression, `pnpm run suppressions:update` lowers its ceiling.
 
 ### Git hooks
 
-Do not hand-write a `lefthook.yml`; `antelopejs-sync` writes it.
-
-- pre-commit runs `oxfmt`, `oxlint` and the size check on staged files.
-- pre-push runs `typecheck`.
-
-Tests run in CI only, through `pnpm run checks`.
+Do not hand-write a `lefthook.yml`; `antelopejs-sync` writes it. Its pre-commit
+hook runs `oxfmt` and `oxlint` on staged files. No hook runs the size check,
+`typecheck` or the tests: CI runs them.
 
 ### Comments
 
@@ -68,14 +67,8 @@ this. It also accepts tool directives such as `oxlint-disable` and
 
 An authored file may hold at most 20,000 bytes (about 5,000 tokens), tests
 included, and at most 500 lines (`max-lines`). Generated code, fixtures,
-lockfiles, `CHANGELOG.md` and Markdown are excluded. Split an oversize file by
-responsibility.
-
-Files that were already over a limit when a repository adopted the pack are
-listed under `oversizeFiles` in `guardrails.ratchet.json`. This allowlist only
-shrinks: a listed file may not grow past its recorded size, and no file is added
-to it. `pnpm exec antelopejs-ratchet --update` lowers the recorded sizes after a
-file shrinks.
+lockfiles, `CHANGELOG.md` and Markdown are excluded. No file is exempt from the
+limit: split an oversize file by responsibility.
 
 ## Commits and pull requests
 
