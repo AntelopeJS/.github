@@ -109,7 +109,7 @@ describe("ci-node.yml eligibility and Windows legs", () => {
     assert.match(jobText("gate"), gateNeeds);
     assert.match(
       jobText("formal"),
-      /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && inputs\.formal-checks != '' && inputs\.formal-checks != '\[\]' \}\}$/m,
+      /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && toJSON\(fromJSON\(inputs\.formal-checks \|\| '\[\]'\)\) != '\[\]' \}\}$/m,
       "Formal waits for the visibility a schedule payload lacks",
     );
   });
