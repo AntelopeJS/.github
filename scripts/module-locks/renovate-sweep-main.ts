@@ -10,8 +10,8 @@ import {
 import {
   EJECTED_LABEL,
   EJECTED_LABEL_DESCRIPTION,
-  HELD_REPOSITORIES,
   isEjected,
+  isHeld,
   moveOf,
   parsePull,
   tickRebase,
@@ -73,8 +73,8 @@ const firstLine = (...texts: string[]): string =>
 
 /** An error of a search page. */
 interface PageError {
-  /** The repository of the pull request it hides, when its path points into `search.nodes`. */
-  repo: string | null;
+  /** Its path points into `search.nodes`, at a pull request the sweep leaves to a person. */
+  held: boolean;
   /** It forbids only the check rollup of that pull request, as for a token without Checks and Commit statuses read. */
   checksOnly: boolean;
   line: string;
@@ -93,7 +93,11 @@ function pageErrors(answer: Json, nodes: Json[]): PageError[] {
       isNumber(node.number) &&
       isObject(node.repository) &&
       isText(node.repository.nameWithOwner)
-        ? { repo: node.repository.nameWithOwner, number: node.number }
+        ? {
+            repo: node.repository.nameWithOwner,
+            number: node.number,
+            baseRef: isText(node.baseRefName) ? node.baseRefName : "",
+          }
         : null;
     const where =
       path
@@ -108,7 +112,7 @@ function pageErrors(answer: Json, nodes: Json[]): PageError[] {
         ? `${where}: ${message}`
         : `${pull.repo}#${pull.number}: ${where}: ${message}`;
     return {
-      repo: pull?.repo ?? null,
+      held: pull !== null && isHeld(pull.repo, pull.baseRef),
       checksOnly:
         pull !== null &&
         isObject(entry) &&
@@ -165,7 +169,7 @@ function searchPulls(org: string): Search {
       page,
       isObject(search) && isList(search.nodes) ? search.nodes : [],
     )) {
-      if (error.repo !== null && HELD_REPOSITORIES.has(error.repo)) continue;
+      if (error.held) continue;
       (error.checksOnly ? unreadable : errors).push(error.line);
     }
     if (

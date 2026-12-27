@@ -9,7 +9,7 @@ import {
 } from "../ci-metrics/json.ts";
 
 /** Repositories whose default branch only Antony merges into: the sweep never arms auto-merge there, except on a branch of `QUEUED_BRANCHES`. */
-export const HELD_REPOSITORIES: ReadonlySet<string> = new Set([
+const HELD_REPOSITORIES: ReadonlySet<string> = new Set([
   "AntelopeJS/cloud",
   "AntelopeJS/k8s-gitops-infra",
   "AntelopeJS/antelope-hardening",
@@ -22,7 +22,7 @@ const QUEUED_BRANCHES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** A pull request of a held repository is held unless its base is the repository's queued branch. */
-function isHeld(repo: string, baseRef: string): boolean {
+export function isHeld(repo: string, baseRef: string): boolean {
   return HELD_REPOSITORIES.has(repo) && QUEUED_BRANCHES.get(repo) !== baseRef;
 }
 

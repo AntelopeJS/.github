@@ -167,6 +167,20 @@ describe("renovate-sweep-main.ts errors", () => {
     assert.equal(run.status, 0);
   });
 
+  test("reports an error on a pull request into cloud's develop, which the sweep acts on", () => {
+    const run = sweep(
+      answer(
+        [node({ repo: "AntelopeJS/cloud", base: "develop", rollup: null })],
+        [hiddenRollup(0, "INTERNAL")],
+      ),
+    );
+    assert.equal(
+      run.stdout,
+      "::warning::AntelopeJS/cloud#49: search.nodes.0.commits.nodes.0.commit.statusCheckRollup: Resource not accessible by integration\n",
+    );
+    assert.equal(run.status, 1);
+  });
+
   test("still fails when the check rollup failed for another reason than the token's access", () => {
     const run = sweep(
       answer(
