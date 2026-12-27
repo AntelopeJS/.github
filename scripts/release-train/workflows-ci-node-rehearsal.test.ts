@@ -6,6 +6,7 @@ import { parseJson } from "./json.ts";
 import {
   commitFiles,
   evaluate,
+  git,
   hermeticGit,
   interpolate,
   repository,
@@ -73,6 +74,41 @@ const single = {
   "package.json": "{}\n",
 };
 const root_package = [{ directory: ".", "install-core": false }];
+
+describe("the rehearsal plan of ci-node.yml, on the merge commit", () => {
+  test("leaves out a package the default branch gained after the pull request branched, which its head lacks", () => {
+    const files = (...names: string[]) => ({
+      ".github/workflows/release.yml": workflow(
+        ...names.map((name) =>
+          job(name, publicWorkflow, [`package-directory: packages/${name}`]),
+        ),
+      ),
+      ...Object.fromEntries(
+        names.flatMap((name) => [
+          [`packages/${name}/package.json`, "{}\n"],
+          [`packages/${name}/.release-it.json`, "{}\n"],
+        ]),
+      ),
+    });
+    const { directory } = repository("rehearsal-plan-merge", files("a"));
+    git(directory, "branch", "pull-request");
+    const base = commitFiles(directory, "feat: b", files("a", "b"));
+    git(directory, "checkout", "--quiet", "pull-request");
+    commitFiles(directory, "fix: x", { "package.json": "{}\n" });
+    git(directory, "checkout", "--quiet", "--detach", base);
+    git(directory, "merge", "--quiet", "--no-edit", "pull-request");
+    const { status, outputs, stderr } = runStep(ciNode, planStep, directory, {
+      ...hermeticGit,
+      TIER: "fast",
+      BASE: base,
+      GITHUB_STEP_SUMMARY: join(root, "rehearsal-plan-merge.md"),
+    });
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(parseJson(/^packages=(.*)$/m.exec(outputs)?.[1] ?? ""), [
+      { directory: "packages/a", "install-core": false },
+    ]);
+  });
+});
 
 describe("the rehearsal plan of ci-node.yml, changed files", () => {
   test("plans nothing in the tier none, and nothing for a change to no manifest and no release file", () => {

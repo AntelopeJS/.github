@@ -1080,7 +1080,8 @@ Otherwise it reads the tracked `.github/workflows/*.yml` and `*.yaml` files and
 takes the package of each job that calls `release-npm-public.yml`, or
 `release-npm.yml` with `registry: public`: its `package-directory`, `.` when it
 has none, and whether its `install-core` is `true`. A `package-directory` given
-by an expression is skipped with a warning. The plan fails for a package other
+by an expression is skipped with a warning. A package the pull request's head
+lacks, since the base branch gained it later, is skipped too. The plan fails for a package other
 than `.` that has no tracked `.release-it.json`, because the release train finds
 a workspace package only by that file and would never release it.
 

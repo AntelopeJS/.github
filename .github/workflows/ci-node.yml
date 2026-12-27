@@ -1217,6 +1217,9 @@ jobs:
                 fi
                 directory=${directory#./}
                 directory=${directory%/}
+                if [[ -n "$directory" && "$directory" != . ]] && git rev-parse --verify --quiet 'HEAD^2' > /dev/null && ! git cat-file -e "HEAD^2:$directory/package.json" 2> /dev/null; then
+                  continue
+                fi
                 rows+="${directory:-.}"$'\t'"$core"$'\n'
               done <<< "$callers"
               packages=$(jq -Rnc '[inputs | select(. != "") | split("\t") | {directory: .[0], "install-core": (.[1] == "true")}] | group_by(.directory) | map({directory: .[0].directory, "install-core": any(.[]; ."install-core")})' <<< "$rows")
