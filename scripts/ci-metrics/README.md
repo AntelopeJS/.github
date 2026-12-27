@@ -28,10 +28,11 @@ Node.js 26 and no dependency. It prints nothing else unless it fails.
 - Wall-clock runs from a run's `run_started_at` to its `updated_at`.
 - Job-minutes sum the durations, from `started_at` to `completed_at`, of the jobs
   of `jobs?filter=latest` that did not skip.
-- Queue time runs from a job's `created_at` to its `started_at`.
-- The tier is the `TIER` the `Tier` job's log prints, or an
-  `ANTELOPEJS_CI_TIER` a log prints. A sampled run with no such line counts as
-  `unknown`.
+- Queue time runs from a job's `created_at` to its `started_at`. A job that a
+  re-run copied from the attempt before has none.
+- The tier is the `ANTELOPEJS_CI_TIER`, else the `TIER`, that the log of the
+  run's `Tier` job prints, or of its first Node.js job when it has none. A
+  sampled run with no such line counts as `unknown`.
 - Every workflow run of the window is listed. The jobs are read for a sample of
   each workflow of each repository: up to `--sample` completed CI runs and up
   to `--other-sample` completed runs of every other workflow, spread evenly over
@@ -84,8 +85,9 @@ It reads every repository whose default branch has a `merge_queue` rule. For eac
 one it reads the completed CI runs of the `schedule` event on the default
 branch from the window and the week before it. Then it reads the merge queue's
 CI runs (`merge_group`) of the same period. Each job that failed in the first
-attempt of a nightly of the window is a failure. The `checks` and `ubuntu` gates
-count only when no other job failed. For each failure the report gives:
+attempt of a nightly of the window is a failure. The `checks`, `ubuntu` and
+`verdict` gates count only when no other job failed. For each failure the report
+gives:
 
 - the kind. A job that is `infra` either never got a runner (it lists no
   step), failed a runner setup step, or has an annotation that names billing, a

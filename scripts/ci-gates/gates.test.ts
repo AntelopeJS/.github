@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -8,7 +9,15 @@ import {
   parseInputs,
   run,
 } from "./gates.mjs";
-import { ciCaller, fakes, read, repo, root, write } from "./helpers/repo.ts";
+import {
+  ciCaller,
+  fakes,
+  git,
+  read,
+  repo,
+  root,
+  write,
+} from "./helpers/repo.ts";
 
 const env = (
   cache: string,
@@ -254,6 +263,21 @@ describe("the skills gate", () => {
   });
 });
 
+describe("the skills gate on a deleted workflow", () => {
+  test("reads the workflows left in the checkout when one is deleted and not staged", async () => {
+    const { cwd } = repo("deleted-workflow", {
+      ".agents/skills/formal-a/SKILL.md": "# A\n",
+      ".github/workflows/ci.yml": "jobs: { formal: { name: formal-a } }\n",
+      ".github/workflows/old.yml": "jobs: {}\n",
+    });
+    rmSync(join(cwd, ".github/workflows/old.yml"));
+    assert.deepEqual(
+      await run(["skills"], cwd, env(join(root, "deleted-workflow-cache"))),
+      { code: 0, output: "" },
+    );
+  });
+});
+
 describe("the docs gate", () => {
   test("runs the pinned docs action's check on the caller's docs-files and TypeScript project", async () => {
     const { cwd } = repo("docs", {
@@ -326,6 +350,64 @@ describe("the skills gate", () => {
   });
 });
 
+describe("the skills gate commands", () => {
+  const publishing = {
+    "package.json": JSON.stringify({ antelopeJs: { skills: ["skills"] } }),
+  };
+  const skill = { "skills/query/SKILL.md": "# Query\n" };
+  const skillsGate = (
+    name: string,
+    cwd: string,
+    extra: Record<string, string> = {},
+  ) => {
+    const bin = fakes(name, { npx: 1 });
+    return run(
+      ["skills"],
+      cwd,
+      env(join(root, `${name}-cache`), {
+        PATH: `${bin}:${process.env.PATH}`,
+        ...extra,
+      }),
+    );
+  };
+
+  test("run in the bash 3.2 of macOS, which has no mapfile", async () => {
+    write(root, { "bash32.sh": "enable -n mapfile readarray\n" });
+    const { cwd } = repo("bash32", publishing);
+    assert.deepEqual(
+      await skillsGate("bash32", cwd, { BASH_ENV: join(root, "bash32.sh") }),
+      { code: 0, output: "" },
+    );
+  });
+
+  test("fail the gate when a manifest does not parse or the diff base does not resolve", async () => {
+    const malformed = repo(
+      "malformed",
+      { ...publishing, "fixtures/package.json": "{" },
+      skill,
+    );
+    assert.equal((await skillsGate("malformed", malformed.cwd)).code, 1);
+    const unknown = repo("unknown-base", publishing, skill);
+    assert.equal(
+      (
+        await skillsGate("unknown-base", unknown.cwd, {
+          ANTELOPEJS_DIFF_BASE: "no-such-commit",
+        })
+      ).code,
+      1,
+    );
+  });
+
+  test("evaluate the skills of a folder whose name is not ASCII", async () => {
+    const { cwd } = repo(
+      "non-ascii",
+      { "données/package.json": publishing["package.json"] },
+      { "données/skills/query/SKILL.md": "# Query\n" },
+    );
+    assert.equal((await skillsGate("non-ascii", cwd)).code, 1);
+  });
+});
+
 describe("the secrets gate", () => {
   test("scans the commits since the remote default branch with the org rules", async () => {
     const { cwd, base } = repo("secrets", {});
@@ -352,6 +434,68 @@ describe("the secrets gate", () => {
       read(log),
       `git --no-banner --no-color --redact --verbose --exit-code 1 --config ${GITLEAKS_CONFIG} --log-opts=${base}..HEAD .\n`,
     );
+  });
+});
+
+describe("the secrets gate diff base", () => {
+  const cache = join(root, "secrets-base-cache");
+  const log = join(root, "secrets-base.log");
+  write(
+    cache,
+    {
+      [`gitleaks-${GITLEAKS.version}-${process.platform}_${process.arch}/gitleaks`]: `#!/usr/bin/env bash\necho "$*" > "${log}"\n`,
+    },
+    0o755,
+  );
+
+  test("fails instead of scanning nothing when the base does not resolve", async () => {
+    const { cwd } = repo("secrets-base", {});
+    const result = await run(
+      ["secrets"],
+      cwd,
+      env(cache, { ANTELOPEJS_DIFF_BASE: "no-such-commit" }),
+    );
+    assert.equal(result.code, 1);
+    assert.match(result.output, /no-such-commit is not a commit/);
+  });
+
+  test("scans the first commit of a repository that has no other", async () => {
+    const cwd = join(root, "first-commit");
+    write(cwd, { "README.md": "# Example\n" });
+    git(cwd, "init", "--quiet", "--initial-branch=main");
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "--quiet", "-m", "first");
+    assert.deepEqual(await run(["secrets"], cwd, env(cache)), {
+      code: 0,
+      output: "",
+    });
+    assert.match(read(log), / --log-opts=HEAD \.\n$/);
+  });
+});
+
+describe("the secrets gate on Windows", () => {
+  test("runs the pinned gitleaks.exe", async (context) => {
+    const { cwd } = repo("secrets-windows", {});
+    const cache = join(root, "secrets-windows-cache");
+    write(
+      cache,
+      {
+        [`gitleaks-${GITLEAKS.version}-windows_x64/gitleaks.exe`]:
+          "#!/usr/bin/env bash\nexit 0\n",
+      },
+      0o755,
+    );
+    const { platform, arch } = process;
+    context.after(() => {
+      Object.defineProperty(process, "platform", { value: platform });
+      Object.defineProperty(process, "arch", { value: arch });
+    });
+    Object.defineProperty(process, "platform", { value: "win32" });
+    Object.defineProperty(process, "arch", { value: "x64" });
+    assert.deepEqual(await run(["secrets"], cwd, env(cache)), {
+      code: 0,
+      output: "",
+    });
   });
 });
 

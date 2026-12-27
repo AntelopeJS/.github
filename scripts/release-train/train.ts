@@ -226,6 +226,21 @@ function sameRuns(left: readonly Run[], right: readonly Run[]): boolean {
   return keys(left) === keys(right);
 }
 
+/** The runs left after a run, which moved the pins of its ranges in every manifest of its repository: a sibling has none of them left to move. */
+function runsAfter(entry: Run, rest: readonly Run[]): Run[] {
+  return rest.flatMap((other): Run[] => {
+    if (other.source.slug !== entry.source.slug) return [other];
+    const ranges = Object.fromEntries(
+      Object.entries(other.ranges).filter(
+        ([name, range]) => entry.ranges[name] !== range,
+      ),
+    );
+    return other.status === "repin" && Object.keys(ranges).length === 0
+      ? []
+      : [{ ...other, ranges }];
+  });
+}
+
 function published(done: readonly Run[], also: readonly Run[] = []): string {
   return `Published: ${list([...done, ...also].filter((run) => run.status === "release"))}.`;
 }
@@ -306,7 +321,7 @@ function go(plan: Plan, replan: () => Plan, system: System): number {
     const moved = next
       .filter((other) => other.source.slug === slug)
       .every((other) => other.source.head !== head);
-    if (!moved || !sameRuns(rest, next)) {
+    if (!moved || !sameRuns(runsAfter(entry, rest), next)) {
       system.err(
         [
           moved

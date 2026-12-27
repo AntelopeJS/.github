@@ -282,6 +282,26 @@ test("the checks and ubuntu gates count only when no other job failed", () => {
   );
 });
 
+test("the verdict of a caller is a gate too, inline or through ci-verdict.yml", () => {
+  for (const verdict of ["verdict", "verdict / verdict"]) {
+    const { failures } = nightlyReport(
+      dataset(
+        repo([
+          nightly(16, "a"),
+          nightly(17, "b", [
+            job("e2e (1)", "failure"),
+            job(verdict, "failure"),
+          ]),
+        ]),
+      ),
+    );
+    assert.deepEqual(
+      failures.map((failure) => failure.job),
+      ["e2e (1)"],
+    );
+  }
+});
+
 test("nightlies before the window are baselines only", () => {
   const result = nightlyReport({
     ...dataset(

@@ -255,6 +255,45 @@ describe("computePlan floors that rise", () => {
   });
 });
 
+describe("computePlan requirements that admit every version", () => {
+  test("adding a * requirement is no floor, so a 1.x fix stays a patch", () => {
+    const api = raising("1.4.2", "fix: read the core", [], [peer("*")]);
+    const planned = entry(plan([api]).entries, "api");
+    assert.deepEqual(
+      planned.status === "release" ? [planned.to, planned.reasons] : [],
+      ["1.4.3", []],
+    );
+  });
+});
+
+describe("computePlan floors of preview pins", () => {
+  const pinned = (stable: string): PackageSource => {
+    const pin = "1.3.0-next.2.gabc1234";
+    return {
+      ...source("api", stable, ["fix: read the core"], {
+        peerDependencies: { "@antelopejs/interface-core": pin },
+      }),
+      requirements: [peer(pin)],
+      stableRequirements: [peer("^1.2.0")],
+    };
+  };
+  const core = source("interface-core", "1.2.0", ["feat!: new api"]);
+  const line =
+    "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 1.2.0 to 1.3.0 (^1.2.0 -> >=1.3.0 <1.4.0)";
+
+  test("a peer preview pin raises the floor to the range its release publishes", () => {
+    const minor = entry(plan([core, pinned("0.4.2")]).entries, "api");
+    assert.deepEqual(
+      minor.status === "release" ? [minor.to, minor.reasons] : [],
+      ["0.5.0", [line]],
+    );
+    const refused = entry(plan([core, pinned("1.4.2")]).entries, "api");
+    assert.deepEqual(refused.status === "refused" ? refused.reasons : [], [
+      `${line}, which breaks the dependents that lock @antelopejs/interface-core: release those dependents with it and plan with --coordinated @antelopejs/api`,
+    ]);
+  });
+});
+
 describe("computePlan floors that stay or go down", () => {
   test("releases a patch whose floors stay or go down as it would with none", () => {
     const preview = "@antelopejs/interface-next";

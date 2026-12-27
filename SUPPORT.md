@@ -10,4 +10,4 @@ Use the channel that best matches your request:
   feature request.
 
 Never disclose a vulnerability publicly. Follow the
-[security policy](SECURITY.md) instead.
+[security policy](https://github.com/AntelopeJS/.github/blob/main/SECURITY.md) instead.

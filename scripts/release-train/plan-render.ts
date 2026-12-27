@@ -20,18 +20,22 @@ export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-export function specOf(manifest: Manifest, name: string): string {
-  const found = dependenciesOf(manifest).find(
-    (dependency) => dependency.name === name && isPreviewSpec(dependency.spec),
-  );
-  return found?.spec ?? "";
+function previewSpecs(manifest: Manifest, name: string): string[] {
+  const specs = dependenciesOf(manifest)
+    .filter(
+      (dependency) =>
+        dependency.name === name && isPreviewSpec(dependency.spec),
+    )
+    .map((dependency) => dependency.spec);
+  return [...new Set(specs)];
 }
 
 export function rangeLines(entry: Run): string[] {
   const { manifest, configPins } = entry.source;
   return Object.entries(entry.ranges).flatMap(([name, range]) => {
-    const spec = specOf(manifest, name);
-    if (spec !== "") return [`     ${name} ${spec} -> ${range}`];
+    const specs = previewSpecs(manifest, name);
+    if (specs.length > 0)
+      return specs.map((spec) => `     ${name} ${spec} -> ${range}`);
     return configPins
       .filter((pin) => pin.name === name)
       .map((pin) => `     ${name} ${pin.spec} -> ${range} in ${pin.file}`);

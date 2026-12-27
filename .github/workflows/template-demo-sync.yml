@@ -211,6 +211,7 @@ jobs:
           exit "$refused"
 
       - name: Push the synced demo
+        id: push
         if: env.STATE == 'changed'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -219,9 +220,24 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --no-verify -q -m "$TITLE" -m "template-dms-demo ${SOURCE_SHA}"
-          git push --no-verify -q --force "https://x-access-token:${GH_TOKEN}@github.com/${TARGET}.git" "HEAD:refs/heads/${BRANCH}"
+          url="https://x-access-token:${GH_TOKEN}@github.com/${TARGET}.git"
+          tip=$(git ls-remote "$url" "refs/heads/${BRANCH}" | cut -f1)
+          if [ -n "$tip" ]; then
+            git fetch -q --depth=1 "$url" "refs/heads/${BRANCH}"
+            tip=$(git rev-parse FETCH_HEAD)
+            bot=$(git log -1 --format='%ae %ce')
+            if [ "$(git log -1 --format='%ae %ce' "$tip")" != "$bot" ]; then
+              message="Pushed nothing: the last commit of ${BRANCH}, ${tip}, is someone else's, and the push would drop it. Merge or close its pull request to let the next run push."
+              echo "::notice::${message}"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              echo "kept=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          git push --no-verify -q --force-with-lease="refs/heads/${BRANCH}:${tip}" "$url" "HEAD:refs/heads/${BRANCH}"
 
       - name: Open, update or close the pull request, and turn on its auto-merge
+        if: steps.push.outputs.kept != 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |

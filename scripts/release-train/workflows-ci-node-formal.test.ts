@@ -53,6 +53,11 @@ describe("ci-node.yml formal checks", () => {
       false,
       "an empty matrix would fail the run",
     );
+    assert.equal(
+      evaluate(gate, { inputs: { "formal-checks": "[]\n" } }),
+      false,
+      "a block scalar ends its value with a line break",
+    );
     const inputs = {
       "formal-checks":
         '[{"skill": "formal-a"}, {"skill": "formal-b", "paths": ["src/b.ts"], "run": "node b.mjs"}]',

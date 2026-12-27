@@ -108,6 +108,9 @@ export const { setPlatformApi } = await load<{
 export const { getPlatformPrOptions } = await load<{
   getPlatformPrOptions: (config: Config) => { usePlatformAutomerge: boolean };
 }>("renovate/dist/workers/repository/update/pr/index.js");
+export const { getPrUpdatesTable } = await load<{
+  getPrUpdatesTable: (config: Config & { upgrades: Config[] }) => string;
+}>("renovate/dist/workers/repository/update/pr/body/updates-table.js");
 export const { checkAutoMerge } = await load<{
   checkAutoMerge: (
     pr: { number: number; title: string },

@@ -29,22 +29,25 @@ export function parseJobs(raw: Json): Job[] {
   return raw.jobs.flatMap((job) => parseJob(job) ?? []);
 }
 
-/** The id of the `Tier` job on a `jobs` page of the REST API, if the page lists one that ran. */
+/** Whether a job is one of the shared workflow's Node.js jobs, each of which picks the tier in a step of its own. */
+const isNodeJob = (job: Job): boolean => /(^|\/ )Node /.test(job.name);
+
+/** The id of the job whose log names the tier on a `jobs` page of the REST API: the `Tier` job, else a Node.js job, that ran. */
 export function tierJobId(raw: Json): number | undefined {
   if (!isObject(raw) || !isList(raw.jobs)) return undefined;
-  for (const job of raw.jobs) {
+  const ran = raw.jobs.flatMap((job) => {
     const parsed = parseJob(job);
-    if (
-      parsed !== null &&
-      isTierJob(parsed) &&
+    return parsed !== null &&
       parsed.conclusion !== "skipped" &&
       isObject(job) &&
       isNumber(job.id)
-    ) {
-      return job.id;
-    }
-  }
-  return undefined;
+      ? [{ id: job.id, parsed }]
+      : [];
+  });
+  return (
+    ran.find(({ parsed }) => isTierJob(parsed)) ??
+    ran.find(({ parsed }) => isNodeJob(parsed))
+  )?.id;
 }
 
 /**

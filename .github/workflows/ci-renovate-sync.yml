@@ -77,14 +77,25 @@ jobs:
           peers=node_modules/@antelopejs/tooling-configs/package.json
           git diff --quiet "origin/${BASE_REF}...HEAD" -G'"@antelopejs/tooling-configs"' -- package.json && exit 0
           [ -f "$peers" ] || exit 0
+          age=0
+          if [ -f pnpm-workspace.yaml ]; then
+            age=$(sed -n 's/^minimumReleaseAge: *\([0-9][0-9]*\).*/\1/p' pnpm-workspace.yaml)
+          fi
           for tool in oxfmt oxlint; do
             range=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).peerDependencies?.[process.argv[2]] ?? "")' "$peers" "$tool")
             [ -n "$range" ] || continue
             current=$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("package.json", "utf8")); process.stdout.write(p.devDependencies?.[process.argv[1]] ?? p.dependencies?.[process.argv[1]] ?? "")' "$tool")
             [ -n "$current" ] || continue
-            newest=$(npm view "${tool}@${range}" version --json | node -e 'const v = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write([v].flat().at(-1) ?? "")')
+            versions=$(npm view "${tool}@${range}" version --json)
+            times=$(npm view "$tool" time --json)
+            newest=$(node -e '
+              const [versions, times, age] = process.argv.slice(1);
+              const published = JSON.parse(times);
+              const cutoff = Date.now() - Number(age) * 60 * 1000;
+              process.stdout.write([JSON.parse(versions || "[]")].flat().filter((version) => Date.parse(published[version]) <= cutoff).at(-1) ?? "");
+            ' "$versions" "$times" "${age:-0}")
             if [ -z "$newest" ]; then
-              echo "::warning::No published ${tool} version satisfies the tooling-configs peer range ${range}."
+              echo "::warning::No published ${tool} version satisfies the tooling-configs peer range ${range} and the minimumReleaseAge of ${age:-0} minutes."
               continue
             fi
             prefix=$(printf '%s' "$current" | grep -o '^[~^]' || true)

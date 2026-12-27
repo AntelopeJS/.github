@@ -227,6 +227,77 @@ describe("go workspace pins", () => {
   });
 });
 
+describe("go shared pins", () => {
+  test("goes on after a run that also moved the preview pin a sibling shares", () => {
+    let pinned = "";
+    const dependency = repository("shared-dep", (path) => {
+      commit(path, "feat: first", {
+        "package.json": manifest("shared-dep", "1.2.0"),
+      });
+      git(path, "tag", "v1.2.0");
+      pinned = commit(path, "fix: trim the input", {
+        "index.ts": "export {};\n",
+      });
+    });
+    const files = (spec: string, versions: Record<string, string>) =>
+      Object.fromEntries(
+        ["a", "b"].map((name) => [
+          `packages/${name}/package.json`,
+          manifest(`shared-${name}`, versions[name] ?? "1.0.0", {
+            dependencies: { "@antelopejs/shared-dep": spec },
+          }),
+        ]),
+      );
+    const workspace = repository("shared-pins", (path) => {
+      commit(path, "feat: first", {
+        "package.json": { name: "shared-pins", private: true },
+        "packages/a/.release-it.json": { git: { tagName: "a-v${version}" } },
+        "packages/b/.release-it.json": { git: { tagName: "b-v${version}" } },
+        ...files("^1.2.0", {}),
+      });
+      for (const name of ["a", "b"]) git(path, "tag", `${name}-v1.0.0`);
+      commit(
+        path,
+        "fix: use the trimmed input",
+        files(`1.2.1-next.2.g${pinned.slice(0, 7)}`, {}),
+      );
+    });
+    const versions: Record<string, string> = {};
+    const { system, output, errors } = fakeSystem(
+      {},
+      {
+        dispatched: (repo, fields) => {
+          if (repo !== "AntelopeJS/shared-pins") {
+            commit(dependency, "chore(release): v1.2.1", {
+              "package.json": manifest("shared-dep", "1.2.1"),
+            });
+            git(dependency, "tag", "v1.2.1");
+            git(dependency, "update-ref", "refs/remotes/origin/main", "HEAD");
+            return;
+          }
+          const name = (fields["package-directory"] ?? "").slice(-1);
+          const version = fields["release-version"] ?? "";
+          versions[name] = version;
+          commit(
+            workspace,
+            `chore(release): ${name} v${version}`,
+            files(">=1.2.1 <1.3.0", versions),
+          );
+          git(workspace, "tag", `${name}-v${version}`);
+          git(workspace, "update-ref", "refs/remotes/origin/main", "HEAD");
+        },
+      },
+    );
+    assert.equal(main(["go", dependency, workspace], system), 0, errors());
+    assert.ok(
+      output().endsWith(
+        "Published: @antelopejs/shared-dep 1.2.1, @antelopejs/shared-a 1.0.1, @antelopejs/shared-b 1.0.1.\n",
+      ),
+      output(),
+    );
+  });
+});
+
 describe("go re-plans", () => {
   test("releases a tooling-only dependent after the sibling whose release moved its workspace range out of the published one", () => {
     const workspace = repository("go-moves", (path) => {
