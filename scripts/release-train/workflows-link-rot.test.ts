@@ -27,6 +27,13 @@ function report(repos: readonly string[], lychee: Json): Json {
   return built.repos;
 }
 
+test("the link rot report covers the .github repository", () => {
+  assert.deepEqual(report([".github", "one"], { total: 0 }), {
+    ".github": {},
+    one: {},
+  });
+});
+
 test("the link rot report lists the links that time out beside the dead ones", () => {
   const file = "repos/one/README.md";
   assert.deepEqual(

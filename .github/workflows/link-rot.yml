@@ -48,6 +48,7 @@ jobs:
           format: json
           args: >-
             --no-progress
+            --hidden
             --scheme http
             --scheme https
             --exclude-all-private
@@ -68,7 +69,7 @@ jobs:
             exit 1
           fi
           mkdir -p report
-          jq -n --slurpfile lychee lychee.json --arg generatedAt "$(date -u +%FT%TZ)" --argjson repos "$(ls repos | jq -R . | jq -s .)" '
+          jq -n --slurpfile lychee lychee.json --arg generatedAt "$(date -u +%FT%TZ)" --argjson repos "$(find repos -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | jq -R . | jq -s .)" '
             def parts: sub("^(\\./)?repos/"; "") | capture("^(?<repo>[^/]+)/(?<file>.+)$");
             {
               generatedAt: $generatedAt,
