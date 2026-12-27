@@ -281,11 +281,16 @@ function docs({ root, inputs, cache, env }) {
 }
 
 const SKILL_EVALS = `
-mapfile -t dirs < <(git ls-files ':(glob)package.json' ':(glob)**/package.json' | node -e 'const fs = require("fs"); const path = require("path"); for (const file of fs.readFileSync(0, "utf8").split("\\n").filter(Boolean)) { const skills = JSON.parse(fs.readFileSync(file, "utf8")).antelopeJs?.skills; for (const dir of Array.isArray(skills) ? skills : []) console.log(path.posix.join(path.posix.dirname(file), dir)); }')
-if [ "\${#dirs[@]}" -eq 0 ]; then
+listed=$(git ls-files -z ':(glob)package.json' ':(glob)**/package.json' | node -e 'const fs = require("fs"); const path = require("path"); for (const file of fs.readFileSync(0, "utf8").split("\\0").filter(Boolean)) { const skills = JSON.parse(fs.readFileSync(file, "utf8")).antelopeJs?.skills; for (const dir of Array.isArray(skills) ? skills : []) console.log(path.posix.join(path.posix.dirname(file), dir)); }')
+if [ -z "$listed" ]; then
   exit 0
 fi
-if [ -z "$(git diff --name-only "$ANTELOPEJS_DIFF_BASE" HEAD -- "\${dirs[@]}")" ]; then
+dirs=()
+while IFS= read -r dir; do
+  dirs+=("$dir")
+done <<< "$listed"
+changed=$(git diff --name-only "$ANTELOPEJS_DIFF_BASE" HEAD -- "\${dirs[@]}")
+if [ -z "$changed" ]; then
   exit 0
 fi
 args=()

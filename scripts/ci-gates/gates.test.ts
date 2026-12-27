@@ -326,6 +326,64 @@ describe("the skills gate", () => {
   });
 });
 
+describe("the skills gate commands", () => {
+  const publishing = {
+    "package.json": JSON.stringify({ antelopeJs: { skills: ["skills"] } }),
+  };
+  const skill = { "skills/query/SKILL.md": "# Query\n" };
+  const skillsGate = (
+    name: string,
+    cwd: string,
+    extra: Record<string, string> = {},
+  ) => {
+    const bin = fakes(name, { npx: 1 });
+    return run(
+      ["skills"],
+      cwd,
+      env(join(root, `${name}-cache`), {
+        PATH: `${bin}:${process.env.PATH}`,
+        ...extra,
+      }),
+    );
+  };
+
+  test("run in the bash 3.2 of macOS, which has no mapfile", async () => {
+    write(root, { "bash32.sh": "enable -n mapfile readarray\n" });
+    const { cwd } = repo("bash32", publishing);
+    assert.deepEqual(
+      await skillsGate("bash32", cwd, { BASH_ENV: join(root, "bash32.sh") }),
+      { code: 0, output: "" },
+    );
+  });
+
+  test("fail the gate when a manifest does not parse or the diff base does not resolve", async () => {
+    const malformed = repo(
+      "malformed",
+      { ...publishing, "fixtures/package.json": "{" },
+      skill,
+    );
+    assert.equal((await skillsGate("malformed", malformed.cwd)).code, 1);
+    const unknown = repo("unknown-base", publishing, skill);
+    assert.equal(
+      (
+        await skillsGate("unknown-base", unknown.cwd, {
+          ANTELOPEJS_DIFF_BASE: "no-such-commit",
+        })
+      ).code,
+      1,
+    );
+  });
+
+  test("evaluate the skills of a folder whose name is not ASCII", async () => {
+    const { cwd } = repo(
+      "non-ascii",
+      { "données/package.json": publishing["package.json"] },
+      { "données/skills/query/SKILL.md": "# Query\n" },
+    );
+    assert.equal((await skillsGate("non-ascii", cwd)).code, 1);
+  });
+});
+
 describe("the secrets gate", () => {
   test("scans the commits since the remote default branch with the org rules", async () => {
     const { cwd, base } = repo("secrets", {});
