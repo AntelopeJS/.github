@@ -282,6 +282,37 @@ describe("plan pins on an unchanged dependency", () => {
   });
 });
 
+describe("plan git version", () => {
+  test("a git that cannot look for a commit without fetching it stops the plan instead of reading the title alone", () => {
+    const path = repository("old-git", (created) => {
+      commit(created, "feat: first", {
+        "package.json": manifest("old-git", "0.4.2"),
+      });
+      git(created, "tag", "v0.4.2");
+      const squash = commit(created, "feat(q): batch reads (#1)", {
+        "src/q.ts": "export {};\n",
+      });
+      pulls["AntelopeJS/old-git"] = [
+        { number: 1, mergeCommit: { oid: squash }, headRefOid: squash },
+      ];
+    });
+    const { system, output, errors } = fakeSystem();
+    const oldGit: typeof system = {
+      ...system,
+      run: (command, args, options) =>
+        command === "git" && args.includes("--no-lazy-fetch")
+          ? {
+              status: 129,
+              stdout: "",
+              stderr: "unknown option: --no-lazy-fetch\n",
+            }
+          : system.run(command, args, options),
+    };
+    assert.equal(main(["plan", path], oldGit), 1, output());
+    assert.match(errors(), /git 2\.45 or later/);
+  });
+});
+
 describe("plan stale checkouts", () => {
   test("a local checkout whose origin/<branch> lacks the head of a merged pull request stops the plan instead of reading the title alone", () => {
     const ids = { squash: "", head: "" };

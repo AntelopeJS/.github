@@ -139,8 +139,8 @@ credentials check fails a private preview of it.
 ### Release train
 
 The release train publishes the stable versions of several packages once, in
-dependency order. Run it from a checkout of this repository with Node.js 26 and
-an authenticated `gh`:
+dependency order. Run it from a checkout of this repository with Node.js 26, git
+2.45 or later and an authenticated `gh`:
 
 ```sh
 node scripts/release-train/train.ts plan AntelopeJS/interface-database AntelopeJS/mongodb AntelopeJS/dms-database
