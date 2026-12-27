@@ -28,7 +28,10 @@ jobs:
       - name: Install the tooling and the tools the tests drive
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # Each suite runs in the leg of its folder, and the one of release-train in the job below.
       - name: Checks
+        env:
+          ANTELOPEJS_CHECKS_SKIP: test
         run: pnpm run checks
 
       - name: Lint the release workflows
@@ -42,3 +45,29 @@ jobs:
           echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --quiet
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" .github/workflows/release-npm.yml .github/workflows/release-npm-public.yml .github/workflows/release-npm-private.yml .github/workflows/release-train-checks.yml
+
+  test:
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Install the tooling and the tools the tests drive
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Test
+        run: |
+          RELEASE_IT="$PWD/scripts/test-tools/node_modules/release-it/bin/release-it.js" \
+            node --test --test-concurrency=4 'scripts/release-train/*.test.ts'

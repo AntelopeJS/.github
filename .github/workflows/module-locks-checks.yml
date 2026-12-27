@@ -25,11 +25,16 @@ jobs:
         with:
           node-version: 26
 
-      - name: Install the workflow parser the lockfile-writes test reads workflows with
+      - name: Install the workflow parser and the Renovate the tests drive
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Install the type checker and Renovate
-        run: npm install --no-save --no-audit --no-fund --silent --prefix "$RUNNER_TEMP/tools" typescript@5.9.3 @types/node@24.10.1 renovate@44.247.1
+      # pnpm runs no install script, and without this one Renovate falls back to JavaScript's regular expressions, which
+      # accept a preset the real Renovate refuses.
+      - name: Fetch the regex engine of Renovate
+        run: npm --prefix node_modules/.pnpm/re2@*/node_modules/re2 run --silent install
+
+      - name: Install the type checker
+        run: npm install --no-save --no-audit --no-fund --silent --prefix "$RUNNER_TEMP/tools" typescript@5.9.3 @types/node@24.10.1
 
       - name: Typecheck
         run: |
@@ -38,14 +43,14 @@ jobs:
       - name: Test
         env:
           LOG_LEVEL: warn
-          RENOVATE_MODULES: ${{ runner.temp }}/tools/node_modules
+          RENOVATE_MODULES: ${{ github.workspace }}/scripts/test-tools/node_modules
         run: node --test 'scripts/module-locks/*.test.ts'
 
       - name: Validate the Renovate preset
         env:
           LOG_LEVEL: warn
         run: |
-          "$RUNNER_TEMP/tools/node_modules/.bin/renovate-config-validator" --strict --no-global renovate.json5
+          scripts/test-tools/node_modules/.bin/renovate-config-validator --strict --no-global renovate.json5
 
       - name: Lint the module locks, Renovate sync, Renovate sweep and bot branch cleanup workflows
         env:

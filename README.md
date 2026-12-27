@@ -891,7 +891,10 @@ waits for.
 Every job picks its runner from the calling repository's visibility, which a
 reusable workflow reads from the caller's event as `github.event.repository.visibility`:
 GitHub's `ubuntu-latest` for a public repository, and Blacksmith's 2 vCPU Ubuntu
-24.04 runner for a private or internal one. The organization variable
+24.04 runner for a private or internal one. The jobs that only read inputs or
+results (`shards` and the gate of `ci-node.yml`, the verdict of `ci-verdict.yml`)
+check nothing out, and take GitHub's one-CPU `ubuntu-slim` for a public
+repository, which starts about 3 s sooner. The organization variable
 `RUNNER_CI_PRIVATE` names that private Linux label, and the literal
 `blacksmith-2vcpu-ubuntu-2404` is the fallback when it is unset, so a change of
 runner is a change of the variable, not of any caller.
@@ -901,6 +904,7 @@ schedule, and the jobs that wait for it (`node`, `stress`, `formal` and the
 gate, and `E2E` and `E2E report`) read its `visibility` output after the payload's. A job that finds no
 visibility lands on the private label. The caller's `RUNNER_CI` variable, when
 set, wins over `RUNNER_CI_PRIVATE` and over the visibility. Every job carries the same `runs-on`, with
+`ubuntu-slim` for `ubuntu-latest` in the jobs above, and with
 `(github.event.repository.visibility || needs.eligibility.outputs.visibility)`
 in place of the payload in the jobs that wait for eligibility:
 

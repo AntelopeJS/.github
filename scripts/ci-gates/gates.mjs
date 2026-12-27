@@ -315,8 +315,7 @@ for dir in "\${dirs[@]}"; do
   args+=(--skills "$dir")
 done
 cli="github:${SKILLS_CLI.repository}#${SKILLS_CLI.commit}"
-npx -y "$cli" evals check "\${args[@]}"
-npx -y "$cli" evals --published "\${args[@]}" --min-recall 0.5 --min-precision 0.5
+npx -y --package="$cli" -- bash -c 'agent-skills evals check "$@" && agent-skills evals --published "$@" --min-recall 0.5 --min-precision 0.5' bash "\${args[@]}"
 `;
 
 /** A test file path as a SKILL.md names it. */

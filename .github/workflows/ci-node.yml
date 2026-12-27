@@ -117,7 +117,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every job runs on GitHub's ubuntu-latest for a public CALLING repository, and on Blacksmith's 2 vCPU Ubuntu
+  # Every job runs on GitHub's ubuntu-latest for a public CALLING repository (shards and gate, which check nothing out,
+  # on ubuntu-slim, which starts sooner), and on Blacksmith's 2 vCPU Ubuntu
   # 24.04 runner for any other of an AntelopeJS or Altab-S-R-L caller (any other owner has no Blacksmith app, so
   # its jobs would queue forever: it gets ubuntu-latest), unless the caller's variable RUNNER_CI names another label. A schedule payload
   # carries no repository: eligibility reads the visibility through the API, and the jobs that wait for it
@@ -170,7 +171,7 @@ jobs:
   shards:
     name: Extra shards
     if: (inputs.extra-commands-job && inputs.extra-commands != '' && inputs.extra-commands-shards > 1) || inputs.test-shards > 1
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
+    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-slim' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -1322,7 +1323,7 @@ jobs:
         rehearsal-plan,
         rehearsal,
       ]
-    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
+    runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-slim' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 5
     permissions: {}
     defaults:
