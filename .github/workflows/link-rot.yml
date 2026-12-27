@@ -24,6 +24,7 @@ jobs:
     steps:
       - name: Fetch README.md and docs of the in-scope repositories
         run: |
+          set -o pipefail
           mkdir repos
           gh repo list "$ORG" --visibility public --no-archived --limit 1000 --json name --jq '.[].name' | while read -r repo; do
             pack=$(gh api "repos/${ORG}/${repo}/properties/values" --jq '.[] | select(.property_name == "pack") | .value')

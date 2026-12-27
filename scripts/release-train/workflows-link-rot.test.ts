@@ -27,6 +27,23 @@ function report(repos: readonly string[], lychee: Json): Json {
   return built.repos;
 }
 
+test("the link rot run fails when GitHub does not list the repositories", () => {
+  const step = "Fetch README.md and docs of the in-scope repositories";
+  const heading = `- name: ${step}\n        run: |\n`;
+  assert.ok(text.includes(heading));
+  const asRunner = text.replace(
+    heading,
+    `${heading}          set +o pipefail\n`,
+  );
+  const cwd = mkdtempSync(join(root, "link-rot-"));
+  writeFileSync(join(cwd, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const { status } = runStep(asRunner, step, cwd, {
+    ORG: "AntelopeJS",
+    PATH: `${cwd}:${process.env.PATH}`,
+  });
+  assert.equal(status, 1);
+});
+
 test("the link rot report covers the .github repository", () => {
   assert.deepEqual(report([".github", "one"], { total: 0 }), {
     ".github": {},
