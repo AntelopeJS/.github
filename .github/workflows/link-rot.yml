@@ -74,10 +74,10 @@ jobs:
               generatedAt: $generatedAt,
               checkedLinks: $lychee[0].total,
               repos: (
-                reduce ($lychee[0].error_map // {} | to_entries[]) as $source (
+                reduce ($lychee[0] | .error_map, .timeout_map | . // {} | to_entries[]) as $source (
                   reduce $repos[] as $repo ({}; .[$repo] = {});
                   ($source.key | parts) as $p
-                  | .[$p.repo][$p.file] = [$source.value[] | {url: .url, status: (.status.text // .status.details // "dead")}]
+                  | .[$p.repo][$p.file] += [$source.value[] | {url: .url, status: (.status.text // .status.details // "dead")}]
                 )
               )
             }' > report/link-rot.json

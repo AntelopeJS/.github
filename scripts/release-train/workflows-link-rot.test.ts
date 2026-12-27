@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { readText } from "./helpers/read.ts";
+import { isJsonObject, type Json, readJson } from "./json.ts";
+import { root, runStep, workflowText } from "./workflows-helpers.ts";
+
+const text = workflowText("link-rot.yml");
+const dead = (url: string, status: string): Json => ({
+  url,
+  status: { text: status },
+});
+
+/** The report the workflow builds from what lychee wrote about the repositories. */
+function report(repos: readonly string[], lychee: Json): Json {
+  const cwd = mkdtempSync(join(root, "link-rot-"));
+  for (const repo of repos)
+    mkdirSync(join(cwd, "repos", repo), { recursive: true });
+  writeFileSync(join(cwd, "lychee.json"), JSON.stringify(lychee));
+  const result = runStep(text, "Build the report", cwd, {
+    LYCHEE_EXIT_CODE: "2",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const built = readJson(readText(join(cwd, "report/link-rot.json")));
+  assert.ok(isJsonObject(built));
+  return built.repos;
+}
+
+test("the link rot report lists the links that time out beside the dead ones", () => {
+  const file = "repos/one/README.md";
+  assert.deepEqual(
+    report(["one"], {
+      total: 3,
+      error_map: { [file]: [dead("https://a.example/", "404 Not Found")] },
+      timeout_map: { [file]: [dead("https://b.example/", "Timeout")] },
+    }),
+    {
+      one: {
+        "README.md": [
+          { url: "https://a.example/", status: "404 Not Found" },
+          { url: "https://b.example/", status: "Timeout" },
+        ],
+      },
+    },
+  );
+});
