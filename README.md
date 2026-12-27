@@ -1703,7 +1703,8 @@ as stable at any time.
 
 This repository's own merge queue requires `checks`, the verdict job of
 `checks.yml`. It runs on every pull request and merge group, with no path
-filter, and calls the reusable `ci-metrics-checks.yml`, `ci-tier-checks.yml`,
+filter, and calls the reusable `ci-gates-checks.yml`, `ci-metrics-checks.yml`,
+`ci-tier-checks.yml`, `ci-verdict-checks.yml`, `interface-consumers-checks.yml`,
 `module-locks-checks.yml` and `release-train-checks.yml`. It fails and names
 each one whose result is not `success`.
 
