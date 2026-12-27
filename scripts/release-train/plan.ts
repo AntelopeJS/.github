@@ -250,7 +250,7 @@ function resolveEntry(source: PackageSource, context: Resolution): Entry {
   const asked = highestLevel([...source.commits, ...source.notes]);
   const changes = dependencyChanges(source, ranges);
   const node = nodeFloors(source);
-  const raised = raisedFloors(source);
+  const raised = raisedFloors(source, ranges);
   const reasons = [
     ...changes
       .filter(({ major }) => major || asked === null)
