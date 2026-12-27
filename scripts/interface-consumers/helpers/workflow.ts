@@ -13,25 +13,17 @@ const WORKFLOW = fs
   )
   .split("\n");
 
-/** The lines of the workflow's `changed` job, which a caller's verdict sees through the call's result. */
-export function changedJob(): string[] {
-  const start = WORKFLOW.indexOf("  changed:");
-  const end = WORKFLOW.findIndex(
-    (line, index) => index > start && /^ {2}\S/.test(line),
-  );
-  return WORKFLOW.slice(start + 1, end);
-}
-
-/** The shell of the `changed` step, with the indentation of the workflow removed. */
-function changedStep(): string {
-  const step = changedJob().slice(changedJob().indexOf("        id: changed"));
-  const body = step.slice(step.indexOf("        run: |") + 1);
+/** The shell of the step of the job that `line` names, with the indentation of the workflow removed. */
+function stepShell(job: string, line: string): string {
+  const lines = workflowJob(job);
+  const start = lines.indexOf(line);
+  const body = lines.slice(lines.indexOf("        run: |", start) + 1);
   const end = body.findIndex(
-    (line) => line.trim() !== "" && !line.startsWith("          "),
+    (text) => text.trim() !== "" && !text.startsWith("          "),
   );
   return body
     .slice(0, end === -1 ? undefined : end)
-    .map((line) => line.slice(10))
+    .map((text) => text.slice(10))
     .join("\n");
 }
 
@@ -45,7 +37,14 @@ export function changedOutput(
   fs.writeFileSync(output, "");
   const result = spawnSync(
     "bash",
-    ["--noprofile", "--norc", "-eo", "pipefail", "-c", changedStep()],
+    [
+      "--noprofile",
+      "--norc",
+      "-eo",
+      "pipefail",
+      "-c",
+      stepShell("discover", "        id: changed"),
+    ],
     {
       cwd: checkout,
       env: {
@@ -63,18 +62,48 @@ export function changedOutput(
   return fs.readFileSync(output, "utf8");
 }
 
-/** The shell of the `Name the tarball artifact` step of the job, with the indentation of the workflow removed. */
-function artifactStep(job: string): string {
-  const lines = workflowJob(job);
-  const start = lines.indexOf("        id: artifact");
-  const body = lines.slice(lines.indexOf("        run: |", start) + 1);
-  const end = body.findIndex(
-    (line) => line.trim() !== "" && !line.startsWith("          "),
-  );
-  return body
-    .slice(0, end === -1 ? undefined : end)
-    .map((line) => line.slice(10))
-    .join("\n");
+/** Packs the interface at the root of the checkout and compares it with its parent's, as the `discover` job does, and returns what the comparison writes to `GITHUB_OUTPUT`. */
+export function packageOutput(
+  checkout: string,
+  env: NodeJS.ProcessEnv,
+): string {
+  const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "package-"));
+  const output = path.join(runnerTemp, "github-output");
+  for (const line of [
+    "      - name: Pack the interface",
+    "        id: package",
+  ]) {
+    const result = spawnSync(
+      "bash",
+      [
+        "--noprofile",
+        "--norc",
+        "-eo",
+        "pipefail",
+        "-c",
+        stepShell("discover", line),
+      ],
+      {
+        cwd: checkout,
+        env: {
+          ...env,
+          DIRECTORY: ".",
+          RUNNER_TEMP: runnerTemp,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: path.join(runnerTemp, "summary"),
+          SCRIPT: path.join(import.meta.dirname, "../interface-consumers.ts"),
+        },
+        encoding: "utf8",
+      },
+    );
+    if (result.status !== 0)
+      throw new Error(
+        `${line.trim()} failed: ${result.stdout}${result.stderr}`,
+      );
+  }
+  const written = fs.readFileSync(output, "utf8");
+  fs.rmSync(runnerTemp, { recursive: true, force: true });
+  return written;
 }
 
 /** The lines of a job of the workflow. */
@@ -96,7 +125,7 @@ export function artifactName(job: string, directory: string): string {
       "-eo",
       "pipefail",
       "-c",
-      `${artifactStep(job)}\ncat "$GITHUB_OUTPUT"`,
+      `${stepShell(job, "        id: artifact")}\ncat "$GITHUB_OUTPUT"`,
     ],
     {
       env: {
