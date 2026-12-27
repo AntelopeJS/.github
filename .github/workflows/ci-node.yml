@@ -88,7 +88,7 @@ on:
         default: ""
         type: string
       e2e-script:
-        description: "The package script that runs the Playwright suite of the @antelopejs/dms e2e kit, such as e2e; empty runs no E2E job. A ready pull request runs its @smoke tests in one E2E job, a draft none, and a pull request in the full tier, the merge queue, the nightly and a manual run every test in e2e-shards E2E jobs, whose reports E2E report merges"
+        description: "The package script that runs the Playwright suite of the @antelopejs/dms e2e kit, such as e2e; empty runs no E2E job. A ready pull request runs its @smoke tests in one E2E job, a draft none, and a pull request in the full tier, the merge queue, the nightly and a manual run every test in e2e-shards E2E jobs, whose reports E2E report merges when one failed, in the nightly and in a manual run"
         default: ""
         type: string
       e2e-shards:
@@ -1063,7 +1063,7 @@ jobs:
   e2e-report:
     name: E2E report
     needs: [eligibility, e2e-suite, e2e]
-    if: ${{ !cancelled() && needs.e2e-suite.outputs.suite == 'full' && needs.e2e.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.e2e-suite.outputs.suite == 'full' && needs.e2e.result != 'skipped' && (needs.e2e.result != 'success' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 10
     permissions:
@@ -1352,7 +1352,7 @@ jobs:
         shell: bash
     steps:
       - name: Fail when a job failed, was cancelled or did not run
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.node.result != 'success' || (needs.node.outputs.tier == 'nightly' && needs.eligibility.outputs.stress == 'true' && needs.stress.result != 'success') || (contains(fromJSON('["smoke","full"]'), needs.e2e-suite.outputs.suite) && needs.e2e.result != 'success') || (needs.e2e-suite.outputs.suite == 'full' && needs.e2e-report.result != 'success')
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.node.result != 'success' || (needs.node.outputs.tier == 'nightly' && needs.eligibility.outputs.stress == 'true' && needs.stress.result != 'success') || (contains(fromJSON('["smoke","full"]'), needs.e2e-suite.outputs.suite) && needs.e2e.result != 'success')
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
