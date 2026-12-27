@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -257,6 +258,21 @@ describe("the skills gate", () => {
     });
     assert.deepEqual(
       await run(["skills"], cwd, env(join(root, "formal-run-cache"))),
+      { code: 0, output: "" },
+    );
+  });
+});
+
+describe("the skills gate on a deleted workflow", () => {
+  test("reads the workflows left in the checkout when one is deleted and not staged", async () => {
+    const { cwd } = repo("deleted-workflow", {
+      ".agents/skills/formal-a/SKILL.md": "# A\n",
+      ".github/workflows/ci.yml": "jobs: { formal: { name: formal-a } }\n",
+      ".github/workflows/old.yml": "jobs: {}\n",
+    });
+    rmSync(join(cwd, ".github/workflows/old.yml"));
+    assert.deepEqual(
+      await run(["skills"], cwd, env(join(root, "deleted-workflow-cache"))),
       { code: 0, output: "" },
     );
   });

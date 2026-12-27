@@ -343,6 +343,7 @@ function unrunFormalSkills(root) {
   /** @param {string} file */
   const text = (file) => readFileSync(join(root, file), "utf8");
   const workflows = lines("ls-files", "--", ".github/workflows")
+    .filter((file) => existsSync(join(root, file)))
     .map((file) => text(file).replaceAll(/(^|\s)#.*$/gm, ""))
     .join("\n");
   const tests = lines(
