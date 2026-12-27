@@ -29,9 +29,9 @@ Node.js 26 and no dependency. It prints nothing else unless it fails.
 - Job-minutes sum the durations, from `started_at` to `completed_at`, of the jobs
   of `jobs?filter=latest` that did not skip.
 - Queue time runs from a job's `created_at` to its `started_at`.
-- The tier is the `TIER` the `Tier` job's log prints, or an
-  `ANTELOPEJS_CI_TIER` a log prints. A sampled run with no such line counts as
-  `unknown`.
+- The tier is the `ANTELOPEJS_CI_TIER`, else the `TIER`, that the log of the
+  run's `Tier` job prints, or of its first Node.js job when it has none. A
+  sampled run with no such line counts as `unknown`.
 - Every workflow run of the window is listed. The jobs are read for a sample of
   each workflow of each repository: up to `--sample` completed CI runs and up
   to `--other-sample` completed runs of every other workflow, spread evenly over

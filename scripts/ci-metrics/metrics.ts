@@ -80,11 +80,13 @@ export function queueSeconds(job: Job): number | null {
 }
 
 /**
- * The tier a job log names: the `TIER` input of the step that picks the jobs from the tier, or the
- * `ANTELOPEJS_CI_TIER` the shared workflow exports to its jobs.
+ * The tier a job log names: the `ANTELOPEJS_CI_TIER` the shared workflow exports to its jobs, else the `TIER` input of
+ * the step that picks the jobs from the tier, which does not hold the `nightly` a dispatch asked for.
  */
 export function parseTier(log: string): Tier | undefined {
-  const match = /^\S*\s+(?:ANTELOPEJS_CI_)?TIER: (\w+)\s*$/m.exec(log);
+  const match =
+    /^\S*\s+ANTELOPEJS_CI_TIER: (\w+)\s*$/m.exec(log) ??
+    /^\S*\s+TIER: (\w+)\s*$/m.exec(log);
   return match !== null && isTier(match[1]) ? match[1] : undefined;
 }
 

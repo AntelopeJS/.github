@@ -117,6 +117,33 @@ test("the tier is read from the Tier job's TIER input or the exported ANTELOPEJS
   assert.equal(parseTier("no tier here"), undefined);
 });
 
+test("the tier comes from a Node.js job when the run has no Tier job, after its nightly override", () => {
+  const listed = (name: string, conclusion: string, id: number) => ({
+    id,
+    name,
+    conclusion,
+  });
+  const jobs = [
+    listed("ci / Windows and Stress eligibility", "success", 4),
+    listed("ci / Node 24 on Windows", "skipped", 5),
+    listed("ci / Node .nvmrc", "success", 6),
+  ];
+  assert.equal(tierJobId({ jobs }), 6);
+  assert.equal(
+    tierJobId({ jobs: [...jobs, listed("ci / Tier", "success", 7)] }),
+    7,
+  );
+  assert.equal(
+    parseTier(
+      [
+        "2026-11-19T01:50:02.0670192Z   TIER: full",
+        "2026-11-19T01:50:09.0670192Z   ANTELOPEJS_CI_TIER: nightly",
+      ].join("\n"),
+    ),
+    "nightly",
+  );
+});
+
 test("a sample spreads over the whole window and keeps every run of a small group", () => {
   const runs = Array.from({ length: 10 }, (_, index) => run({ start: index }));
   assert.deepEqual(
