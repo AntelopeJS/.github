@@ -1030,11 +1030,16 @@ The `e2e-script` input runs a repository's Playwright suite, written with the
 merge. An `E2E suite` job picks what runs from the tier, the draft flag and the
 labels:
 
-| Run                                                                                                                                                              | Suite                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| A draft pull request, the `none` tier                                                                                                                            | none                                                                                               |
-| A ready pull request, a push to a branch other than the default                                                                                                  | the `@smoke` tests, in one `E2E` job, with `--grep @smoke`                                         |
-| A pull request in the `full` tier (labelled `ci:full`, with `CI_SELECTION` `full`, or changing a root file), the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
+| Run                                                                                                                                                              | Suite                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| A draft pull request, the `none` tier                                                                                                                            | none                                                                                              |
+| A ready pull request, a push to a branch other than the default                                                                                                  | the `@smoke` tests, in one `E2E` job, with `--grep @smoke`                                        |
+| A pull request in the `full` tier (labelled `ci:full`, with `CI_SELECTION` `full`, or changing a root file), the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --add-reporter=blob` |
+
+The blob report is added to the reporters of the suite's config, because the
+kit's own cuts the shards by the seconds in `e2e/test-weights.json`. Without that
+file the shards hold the same number of tests. `--add-reporter` needs Playwright
+1.63 or later.
 
 Each `E2E` job installs with `pnpm install --frozen-lockfile`, runs
 `setup-commands`, restores `~/.cache/ms-playwright` and `e2e-cache-paths` under

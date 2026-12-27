@@ -158,7 +158,7 @@ describe("ci-node.yml e2e shards and suite", () => {
     }
   });
 
-  test("the suite runs the e2e-script with --grep @smoke, or with its shard and a blob report", () => {
+  test("the suite runs the e2e-script with --grep @smoke, or with its shard and a blob report added to the reporters of its config, whose weighted shards need them", () => {
     const bin = join(root, "e2e-bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pnpm"), '#!/bin/sh\necho "pnpm $*"\n');
@@ -176,7 +176,7 @@ describe("ci-node.yml e2e shards and suite", () => {
     assert.equal(run("smoke", ""), "pnpm run e2e --grep @smoke");
     assert.equal(
       run("full", "2/3"),
-      "pnpm run e2e --shard=2/3 --reporter=blob,list",
+      "pnpm run e2e --shard=2/3 --add-reporter=blob",
     );
   });
 });
