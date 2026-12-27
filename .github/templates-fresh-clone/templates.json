@@ -24,7 +24,7 @@
     "ready": "Constructed modules"
   },
   {
-    "name": "DMS Starter",
+    "name": "DMS",
     "init": "project",
     "start": "chmod -R a+rwX . && docker compose up",
     "ready": "Local: +http://localhost:3001/"
