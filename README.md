@@ -1389,7 +1389,8 @@ symlink or a submodule, or holds a path `git apply` refuses, such as one under
 `.git` or outside the checkout. When a file changed, it pushes the result to `antelopejs/module-locks` with an installation
 token of the `antelopejs-release` GitHub App and opens a pull request into the
 default branch, or into `develop` in `cloud`, whose Renovate targets it, or
-updates the one already open. It refreshes the locks of that branch. The pull request body lists the module versions
+updates the one already open. When the last commit of `antelopejs/module-locks` is
+someone else's, it pushes and updates nothing and says so in a notice. It refreshes the locks of that branch. The pull request body lists the module versions
 that moved, the locks resolved again at the same version, the ranges that moved
 in `antelope.config.ts`, `antelope.test.ts` and `package.json`, and the other files that changed.
 When that branch has a merge queue, it turns on squash auto-merge on
@@ -1850,7 +1851,8 @@ request open on template-dms-adonis while they differ:
    makes a symlink or a submodule. It opens the
    `chore(demo): sync demo/ with template-dms-demo` pull request, whose body
    lists the raised ranges, or updates its body, and turns on its auto-merge,
-   so it enters the merge queue once green. When `demo/` on `main` already
+   so it enters the merge queue once green. When the last commit of the branch is
+   someone else's, it pushes and updates nothing and says so in a notice. When `demo/` on `main` already
    matches, it closes that pull request.
 
 The workflow lives here rather than in either template because `ajs project
