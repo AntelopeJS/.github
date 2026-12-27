@@ -56,6 +56,8 @@ interface Resolution {
   /** For each listed package, the runtime preview pins of other listed packages newer than its stable release. */
   awaited: ReadonlyMap<string, readonly AwaitedPin[]>;
   resolved: ReadonlyMap<string, Entry>;
+  /** For each listed package whose run would overwrite a pin its sibling cannot move, the reasons that refuse it. */
+  blocked: ReadonlyMap<string, readonly string[]>;
   coordinated: ReadonlySet<string>;
   contains: (name: string, sha: string, holder: Holder) => boolean;
 }
@@ -244,8 +246,12 @@ function resolveDependencies(
 function resolveEntry(source: PackageSource, context: Resolution): Entry {
   const { refusals, ranges, kept, siblings, moves, movesRuntimePin } =
     resolveDependencies(source, context);
-  if (refusals.size > 0)
-    return { status: "refused", source, reasons: [...refusals] };
+  const refused = [
+    ...refusals,
+    ...(context.blocked.get(source.manifest.name) ?? []),
+  ];
+  if (refused.length > 0)
+    return { status: "refused", source, reasons: refused };
 
   const asked = highestLevel([...source.commits, ...source.notes]);
   const changes = dependencyChanges(source, ranges);
@@ -341,11 +347,61 @@ function awaitedPins(
   return awaited;
 }
 
+/**
+ * The pins npm installs that the run of an entry would overwrite though the plan cannot move them. A run moves each
+ * preview pin of its ranges in every manifest of its repository, so the next plan would no longer refuse the sibling.
+ */
+function overwrittenPins(
+  entry: Entry,
+  sources: readonly PackageSource[],
+  context: Resolution,
+): string[] {
+  if (entry.status !== "release" && entry.status !== "repin") return [];
+  const { slug, manifest } = entry.source;
+  return sources
+    .filter((other) => other.slug === slug && other.manifest !== manifest)
+    .flatMap((other) =>
+      dependenciesOf(other.manifest).flatMap((dependency) => {
+        const { field, name, spec } = dependency;
+        if (
+          field === "devDependencies" ||
+          !isPreviewSpec(spec) ||
+          !Object.hasOwn(entry.ranges, name)
+        )
+          return [];
+        const outcome = resolvePin(dependency, context);
+        return "reason" in outcome
+          ? [
+              `moves each pin on ${name} in ${slug}, but ${other.manifest.name} pins ${spec}, ${outcome.reason}`,
+            ]
+          : [];
+      }),
+    );
+}
+
 /** Computes the release plan of the sources: one entry per package, dependencies first. */
 export function computePlan(
   sources: readonly PackageSource[],
   options: PlanOptions,
 ): Plan {
+  const blocked = new Map<string, readonly string[]>();
+  for (;;) {
+    const context = resolveEntries(sources, options, blocked);
+    const entries = [...context.resolved.values()];
+    const known = blocked.size;
+    for (const entry of entries) {
+      const reasons = overwrittenPins(entry, sources, context);
+      if (reasons.length > 0) blocked.set(entry.source.manifest.name, reasons);
+    }
+    if (blocked.size === known) return { ref: options.ref, entries };
+  }
+}
+
+function resolveEntries(
+  sources: readonly PackageSource[],
+  options: PlanOptions,
+  blocked: Resolution["blocked"],
+): Resolution {
   const exclude = new Set(options.exclude);
   const resolved = new Map<string, Entry>();
   const listed = new Map(
@@ -355,6 +411,7 @@ export function computePlan(
     listed,
     exclude,
     resolved,
+    blocked,
     coordinated: new Set(options.coordinated),
     contains: options.contains,
     awaited: awaitedPins(sources, listed, exclude),
@@ -375,5 +432,5 @@ export function computePlan(
       resolved.set(name, entry);
     }
   }
-  return { ref: options.ref, entries: [...resolved.values()] };
+  return context;
 }

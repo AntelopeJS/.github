@@ -112,6 +112,51 @@ describe("computePlan workspace refusals", () => {
   });
 });
 
+describe("computePlan pins a sibling's run would overwrite", () => {
+  const dependency = source("dep", "0.4.2", ["fix: trim"]);
+  const member = (name: string, sha: string) => ({
+    ...source(name, "1.0.0", ["fix: use dep"], {
+      dependencies: { "@antelopejs/dep": `0.4.3-next.2.g${sha}` },
+    }),
+    slug: "AntelopeJS/workspace",
+    directory: `packages/${name}`,
+  });
+  const merged = member("merged", "abc1234");
+  const unmerged = member("unmerged", "def5678");
+  const dependent = source("app", "1.0.0", ["fix: x"], {
+    dependencies: { "@antelopejs/merged": "1.0.1-next.4.gabc1234" },
+  });
+  const reason =
+    "moves each pin on @antelopejs/dep in AntelopeJS/workspace, but @antelopejs/unmerged pins 0.4.3-next.2.gdef5678, whose main does not contain commit def5678";
+
+  test("refuses the release of a package whose run would move a pin its sibling cannot move, and what pins it", () => {
+    for (const exclude of [[], ["@antelopejs/unmerged"]]) {
+      const { entries } = plan(
+        [dependency, merged, unmerged, dependent],
+        exclude,
+        (_name, sha) => sha !== "def5678",
+      );
+      assert.equal(entry(entries, "dep").status, "release");
+      const refused = entry(entries, "merged");
+      assert.deepEqual(refused.status === "refused" && refused.reasons, [
+        reason,
+      ]);
+      const app = entry(entries, "app");
+      assert.deepEqual(app.status === "refused" && app.reasons, [
+        "depends on preview @antelopejs/merged@1.0.1-next.4.gabc1234, which is refused",
+      ]);
+    }
+  });
+
+  test("releases both siblings once the default branch holds each pinned commit", () => {
+    const { entries } = plan([dependency, merged, unmerged]);
+    assert.deepEqual(
+      ["merged", "unmerged"].map((name) => entry(entries, name).status),
+      ["release", "release"],
+    );
+  });
+});
+
 describe("computePlan order, levels and preview pins", () => {
   test("orders dependencies before their dependents whatever the input order", () => {
     const { entries } = plan([dmsDatabase, mongodb, interfaceDatabase]);

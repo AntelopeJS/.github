@@ -305,7 +305,9 @@ dependency order.
   release, is released by the plan at a version older than the preview's base,
   or does not hold the pinned commit. It also happens when the pin is not an exact version
   or names no commit. A refusal reaches every package that pins a preview of
-  the refused one in those fields.
+  the refused one in those fields. It also reaches a package of the same
+  repository that pins another preview of the same dependency, since its run
+  moves each pin on that dependency in the repository.
 - A `devDependencies`, `antelope.config.ts` or `antelope.test.ts` preview never blocks a release. It moves like any other
   pin when it can. Otherwise the package keeps it, and the plan gives the
   reason on a line such as
