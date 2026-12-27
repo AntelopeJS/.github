@@ -313,6 +313,27 @@ describe("computePlan pins moved to stable releases and cycles", () => {
   });
 });
 
+describe("computePlan two previews of one dependency", () => {
+  test("shows each pin the run moves, and keeps none the run overwrites", () => {
+    const dependency = source("dep", "0.4.2", ["fix: trim"]);
+    const both = source("both", "1.0.0", ["fix: x"], {
+      peerDependencies: { "@antelopejs/dep": "0.4.3-next.2.gabc1234" },
+      devDependencies: { "@antelopejs/dep": "0.4.3-next.3.gdef5678" },
+    });
+    const result = plan(
+      [dependency, both],
+      [],
+      (_name, sha) => sha !== "def5678",
+    );
+    const found = entry(result.entries, "both");
+    assert.deepEqual(found.status === "release" && found.kept, []);
+    assert.match(
+      renderPlan(result),
+      /\n {5}@antelopejs\/dep 0\.4\.3-next\.2\.gabc1234 -> >=0\.4\.3 <0\.5\.0\n {5}@antelopejs\/dep 0\.4\.3-next\.3\.gdef5678 -> >=0\.4\.3 <0\.5\.0\n/,
+    );
+  });
+});
+
 describe("computePlan devDependency previews that release after", () => {
   test("a devDependency preview on a package that releases after it is kept and blocks nothing", () => {
     const a = source("a", "0.1.0", ["fix: x"], {

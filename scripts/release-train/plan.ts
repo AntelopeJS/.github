@@ -240,7 +240,14 @@ function resolveDependencies(
         reason: outcome.reason,
       });
   }
-  return { refusals, ranges, kept, siblings, moves, movesRuntimePin };
+  return {
+    refusals,
+    ranges,
+    kept: kept.filter(({ name }) => !Object.hasOwn(ranges, name)),
+    siblings,
+    moves,
+    movesRuntimePin,
+  };
 }
 
 function resolveEntry(source: PackageSource, context: Resolution): Entry {

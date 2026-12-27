@@ -309,7 +309,8 @@ dependency order.
   repository that pins another preview of the same dependency, since its run
   moves each pin on that dependency in the repository.
 - A `devDependencies`, `antelope.config.ts` or `antelope.test.ts` preview never blocks a release. It moves like any other
-  pin when it can. Otherwise the package keeps it, and the plan gives the
+  pin when it can, and with another pin of the package on the same dependency
+  that moves. Otherwise the package keeps it, and the plan gives the
   reason on a line such as
   `keeps devDependency @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`
   or `keeps playground/antelope.config.ts @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`.
