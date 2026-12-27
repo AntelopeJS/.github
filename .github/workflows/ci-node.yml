@@ -1019,7 +1019,7 @@ jobs:
           if [[ "$SUITE" == smoke ]]; then
             pnpm run "$E2E_SCRIPT" --grep @smoke
           else
-            pnpm run "$E2E_SCRIPT" --shard="$SHARD" --reporter=blob,list
+            pnpm run "$E2E_SCRIPT" --shard="$SHARD" --add-reporter=blob
           fi
 
       - name: Upload the blob report of the shard
