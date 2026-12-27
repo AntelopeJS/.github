@@ -16,12 +16,15 @@ import {
 const push = repoFile(".github/actions/push-head-branch/action.yml");
 const BRANCH = "renovate/bump";
 
-/** Pushes a new commit to an origin that refuses the first `refused` pushes, without waiting for real. */
-function pushRefused(refused: number) {
+/** Pushes a new commit to an origin that refuses the first `refused` pushes, without waiting for real, after `closed` deleted the head branch. */
+function pushRefused(refused: number, closed = false) {
   const dir = repository({ "a.txt": "a\n" });
   const origin = git(dir, "remote", "get-url", "origin");
   const attempts = join(origin, "attempts");
+  const headSha = git(dir, "rev-parse", "HEAD");
+  if (!closed) git(dir, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
   write(origin, {
+    attempts: "",
     "hooks/pre-receive": `#!/usr/bin/env bash
 echo >> "${attempts}"
 count=$(wc -l < "${attempts}")
@@ -45,6 +48,7 @@ fi
     GH_TOKEN: "secret",
     GH_REPO: "AntelopeJS/demo",
     HEAD_REF: BRANCH,
+    HEAD_SHA: headSha,
     PATH: `${bin}:${process.env.PATH}`,
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: `url.${origin}.insteadOf`,
@@ -56,6 +60,7 @@ fi
     ...result,
     attempts: readText(attempts).split("\n").length - 1,
     waits: readText(waits).split("\n").filter(Boolean),
+    headSha,
     head: git(dir, "rev-parse", "HEAD"),
     pushed: git(
       origin,
@@ -87,8 +92,15 @@ describe("push-head-branch action", () => {
       run.stdout,
       /::error::The push to renovate\/bump was refused 4 times/,
     );
-    assert.equal(run.pushed, "");
+    assert.equal(run.pushed, run.headSha);
     assert.ok(!`${run.stdout}${run.stderr}`.includes("secret"));
+  });
+
+  test("does not bring back a head branch deleted while the job ran", () => {
+    const run = pushRefused(0, true);
+
+    assert.notEqual(run.status, 0);
+    assert.equal(run.pushed, "");
   });
 
   test("is how both workflows push with their app token", () => {
