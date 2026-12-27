@@ -147,6 +147,20 @@ test("discover lists the repositories whose manifests depend on the interface, a
   assert.deepEqual(JSON.parse(result.stdout), ["consumer", "nested"]);
 });
 
+test("discover fails and prints no list when a repository cannot be cloned", () => {
+  const result = runScript(
+    "discover",
+    current.directory,
+    path.join(root, "discover-missing"),
+    "consumer",
+    "missing",
+    "nested",
+  );
+  assert.notEqual(result.status, 0);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /git clone .*missing\.git .* failed in/);
+});
+
 test("check passes when the consumer builds against the packed interface, in place of its own overrides of the interface", () => {
   const result = runScript(
     "check",

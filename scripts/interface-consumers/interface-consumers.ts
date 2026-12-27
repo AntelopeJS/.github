@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { isObject, isText, parseJson, type Json } from "../ci-metrics/json.ts";
@@ -10,26 +10,41 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
 ];
 
+/** How many repositories `discover` reads at once: each one waits on the network, not on a CPU. */
+const DISCOVER_CONCURRENCY = 16;
+
 interface InterfacePackage {
   name: string;
   owner: string;
   repository: string;
 }
 
-/** Runs a command and returns its standard output. A failure prints the command's whole output and throws. */
-function run(command: string, args: readonly string[], cwd?: string): string {
-  const result = spawnSync(command, args, {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  if (result.status !== 0) {
-    process.stderr.write(`${result.stdout ?? ""}${result.stderr ?? ""}`);
-    throw new Error(
-      `${command} ${args.join(" ")} failed in ${cwd ?? process.cwd()} (${result.error?.message ?? `exit ${result.status}`})`,
-    );
-  }
-  return result.stdout;
+/** Runs a command and returns its standard output. A failure prints the command's whole output and rejects. */
+function run(
+  command: string,
+  args: readonly string[],
+  cwd?: string,
+): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const child = execFile(
+    command,
+    args,
+    { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    (error, stdout, stderr) => {
+      if (error === null) {
+        resolve(stdout);
+        return;
+      }
+      process.stderr.write(`${stdout}${stderr}`);
+      reject(
+        new Error(
+          `${command} ${args.join(" ")} failed in ${cwd ?? process.cwd()} (exit ${error.code ?? error.signal})`,
+        ),
+      );
+    },
+  );
+  child.stdin?.end();
+  return promise;
 }
 
 /** The value `keys` reaches below `root`, or `undefined` where the path leaves the objects the manifest holds. */
@@ -60,12 +75,12 @@ function interfacePackage(interfaceDirectory: string): InterfacePackage {
 }
 
 /** Whether a manifest of the repository's default branch declares the package. Fetches the tree and the manifests alone. */
-function dependsOn(
+async function dependsOn(
   url: string,
   packageName: string,
   checkout: string,
-): boolean {
-  run("git", [
+): Promise<boolean> {
+  await run("git", [
     "clone",
     "--quiet",
     "--depth=1",
@@ -74,23 +89,30 @@ function dependsOn(
     url,
     checkout,
   ]);
-  const manifests = run(
+  const tree = await run(
     "git",
     ["ls-tree", "-r", "--name-only", "HEAD"],
     checkout,
-  )
+  );
+  const manifests = tree
     .split("\n")
     .filter(
       (file) =>
         path.basename(file) === "package.json" &&
         !file.split("/").includes("node_modules"),
     );
-  return manifests.some((file) => {
-    const manifest = parseJson(run("git", ["show", `HEAD:${file}`], checkout));
-    return DEPENDENCY_FIELDS.some(
-      (field) => valueAt(manifest, field, packageName) !== undefined,
+  for (const file of manifests) {
+    const manifest = parseJson(
+      await run("git", ["show", `HEAD:${file}`], checkout),
     );
-  });
+    if (
+      DEPENDENCY_FIELDS.some(
+        (field) => valueAt(manifest, field, packageName) !== undefined,
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 /** The package an indented `<key>:` line selects, such as `b` for `a>b@^1`, or `undefined` for any other line. */
@@ -139,11 +161,11 @@ function overrideWithTarball(
 }
 
 /** Installs the checkout, prepares it as `ci-node.yml` does and runs its `build` script, when it has one, and its `typecheck` script. */
-function buildAndTypecheck(checkout: string): void {
-  run("pnpm", ["install", "--no-frozen-lockfile"], checkout);
-  run("pnpm", ["run", "--if-present", "checks:prepare"], checkout);
-  run("pnpm", ["run", "--if-present", "build"], checkout);
-  run("pnpm", ["run", "typecheck"], checkout);
+async function buildAndTypecheck(checkout: string): Promise<void> {
+  await run("pnpm", ["install", "--no-frozen-lockfile"], checkout);
+  await run("pnpm", ["run", "--if-present", "checks:prepare"], checkout);
+  await run("pnpm", ["run", "--if-present", "build"], checkout);
+  await run("pnpm", ["run", "typecheck"], checkout);
 }
 
 /**
@@ -151,21 +173,21 @@ function buildAndTypecheck(checkout: string): void {
  * fails, builds the same commit as it stands: a consumer that fails there too is already red, and the change is
  * not its cause, so the check warns and passes.
  */
-function checkConsumer(
+async function checkConsumer(
   url: string,
   packageName: string,
   tarball: string,
   checkout: string,
-): void {
-  run("git", ["clone", "--quiet", "--depth=1", url, checkout]);
+): Promise<void> {
+  await run("git", ["clone", "--quiet", "--depth=1", url, checkout]);
   overrideWithTarball(checkout, packageName, tarball);
   try {
-    buildAndTypecheck(checkout);
+    await buildAndTypecheck(checkout);
   } catch (failure) {
-    run("git", ["reset", "--quiet", "--hard"], checkout);
-    run("git", ["clean", "--quiet", "-fdx"], checkout);
+    await run("git", ["reset", "--quiet", "--hard"], checkout);
+    await run("git", ["clean", "--quiet", "-fdx"], checkout);
     try {
-      buildAndTypecheck(checkout);
+      await buildAndTypecheck(checkout);
     } catch {
       process.stdout.write(
         `::warning::${path.basename(checkout)} is already red: its default branch fails without this change, so it is not counted.\n`,
@@ -192,15 +214,24 @@ const urlOf = (repository: string): string =>
 
 if (command === "discover" && rest.length >= 2) {
   const [workdir, ...repositories] = rest;
-  const consumers = repositories.filter(
-    (repository) =>
-      repository !== own &&
-      dependsOn(urlOf(repository), name, path.join(workdir, repository)),
+  const candidates = repositories.filter((repository) => repository !== own);
+  const consumers = new Set<string>();
+  const queue = candidates.values();
+  await Promise.all(
+    Array.from({ length: DISCOVER_CONCURRENCY }, async () => {
+      for (const repository of queue) {
+        const checkout = path.join(workdir, repository);
+        if (await dependsOn(urlOf(repository), name, checkout))
+          consumers.add(repository);
+      }
+    }),
   );
-  process.stdout.write(`${JSON.stringify(consumers)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(candidates.filter((repository) => consumers.has(repository)))}\n`,
+  );
 } else if (command === "check" && rest.length === 3) {
   const [tarball, workdir, repository] = rest;
-  checkConsumer(
+  await checkConsumer(
     urlOf(repository),
     name,
     path.resolve(tarball),
