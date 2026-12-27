@@ -8,7 +8,15 @@ import {
   parseInputs,
   run,
 } from "./gates.mjs";
-import { ciCaller, fakes, read, repo, root, write } from "./helpers/repo.ts";
+import {
+  ciCaller,
+  fakes,
+  git,
+  read,
+  repo,
+  root,
+  write,
+} from "./helpers/repo.ts";
 
 const env = (
   cache: string,
@@ -410,6 +418,42 @@ describe("the secrets gate", () => {
       read(log),
       `git --no-banner --no-color --redact --verbose --exit-code 1 --config ${GITLEAKS_CONFIG} --log-opts=${base}..HEAD .\n`,
     );
+  });
+});
+
+describe("the secrets gate diff base", () => {
+  const cache = join(root, "secrets-base-cache");
+  const log = join(root, "secrets-base.log");
+  write(
+    cache,
+    {
+      [`gitleaks-${GITLEAKS.version}-${process.platform}_${process.arch}/gitleaks`]: `#!/usr/bin/env bash\necho "$*" > "${log}"\n`,
+    },
+    0o755,
+  );
+
+  test("fails instead of scanning nothing when the base does not resolve", async () => {
+    const { cwd } = repo("secrets-base", {});
+    const result = await run(
+      ["secrets"],
+      cwd,
+      env(cache, { ANTELOPEJS_DIFF_BASE: "no-such-commit" }),
+    );
+    assert.equal(result.code, 1);
+    assert.match(result.output, /no-such-commit is not a commit/);
+  });
+
+  test("scans the first commit of a repository that has no other", async () => {
+    const cwd = join(root, "first-commit");
+    write(cwd, { "README.md": "# Example\n" });
+    git(cwd, "init", "--quiet", "--initial-branch=main");
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "--quiet", "-m", "first");
+    assert.deepEqual(await run(["secrets"], cwd, env(cache)), {
+      code: 0,
+      output: "",
+    });
+    assert.match(read(log), / --log-opts=HEAD \.\n$/);
   });
 });
 

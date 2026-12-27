@@ -72,6 +72,9 @@ export const GITLEAKS_CONFIG = join(
 
 const CI_NODE = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@/;
 
+/** The tree git knows in every repository, which holds no file. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /**
  * Whether `value` is a mapping, as YAML and JSON parse one.
  * @param {unknown} value
@@ -179,7 +182,8 @@ function git(cwd, ...args) {
 }
 
 /**
- * The commit the change is compared with: `ANTELOPEJS_DIFF_BASE` when set, else where HEAD left the remote default branch, else `HEAD^1`.
+ * The commit the change is compared with: `ANTELOPEJS_DIFF_BASE` when set, else where HEAD left the remote default branch, else `HEAD^1`,
+ * else the empty tree when HEAD is the first commit of a complete history.
  * @param {string} root
  * @param {NodeJS.ProcessEnv} env
  */
@@ -187,7 +191,12 @@ export function diffBase(root, env) {
   if (env.ANTELOPEJS_DIFF_BASE) return env.ANTELOPEJS_DIFF_BASE;
   const remote =
     git(root, "rev-parse", "--abbrev-ref", "origin/HEAD") || "origin/main";
-  return git(root, "merge-base", "HEAD", remote) || "HEAD^1";
+  const left = git(root, "merge-base", "HEAD", remote);
+  if (left !== "") return left;
+  const first =
+    git(root, "rev-list", "--count", "HEAD") === "1" &&
+    git(root, "rev-parse", "--is-shallow-repository") === "false";
+  return first ? EMPTY_TREE : "HEAD^1";
 }
 
 /**
@@ -436,14 +445,22 @@ function secrets({ root, base, cache, env }) {
     },
   );
   if ("failure" in installed) return installed.failure;
+  if (
+    base !== EMPTY_TREE &&
+    !git(root, "rev-parse", "--verify", `${base}^{commit}`)
+  )
+    return {
+      status: 1,
+      output: `The diff base ${base} is not a commit of this checkout, so no commit was scanned. Fetch it, or set ANTELOPEJS_DIFF_BASE to a commit.\n`,
+    };
   return bash(
-    '"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$BASE..HEAD" .',
+    '"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$RANGE" .',
     root,
     {
       ...env,
       GITLEAKS: join(installed.dir, "gitleaks"),
       CONFIG: GITLEAKS_CONFIG,
-      BASE: base,
+      RANGE: base === EMPTY_TREE ? "HEAD" : `${base}..HEAD`,
     },
   );
 }
