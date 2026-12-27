@@ -1105,8 +1105,9 @@ the bumped tree, the job runs `pnpm install --frozen-lockfile`, `setup-commands`
 and `pnpm run checks` with `test` in `ANTELOPEJS_CHECKS_SKIP`. The `gate` job
 needs both jobs, so a failed rehearsal fails `ci / checks`.
 
-When the release changed only Markdown files and the `version` of `package.json`
-files, the checks also skip `lint` and `typecheck`, which already run on the
+When the release changed only Markdown files, the `version` of `package.json`
+files and the `dmsVersion` of a `docs-data/blocks.json`, the block catalogue that
+the release of `@antelopejs/dms` writes again, the checks also skip `lint` and `typecheck`, which already run on the
 primary Node.js job. Any other change, an uncommitted file or a diff the job
 cannot read runs them. Checks that fail without these two run again with them,
 and that second run decides, so a `checks` script that does not know the names
