@@ -46,6 +46,14 @@ export const GITLEAKS = {
       "darwin_arm64",
       "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
     ],
+    [
+      "windows_x64",
+      "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+    ],
+    [
+      "windows_arm64",
+      "b95f5e4f5c425cedca7ee203d9afd29597e692c4924a12ed42f970537c72cc0f",
+    ],
   ]),
 };
 
@@ -410,7 +418,9 @@ fi
  * @returns {Outcome}
  */
 function secrets({ root, base, cache, env }) {
-  const platform = `${process.platform}_${process.arch}`;
+  const windows = process.platform === "win32";
+  const platform = `${windows ? "windows" : process.platform}_${process.arch}`;
+  const extension = windows ? "zip" : "tar.gz";
   const sha256 = GITLEAKS.sha256.get(platform);
   if (sha256 === undefined)
     return {
@@ -421,8 +431,8 @@ function secrets({ root, base, cache, env }) {
     cache,
     `gitleaks-${GITLEAKS.version}-${platform}`,
     (dir) => {
-      const archive = join(dir, "gitleaks.tar.gz");
-      const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.tar.gz`;
+      const archive = join(dir, `gitleaks.${extension}`);
+      const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.${extension}`;
       const download = bash('curl -fsSL --retry 5 -o "$ARCHIVE" "$URL"', root, {
         ...env,
         ARCHIVE: archive,
@@ -438,7 +448,9 @@ function secrets({ root, base, cache, env }) {
           output: `${url} has SHA-256 ${actual}, not the pinned ${sha256}.\n`,
         };
       return bash(
-        'tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"',
+        windows
+          ? 'unzip -q "$ARCHIVE" gitleaks.exe -d "$DIR" && rm "$ARCHIVE"'
+          : 'tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"',
         root,
         { ...env, ARCHIVE: archive, DIR: dir },
       );
@@ -458,7 +470,7 @@ function secrets({ root, base, cache, env }) {
     root,
     {
       ...env,
-      GITLEAKS: join(installed.dir, "gitleaks"),
+      GITLEAKS: join(installed.dir, windows ? "gitleaks.exe" : "gitleaks"),
       CONFIG: GITLEAKS_CONFIG,
       RANGE: base === EMPTY_TREE ? "HEAD" : `${base}..HEAD`,
     },

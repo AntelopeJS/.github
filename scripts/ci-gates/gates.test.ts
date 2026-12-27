@@ -457,6 +457,32 @@ describe("the secrets gate diff base", () => {
   });
 });
 
+describe("the secrets gate on Windows", () => {
+  test("runs the pinned gitleaks.exe", async (context) => {
+    const { cwd } = repo("secrets-windows", {});
+    const cache = join(root, "secrets-windows-cache");
+    write(
+      cache,
+      {
+        [`gitleaks-${GITLEAKS.version}-windows_x64/gitleaks.exe`]:
+          "#!/usr/bin/env bash\nexit 0\n",
+      },
+      0o755,
+    );
+    const { platform, arch } = process;
+    context.after(() => {
+      Object.defineProperty(process, "platform", { value: platform });
+      Object.defineProperty(process, "arch", { value: arch });
+    });
+    Object.defineProperty(process, "platform", { value: "win32" });
+    Object.defineProperty(process, "arch", { value: "x64" });
+    assert.deepEqual(await run(["secrets"], cwd, env(cache)), {
+      code: 0,
+      output: "",
+    });
+  });
+});
+
 describe("the module-locks gate", () => {
   test("fails on an antelope-lock/ file that is not committed when the caller sets module-locks", async () => {
     const { cwd } = repo("locks", {
