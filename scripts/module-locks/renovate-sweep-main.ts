@@ -37,7 +37,8 @@ const SEARCH = `query($search: String!, $cursor: String) {
         autoMergeRequest { enabledAt }
         labels(first: 20) { nodes { name } }
         repository { nameWithOwner isArchived defaultBranchRef { name } mergeQueue { id } }
-        commits(last: 1) { nodes { commit { oid committedDate author { email } statusCheckRollup { state } } } }
+        commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state } } } }
+        authors: commits(last: 100) { nodes { commit { author { email } } } }
         removals: timelineItems(last: 3, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt actor { login } } } }
         timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) {
           nodes { __typename ... on RemovedFromMergeQueueEvent { actor { login } } ... on AutoMergeDisabledEvent { reasonCode } }

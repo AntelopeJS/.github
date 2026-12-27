@@ -1647,7 +1647,7 @@ pull requests into `develop`, whose merge queue merges them:
   Each rebase builds a new head, so the sweep asks only once the head is a day
   old, and never while a request is waiting for Renovate. A
   major gets none, since its checks stay red until someone migrates it. When
-  its head commit is not Renovate's or the Renovate sync's, or Renovate noted
+  one of its commits is not Renovate's or the Renovate sync's, or Renovate noted
   someone else's commit, the sweep leaves it alone, since the rebase would
   drop that commit.
 

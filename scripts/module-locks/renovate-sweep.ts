@@ -94,7 +94,7 @@ export interface RenovatePull {
   headRemovals: number;
   /** It carries `EJECTED_LABEL`. */
   labelled: boolean;
-  /** The head commit is Renovate's or the Renovate sync's, and Renovate noted no one else's commit: a rebase loses nobody's change. */
+  /** Every commit is Renovate's or the Renovate sync's, and Renovate noted no one else's commit: a rebase loses nobody's change. */
   botOnly: boolean;
   /** Renovate's rebase checkbox: unticked, ticked and not yet handled, or absent from the body. */
   rebaseBox: "unticked" | "ticked" | "absent";
@@ -197,7 +197,6 @@ function hasLabel(labels: Json | undefined, name: string): boolean {
 interface Head {
   sha: string;
   committedAt: string | null;
-  author: string | null;
   checks: Checks;
 }
 
@@ -208,13 +207,28 @@ function parseHead(commits: Json | undefined): Head | null {
   return {
     sha: commit.oid,
     committedAt: textOf(commit.committedDate),
-    author: isObject(commit.author) ? textOf(commit.author.email) : null,
     checks: checksOf(
       isObject(commit.statusCheckRollup)
         ? textOf(commit.statusCheckRollup.state)
         : null,
     ),
   };
+}
+
+/** Whether a bot of `BOT_AUTHORS` wrote each commit; one GitHub did not answer counts as someone else's. */
+function onlyBots(commits: Json | undefined): boolean {
+  return (
+    isObject(commits) &&
+    isList(commits.nodes) &&
+    commits.nodes.every(
+      (node) =>
+        isObject(node) &&
+        isObject(node.commit) &&
+        isObject(node.commit.author) &&
+        isText(node.commit.author.email) &&
+        BOT_AUTHORS.has(node.commit.author.email),
+    )
+  );
 }
 
 /** A pull request node of the sweep's search, or `null` when it is not one from a `renovate/` branch of its own repository. */
@@ -259,8 +273,7 @@ export function parsePull(raw: Json): RenovatePull | null {
     headRemovals: removalsSince(raw.removals, head.committedAt),
     labelled: hasLabel(raw.labels, EJECTED_LABEL),
     botOnly:
-      head.author !== null &&
-      BOT_AUTHORS.has(head.author) &&
+      onlyBots(raw.authors) &&
       !FOREIGN_COMMIT_NOTES.some((note) => body.includes(note)),
     rebaseBox: rebaseBoxOf(body),
   };
