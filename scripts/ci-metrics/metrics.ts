@@ -68,7 +68,10 @@ export function wallMinutes(run: Run): number {
   return (time(run.updatedAt) - time(run.startedAt)) / minuteMs;
 }
 
-/** Seconds a job that ran waited for a runner, from `created_at` to `started_at`. */
+/**
+ * Seconds a job that ran waited for a runner, from `created_at` to `started_at`. A re-run of the failed jobs lists each
+ * job that passed again, created at the re-run and started before it: that job did not wait.
+ */
 export function queueSeconds(job: Job): number | null {
   if (
     job.conclusion === "skipped" ||
@@ -76,7 +79,8 @@ export function queueSeconds(job: Job): number | null {
     job.startedAt === null
   )
     return null;
-  return (time(job.startedAt) - time(job.createdAt)) / 1000;
+  const seconds = (time(job.startedAt) - time(job.createdAt)) / 1000;
+  return seconds < 0 ? null : seconds;
 }
 
 /**

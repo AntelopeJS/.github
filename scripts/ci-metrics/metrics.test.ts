@@ -117,6 +117,11 @@ test("the tier is read from the Tier job's TIER input or the exported ANTELOPEJS
   assert.equal(parseTier("no tier here"), undefined);
 });
 
+test("a job a re-run copied, created after it started, has no queue time", () => {
+  assert.equal(queueSeconds(job("lint", 0, 3, "success", 14)), null);
+  assert.equal(queueSeconds(job("lint", 1, 3, "success", 1)), 0);
+});
+
 test("the tier comes from a Node.js job when the run has no Tier job, after its nightly override", () => {
   const listed = (name: string, conclusion: string, id: number) => ({
     id,

@@ -28,7 +28,8 @@ Node.js 26 and no dependency. It prints nothing else unless it fails.
 - Wall-clock runs from a run's `run_started_at` to its `updated_at`.
 - Job-minutes sum the durations, from `started_at` to `completed_at`, of the jobs
   of `jobs?filter=latest` that did not skip.
-- Queue time runs from a job's `created_at` to its `started_at`.
+- Queue time runs from a job's `created_at` to its `started_at`. A job that a
+  re-run copied from the attempt before has none.
 - The tier is the `ANTELOPEJS_CI_TIER`, else the `TIER`, that the log of the
   run's `Tier` job prints, or of its first Node.js job when it has none. A
   sampled run with no such line counts as `unknown`.
