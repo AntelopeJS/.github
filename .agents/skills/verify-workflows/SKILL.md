@@ -14,7 +14,7 @@ Once per checkout, with Node.js 26 and pnpm, at the version `packageManager` pin
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 t="$PWD/scripts/test-tools/node_modules"
-tools="$TMPDIR/verify-workflows-tools"
+tools="${TMPDIR:-$HOME/tmp}/verify-workflows-tools"
 mkdir -p "$tools"
 curl -fsSLo "$tools/actionlint.tgz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
 echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $tools/actionlint.tgz" | sha256sum -c --quiet
@@ -40,7 +40,7 @@ export PATH="$tools/shellcheck-v0.11.0:$PATH"
 | `scripts/release-train/frozen-caller.yml` | `RELEASE_IT="$t/release-it/bin/release-it.js" node --test --test-concurrency=4 scripts/release-train/caller.test.ts` |
 | `renovate.json5` | `LOG_LEVEL=warn "$t/.bin/renovate-config-validator" --strict --no-global renovate.json5`, then the `module-locks` row with `'scripts/module-locks/renovate-preset*.test.ts'` |
 | `package.json`, `pnpm-lock.yaml`, a config of the guardrail pack (`oxlint.config.ts`, `oxfmt.config.ts`, `knip.config.ts`, `tsconfig.json`) | `pnpm install --frozen-lockfile --ignore-scripts && pnpm run checks` |
-| Markdown (`README.md`, `CONTRIBUTING.md`, `profile/`, community files) | No local command. Read the rendered file. The nightly `link-rot.yml` checks its links. |
+| Markdown (`README.md`, `CONTRIBUTING.md`, `profile/`, community files) | No local command. Read the rendered file. The weekly `link-rot.yml` checks the external links of `README.md` alone. |
 
 A change to a reusable workflow (`on: workflow_call`) keeps every input, default, secret and permission, as `AGENTS.md` says. `caller.test.ts` and `workflows*.test.ts` enforce part of that rule.
 
