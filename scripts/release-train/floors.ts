@@ -73,7 +73,8 @@ function raisedRequirements(
     const floor = floorOf(requirement.spec);
     const spec = stable.get(requirementKey(requirement));
     if (floor === null) return [];
-    if (spec === undefined) return [{ requirement, floor, before: null }];
+    if (spec === undefined)
+      return floor === "0.0.0" ? [] : [{ requirement, floor, before: null }];
     const before = floorOf(spec);
     return before === null || compareCore(floor, before) <= 0
       ? []

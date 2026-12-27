@@ -255,6 +255,17 @@ describe("computePlan floors that rise", () => {
   });
 });
 
+describe("computePlan requirements that admit every version", () => {
+  test("adding a * requirement is no floor, so a 1.x fix stays a patch", () => {
+    const api = raising("1.4.2", "fix: read the core", [], [peer("*")]);
+    const planned = entry(plan([api]).entries, "api");
+    assert.deepEqual(
+      planned.status === "release" ? [planned.to, planned.reasons] : [],
+      ["1.4.3", []],
+    );
+  });
+});
+
 describe("computePlan floors of preview pins", () => {
   const pinned = (stable: string): PackageSource => {
     const pin = "1.3.0-next.2.gabc1234";
