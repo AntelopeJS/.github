@@ -8,7 +8,7 @@ on:
         type: string
         default: "."
       paths:
-        description: Newline-separated git pathspecs of the interface's public files. A pull request or merge group that changes none of them checks no consumer. Empty means the src directory and the package.json of the interface directory
+        description: Newline-separated git pathspecs of the interface's public files. A pull request or merge group that changes none of them, or that packs the same package as its base, checks no consumer. Empty means the src directory and the package.json of the interface directory
         type: string
         default: ""
 
@@ -16,15 +16,17 @@ permissions:
   contents: read
 
 jobs:
-  # Whether a pull request or a merge group changes the public files, against the first parent it lands on. It runs
-  # on every event, so a call that checks nothing still ends in success, never skipped.
-  changed:
+  # The interface as this change packs it, and the public, unarchived repositories of the organization whose manifests
+  # depend on it. It lists none when the change, against the first parent it lands on, leaves the public files alone, or
+  # when both commits pack the same package. It runs on every event, so a call that checks nothing still ends in
+  # success, never skipped.
+  discover:
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:
       contents: read
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
-      changed: ${{ steps.changed.outputs.changed }}
+      repositories: ${{ steps.discover.outputs.repositories }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,22 +54,6 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # The public, unarchived repositories of the organization whose manifests depend on the interface, and the
-  # interface as this change packs it.
-  discover:
-    needs: changed
-    if: needs.changed.outputs.changed == 'true'
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
-    permissions:
-      contents: read
-    timeout-minutes: 15
-    outputs:
-      repositories: ${{ steps.discover.outputs.repositories }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       # Two callers in one run (an interface directory each) must not share an artifact, so the name carries the directory.
       - name: Name the tarball artifact
         id: artifact
@@ -79,30 +65,59 @@ jobs:
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.changed.outputs.changed == 'true'
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changed.outputs.changed == 'true'
         with:
           node-version-file: .nvmrc
 
       - name: Pack the interface
+        if: steps.changed.outputs.changed == 'true'
         env:
           DIRECTORY: ${{ inputs.interface-directory }}
         run: |
           pnpm install --frozen-lockfile --ignore-scripts --filter "./$DIRECTORY"
           pnpm --dir "$DIRECTORY" pack --pack-destination "$RUNNER_TEMP/interface"
 
+      - id: script
+        if: steps.changed.outputs.changed == 'true'
+        uses: AntelopeJS/.github/.github/actions/interface-consumers@v2
+
+      # A base that does not install or pack counts as different, so its consumers are checked.
+      - name: Compare the package with the one the base packs
+        id: package
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          DIRECTORY: ${{ inputs.interface-directory }}
+          SCRIPT: ${{ steps.script.outputs.script }}
+        run: |
+          base="$RUNNER_TEMP/base"
+          git worktree add --quiet --detach "$base" HEAD^
+          same=false
+          if (cd "$base" \
+            && pnpm install --frozen-lockfile --ignore-scripts --filter "./$DIRECTORY" \
+            && pnpm --dir "$DIRECTORY" pack --pack-destination "$RUNNER_TEMP/base-interface"); then
+            same=$(node "$(dirname "$SCRIPT")/same-package.ts" "$RUNNER_TEMP"/base-interface/*.tgz "$RUNNER_TEMP"/interface/*.tgz "$RUNNER_TEMP/compare")
+          else
+            echo "::warning::The base commit does not pack $DIRECTORY, so every consumer is checked."
+          fi
+          if [ "$same" = true ]; then
+            echo "No consumer to check: \`$DIRECTORY\` packs the same package as the base commit." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "same=${same}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.package.outputs.same == 'false'
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: ${{ runner.temp }}/interface/*.tgz
           if-no-files-found: error
           retention-days: 1
 
-      - id: script
-        uses: AntelopeJS/.github/.github/actions/interface-consumers@v2
-
       - name: List the repositories that depend on the interface
         id: discover
+        if: steps.package.outputs.same == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER: ${{ github.repository_owner }}
@@ -121,7 +136,7 @@ jobs:
   # Each consumer, resolved against the packed interface, builds and typechecks.
   consumer:
     needs: discover
-    if: needs.discover.outputs.repositories != '[]'
+    if: needs.discover.outputs.repositories != '' && needs.discover.outputs.repositories != '[]'
     name: consumer (${{ matrix.repository }})
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     permissions:

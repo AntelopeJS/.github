@@ -4,10 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import type { Json } from "../ci-metrics/json.ts";
 import {
   artifactName,
-  changedJob,
   changedOutput,
+  packageOutput,
   workflowJob,
 } from "./helpers/workflow.ts";
 
@@ -200,9 +201,9 @@ function checkoutTouching(name: string, file: string): string {
   return directory;
 }
 
-test("the changed job runs on every event, so a call that checks nothing ends in success and not skipped", () => {
+test("the discover job runs on every event, so a call that checks nothing ends in success and not skipped", () => {
   assert.deepEqual(
-    changedJob().filter((line) => /^ {4}(if|needs):/.test(line)),
+    workflowJob("discover").filter((line) => /^ {4}(if|needs):/.test(line)),
     [],
   );
 });
@@ -221,6 +222,103 @@ test("the changed step checks the consumers of a pull request or a merge group t
     assert.equal(changedOutput(event, touching, env), "changed=true\n", event);
     assert.equal(changedOutput(event, readme, env), "changed=false\n", event);
   }
+});
+
+/** The manifest and files of an interface as its base commit holds them, with a `prepack` that ships `src` as `dist`. */
+const BASE_MANIFEST = {
+  name: "@fixture/interface",
+  version: "1.0.0",
+  files: ["dist"],
+  scripts: { prepack: "cp -r src dist", postinstall: "true" },
+};
+const BASE_FILES = {
+  "package.json": JSON.stringify(BASE_MANIFEST),
+  "src/index.js": "export function greet() {}\n",
+};
+
+/** Whether the consumers are skipped when `change` lands on `base`. */
+function packsTheSame(
+  name: string,
+  base: Record<string, string>,
+  change: Record<string, string>,
+): boolean {
+  const directory = path.join(root, `package-${name}`);
+  sh("git", ["init", "--quiet", "--initial-branch=main", directory], root);
+  for (const files of [base, change]) {
+    writeFiles(directory, files);
+    if (files["package.json"] !== undefined)
+      sh("pnpm", ["install", "--lockfile-only"], directory);
+    sh("git", ["add", "."], directory);
+    commit(directory, "-m", "commit");
+  }
+  const output = packageOutput(directory, env);
+  assert.match(output, /^same=(true|false)\n$/);
+  return output === "same=true\n";
+}
+
+const UNPACKABLE = {
+  "package.json": JSON.stringify({
+    ...BASE_MANIFEST,
+    scripts: { prepack: "exit 1" },
+  }),
+};
+
+test("a change of what only the interface's own repository reads packs the same package, so no consumer is checked", () => {
+  const manifest = JSON.stringify({
+    ...BASE_MANIFEST,
+    scripts: { ...BASE_MANIFEST.scripts, test: "node --test" },
+    devDependencies: { "@fixture/other": `file:${current.tarball}` },
+  });
+  assert.equal(
+    packsTheSame("same", BASE_FILES, {
+      "package.json": manifest,
+      "src/index.js": BASE_FILES["src/index.js"],
+      "README.md": "shipped, but read by no build\n",
+      "notes.txt": "not shipped\n",
+    }),
+    true,
+  );
+});
+
+test("a change of a shipped file, of the manifest or of an install script a consumer runs checks the consumers", () => {
+  const manifest = (change: Record<string, Json>) => ({
+    "package.json": JSON.stringify({ ...BASE_MANIFEST, ...change }),
+  });
+  const changes = {
+    edited: { "src/index.js": "export function welcome() {}\n" },
+    added: { "src/extra.js": "export {};\n" },
+    exports: manifest({ exports: { default: "./b.js", import: "./a.js" } }),
+    peers: manifest({ peerDependenciesMeta: { x: { optional: true } } }),
+    postinstall: manifest({
+      scripts: { ...BASE_MANIFEST.scripts, postinstall: "exit 0" },
+    }),
+  };
+  for (const [name, change] of Object.entries(changes))
+    assert.equal(packsTheSame(name, BASE_FILES, change), false, name);
+});
+
+test("a new order of the conditions of exports checks the consumers, since the first match wins", () => {
+  const withExports = (exports: Json) => ({
+    "package.json": JSON.stringify({ ...BASE_MANIFEST, exports }),
+  });
+  assert.equal(
+    packsTheSame(
+      "order",
+      {
+        ...BASE_FILES,
+        ...withExports({ import: "./dist/a.js", default: "./dist/b.js" }),
+      },
+      withExports({ default: "./dist/b.js", import: "./dist/a.js" }),
+    ),
+    false,
+  );
+});
+
+test("a base commit that does not pack checks the consumers", () => {
+  assert.equal(
+    packsTheSame("unpackable", { ...BASE_FILES, ...UNPACKABLE }, BASE_FILES),
+    false,
+  );
 });
 
 test("two callers in one run, one per interface directory, upload and download their own tarball", () => {

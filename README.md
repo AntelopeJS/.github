@@ -1312,12 +1312,17 @@ consume an interface against the interface as a pull request changes it, so a
 breaking change fails before it merges. It runs on a pull request or a merge
 group whose change, against the first parent it lands on, touches the
 interface's public files. On any other event, such as a schedule or a push, or
-when the change leaves them alone, it checks nothing and succeeds: its `changed`
+when the change leaves them alone, it checks nothing and succeeds: its `discover`
 job runs on every event, so the call never ends skipped and a caller can list
 it in the `required` of its verdict.
 
 The `discover` job packs the interface with `pnpm pack`, which runs its
-`prepack` build, and lists the public, unarchived repositories of the
+`prepack` build, at the change and at its first parent. When both packages are
+the same, no consumer can see the change: the job says so in its summary, lists
+nothing, and the run has no `consumer` job. `same-package.ts` compares every
+shipped file but Markdown, and the `package.json` without `devDependencies`,
+`packageManager` and the scripts other than `preinstall`, `install` and
+`postinstall`. A parent that does not pack counts as different. Otherwise the job lists the public, unarchived repositories of the
 organization whose manifests, at any depth, declare the interface in a
 dependency field. The interface's own repository is never one. Each consumer
 then gets a `consumer (<repository>)` job, which clones its default branch,
