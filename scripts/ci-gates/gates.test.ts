@@ -300,7 +300,7 @@ describe("the docs gate", () => {
 });
 
 describe("the skills gate", () => {
-  test("runs the agent-skills CLI at a full commit, not at a branch that moves", async () => {
+  test("installs the agent-skills CLI once, at a full commit, for both evals", async () => {
     const { cwd } = repo(
       "skills",
       {
@@ -319,10 +319,10 @@ describe("the skills gate", () => {
       ),
       { code: 0, output: "" },
     );
-    const [check, evals] = read(join(bin, "npx.log")).split("\n");
-    const cli = /^-y github:AntelopeJS\/agent-skills#[0-9a-f]{40} evals /;
-    assert.match(check ?? "", cli);
-    assert.match(evals ?? "", cli);
+    assert.match(
+      read(join(bin, "npx.log")),
+      /^-y --package=github:AntelopeJS\/agent-skills#[0-9a-f]{40} -- .*evals check .*evals --published .* --skills skills\n$/,
+    );
   });
 });
 
