@@ -8,7 +8,7 @@ Every repository calls the shared workflows at the `v2` tag, as in `AntelopeJS/.
 
 ## Checks
 
-The `Checks` workflow runs on every pull request and merge group. It calls the seven `*-checks.yml` workflows, and its `checks` job, the check the merge queue requires, fails when any of them did not succeed. `release-train-checks.yml` runs these. Run them locally with Node.js 26 and pnpm 12.
+The `Checks` workflow runs on every pull request and merge group. It calls the seven `*-checks.yml` workflows, and its `checks` job, the check the merge queue requires, fails when any of them did not succeed. `release-train-checks.yml` runs these, except that each suite runs in the workflow named after its folder. Run them locally with Node.js 26 and pnpm 12.
 
 `pnpm run checks` runs the guardrail pack of `@antelopejs/tooling-configs`. It typechecks the `scripts/` projects with `tsc -b`, lints with oxlint, checks the formatting with oxfmt, runs knip, and checks file sizes, suppressions and budgets. It also checks the lockfile and the dependency ranges, and it runs `pnpm test`. `pnpm test` runs the `*.test.ts` suites of each `scripts/` folder, driven by the pnpm 10, release-it 19 and Renovate 44 that `scripts/test-tools` pins. `pnpm run format` writes the formatting the check wants.
 
