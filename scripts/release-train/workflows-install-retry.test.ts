@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { root, runStep, text } from "./workflows-helpers.ts";
+import { root, runStep, text, workflowText } from "./workflows-helpers.ts";
 
 const NOT_FOUND =
   "ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@antelopejs%2Fdms-frontend: Not Found - 404";
@@ -76,5 +76,18 @@ describe("release-npm.yml", () => {
     );
     assert.notEqual(result.status, 0);
     assert.equal(result.calls.length, 1);
+  });
+});
+
+describe("ci-node.yml", () => {
+  test("every checkout ends a fetch that receives nothing, so a job added without the limit cannot wait minutes for one", () => {
+    const checkouts = workflowText("ci-node.yml")
+      .split(/^ {6}- /m)
+      .filter((step) => step.includes("uses: actions/checkout@"));
+    assert.notEqual(checkouts.length, 0);
+    for (const step of checkouts) {
+      assert.match(step, /^ {10}GIT_HTTP_LOW_SPEED_LIMIT: 1000$/m);
+      assert.match(step, /^ {10}GIT_HTTP_LOW_SPEED_TIME: 30$/m);
+    }
   });
 });

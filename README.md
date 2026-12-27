@@ -697,6 +697,10 @@ Windows in the `nightly` tier of the Sunday `schedule` run and of a
 `windows-merge-queue` also in the `queue` tier and on manual runs. A pull request
 never runs on Windows, and neither does a private or internal repository.
 
+Each checkout ends a `git fetch` that stays under 1,000 bytes a second for 30
+seconds, through `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME`, and
+`actions/checkout` then tries it again, three times in all.
+
 Each job picks the tier, then its own work. It runs `pnpm run checks` with
 `test` in `ANTELOPEJS_CHECKS_SKIP`, since the tests run in a step of their own.
 Lint and typecheck run once per run, inside `pnpm run checks`, on the Linux job
