@@ -365,9 +365,10 @@ the tags, so the train continues where it stopped.
 A stable or repin run commits to the default branch of its repository. So
 after each run, when the rest of the plan holds another package of the same
 repository, `go` reads the plan again. It goes on from the new head when the
-packages, versions and ranges left to release are the same. It stops when they
-changed, and when the repository did not move, which happens with a local
-checkout, read as it is. Fetch it, then run `go` again.
+packages, versions and ranges left to release are the same, apart from the
+preview pins that run already moved in the other manifests of the repository.
+It stops when they changed, and when the repository did not move, which happens
+with a local checkout, read as it is. Fetch it, then run `go` again.
 
 A stable run then does the following.
 
