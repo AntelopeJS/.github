@@ -68,6 +68,18 @@
   ],
   packageRules: [
     {
+      description: "The Renovate sweep reads a major from the Update column of the table in the pull request, which config:recommended drops for npm packages",
+      matchDatasources: ["npm"],
+      prBodyColumns: [
+        "Package",
+        "Type",
+        "Update",
+        "Change",
+        "Age",
+        "Confidence",
+      ],
+    },
+    {
       description: "Callers keep AntelopeJS/.github at the moving v2 tag, so Renovate never pins it to a digest",
       matchPackageNames: ["AntelopeJS/.github"],
       pinDigests: false,
