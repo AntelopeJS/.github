@@ -1292,7 +1292,10 @@ jobs:
           rehearsal_mode=light
         fi
         pnpm install --frozen-lockfile
+        (
+        :
         ${{ inputs.setup-commands }}
+        )
         if [ "$rehearsal_mode" = light ]; then
           if ANTELOPEJS_CHECKS_SKIP=test,lint,typecheck pnpm run checks; then
             echo "Release rehearsal checks: all but \`test\`, \`lint\` and \`typecheck\`, since $rehearsal_reason." >> "$GITHUB_STEP_SUMMARY"
