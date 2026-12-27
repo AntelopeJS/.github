@@ -165,8 +165,8 @@ Applications keep the `.nvmrc` default.
 Optional inputs enable documentation checks, compose services, and commands
 after `checks`. See the [workflow inputs](README.md#node-ci).
 
-`next-sync.yml` serves `cloud` alone, which merges its `develop` branch into
-`next` on each push; a repository on trunk calls no sync. See
+`next-sync.yml` serves `cloud` alone, which merges `main` into its `develop`
+branch on each push to `main`; a repository on trunk calls no sync. See
 [`develop` sync](README.md#develop-sync).
 
 Use the shared Renovate preset in `renovate.json5`:
