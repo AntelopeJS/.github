@@ -852,8 +852,8 @@ The `gate` job, named `checks`, is the one reporting job of the run, the check
 for. It needs every other job, runs with `if: ${{ !cancelled() }}` whatever
 they ended with, and fails, naming them, when any job failed or was cancelled,
 when `node` did not succeed, in a `nightly` tier that runs `Stress` when
-`Stress` did not succeed, when the e2e suite runs and an `E2E` job did not
-succeed, and when every e2e test runs and `E2E report` did not succeed. The leg that runs the checks on the first `node-versions` entry, on
+`Stress` did not succeed, and when the e2e suite runs and an `E2E` job did not
+succeed. The leg that runs the checks on the first `node-versions` entry, on
 Linux, checks that a pull request's title uses Conventional Commits.
 
 Every job that a run can skip has a constant `name`: GitHub never evaluates the
@@ -1044,9 +1044,12 @@ and installs Chromium. It sets `DMS_E2E_RUNS` to a folder of the runner's
 temporary folder, and points Playwright's blob and HTML reports there. A failed
 job uploads the HTML report, the `evidence` and `logs` folders of each kit run
 and the `test-results` folders as `ci-node-e2e-evidence-<index>`, for 7 days.
-In a run of every test, `E2E report` merges the blob reports of the shards with
+In a run of every test, each shard uploads its blob report as
+`ci-node-e2e-blob-report-<index>`, for 3 days. When a shard did not succeed, in
+the nightly and in a manual run, `E2E report` merges them with
 `playwright merge-reports` into one HTML and JSON report, uploaded as
-`ci-node-e2e-report` for 14 days, and runs after a failed shard too.
+`ci-node-e2e-report` for 14 days. A green pull request or merge group skips it,
+since `ci / checks` and every job that needs `ci` would wait for it.
 
 A repository adopts it by passing its script in the input of its `ci` job, then
 deleting its own suite-picking, e2e and report jobs and dropping them from the

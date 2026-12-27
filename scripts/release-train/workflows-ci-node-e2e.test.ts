@@ -182,7 +182,7 @@ describe("ci-node.yml e2e shards and suite", () => {
 });
 
 describe("ci-node.yml e2e checks and report", () => {
-  test("checks fails when the E2E suite pick or an E2E job the suite runs did not succeed, or the report of a run of every test", () => {
+  test("checks fails when the E2E suite pick or an E2E job the suite runs did not succeed, and passes a green run of every test whose report was skipped", () => {
     const fail =
       /^ {8}if: (.*)$/m.exec(
         stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
@@ -245,12 +245,15 @@ describe("ci-node.yml e2e checks and report", () => {
       "a shard that hung past its timeout",
     );
     assert.equal(fails("full", { e2e: "success", report: "failure" }), true);
-    assert.equal(fails("full", { e2e: "success", report: "skipped" }), true);
+    assert.equal(fails("full", { e2e: "success", report: "skipped" }), false);
+    assert.equal(fails("full", { e2e: "failure", report: "success" }), true);
+    assert.equal(fails("full", { e2e: "skipped", report: "skipped" }), true);
   });
 
-  test("the report merges the blob reports of a run of every test once its shards ended, and of no other run", () => {
-    const report = (suite: string, e2e: string) =>
+  test("the report merges the blob reports of a run of every test when a shard did not succeed, in the nightly and in a manual run, and of no other run", () => {
+    const report = (suite: string, e2e: string, event = "merge_group") =>
       evaluate(ifOf("e2e-report"), {
+        github: { event_name: event },
         needs: { "e2e-suite": { outputs: { suite } }, e2e: { result: e2e } },
       });
     assert.equal(
@@ -258,9 +261,21 @@ describe("ci-node.yml e2e checks and report", () => {
       true,
       "the report of a failed run names its failed tests",
     );
-    assert.equal(report("full", "success"), true);
+    assert.equal(
+      report("full", "cancelled"),
+      true,
+      "a shard that hung past its timeout",
+    );
+    assert.equal(
+      report("full", "success"),
+      false,
+      "the merge queue would wait for a report nobody reads",
+    );
+    assert.equal(report("full", "success", "pull_request"), false);
+    assert.equal(report("full", "success", "schedule"), true);
+    assert.equal(report("full", "success", "workflow_dispatch"), true);
     assert.equal(report("full", "skipped"), false);
-    assert.equal(report("smoke", "success"), false);
+    assert.equal(report("smoke", "failure"), false);
     assert.match(
       jobText("e2e"),
       /name: ci-node-e2e-blob-report-\$\{\{ strategy\.job-index \}\}/,
