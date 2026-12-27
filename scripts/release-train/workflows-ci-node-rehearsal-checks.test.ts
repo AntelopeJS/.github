@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import type { JsonObject } from "./json.ts";
+import type { Json, JsonObject } from "./json.ts";
 import {
   commitFiles,
   git,
@@ -63,12 +63,15 @@ const manifest = {
 };
 const packageJson = (changes: JsonObject = {}): string =>
   `${JSON.stringify({ ...manifest, ...changes }, null, 2)}\n`;
+const blocksJson = (dmsVersion: Json, type = "Spacer"): string =>
+  `${JSON.stringify({ schemaVersion: 1, dmsVersion, blocks: [{ type }] }, null, 2)}\n`;
 const files = {
   "package.json": packageJson({ name: "workspace" }),
   "packages/x/package.json": packageJson(),
   "packages/x/README.md": "# x\n",
   "packages/x/x.ts": "export {};\n",
   "packages/x/data.json": '{ "version": "0.4.2" }\n',
+  "packages/x/docs-data/blocks.json": blocksJson("0.4.2"),
   "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
 };
 const release = {
@@ -128,7 +131,7 @@ const manifestChange = (changes: JsonObject) =>
     "packages/x/package.json": packageJson({ version: "0.4.3", ...changes }),
   });
 const beyond = (path: string): string =>
-  `the release commit changed "${path}" beyond Markdown and the version of a package.json`;
+  `the release commit changed "${path}" beyond Markdown and version fields`;
 const unreadable = "the release commit could not be read";
 const everything: [string, (directory: string) => void, string, Options?][] = [
   [
@@ -157,6 +160,18 @@ const everything: [string, (directory: string) => void, string, Options?][] = [
     "a new version in another JSON file",
     commit({ "packages/x/data.json": '{ "version": "0.4.3" }\n' }),
     beyond("packages/x/data.json"),
+  ],
+  [
+    "another block in the catalogue",
+    commit({
+      "packages/x/docs-data/blocks.json": blocksJson("0.4.3", "Divider"),
+    }),
+    beyond("packages/x/docs-data/blocks.json"),
+  ],
+  [
+    "a dmsVersion that is no longer text, which changes its type",
+    commit({ "packages/x/docs-data/blocks.json": blocksJson(4) }),
+    unreadable,
   ],
   [
     "a changed source file",
@@ -224,10 +239,11 @@ const everything: [string, (directory: string) => void, string, Options?][] = [
 ];
 
 describe("the checks of a release rehearsal", () => {
-  test("a release commit of Markdown and package.json versions skips lint and typecheck, and still runs the other checks after the install and the setup commands", () => {
+  test("a release commit of Markdown, package.json versions and the dmsVersion of a block catalogue skips lint and typecheck, and still runs the other checks after the install and the setup commands", () => {
     const checks = checksAfter(
       commit({
         "package.json": packageJson({ name: "workspace", version: "0.4.3" }),
+        "packages/x/docs-data/blocks.json": blocksJson("0.4.3"),
       }),
       { setup: "pnpm run build\npnpm run codegen" },
     );
@@ -240,7 +256,7 @@ describe("the checks of a release rehearsal", () => {
         lightChecks,
       ],
       summary:
-        "Release rehearsal checks: all but `test`, `lint` and `typecheck`, since the release commit changed only Markdown and the version of package.json files.\n",
+        "Release rehearsal checks: all but `test`, `lint` and `typecheck`, since the release commit changed only Markdown and version fields.\n",
     });
   });
 

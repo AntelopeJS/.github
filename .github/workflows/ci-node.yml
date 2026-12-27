@@ -1262,15 +1262,17 @@ jobs:
         if rehearsal_reason=$(BASE=${{ github.event.pull_request.head.sha }} node <<'NODE'
         const { execFileSync } = require('node:child_process')
         const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: Infinity })
-        const versionless = (blob) => {
-          const manifest = JSON.parse(git('cat-file', 'blob', blob))
-          if (typeof manifest.version !== 'string') throw new Error(`the manifest ${blob} has no version`)
-          return JSON.stringify({ ...manifest, version: null })
+        const versionFields = [[/(^|\/)package\.json$/, 'version'], [/(^|\/)docs-data\/blocks\.json$/, 'dmsVersion']]
+        const versionless = (blob, field) => {
+          const content = JSON.parse(git('cat-file', 'blob', blob))
+          if (typeof content[field] !== 'string') throw new Error(`the file ${blob} has no ${field}`)
+          return JSON.stringify({ ...content, [field]: null })
         }
         const isInert = ({ path, oldMode, mode, before, after, status }) => {
           if (mode !== '100644' || (status === 'M' && oldMode !== mode)) return false
           if (path.endsWith('.md')) return status === 'M' || status === 'A'
-          return /(^|\/)package\.json$/.test(path) && status === 'M' && versionless(before) === versionless(after)
+          const field = versionFields.find(([file]) => file.test(path))?.[1]
+          return field !== undefined && status === 'M' && versionless(before, field) === versionless(after, field)
         }
         const reasonToRunAll = () => {
           if (git('status', '--porcelain') !== '') return 'the release left uncommitted files'
@@ -1279,11 +1281,11 @@ jobs:
           for (let index = 0; index < fields.length; index += 2) {
             const [oldMode, mode, before, after, status] = fields[index].slice(1).split(' ')
             const path = fields[index + 1]
-            if (!isInert({ path, oldMode, mode, before, after, status })) return `the release commit changed ${JSON.stringify(path)} beyond Markdown and the version of a package.json`
+            if (!isInert({ path, oldMode, mode, before, after, status })) return `the release commit changed ${JSON.stringify(path)} beyond Markdown and version fields`
           }
         }
         const reason = reasonToRunAll()
-        console.log(reason ?? 'the release commit changed only Markdown and the version of package.json files')
+        console.log(reason ?? 'the release commit changed only Markdown and version fields')
         process.exit(reason === undefined ? 0 : 1)
         NODE
         ); then
