@@ -15,6 +15,8 @@ const dispatchPollAttempts = 24;
 const registryPollMilliseconds = 15_000;
 /** How many times the train asks npm for the latest version of a package it released: 40 polls 15 seconds apart, 10 minutes. */
 const registryPollAttempts = 40;
+/** How many times the train asks npm for the version of a run that failed before it reports that nothing was published: 21 polls 15 seconds apart, 5 minutes. */
+const failedRunPollAttempts = 21;
 
 /**
  * How a dispatched release ended. `failed` means nothing was published. `incomplete` means the run failed
@@ -122,6 +124,19 @@ export function awaitRegistry(
   return false;
 }
 
+/** Polls npm until it holds a version, for up to {@link failedRunPollAttempts} polls, since npm can answer 404 for minutes after it accepted one. */
+function npmHoldsSoon(
+  system: System,
+  name: string,
+  version: string,
+): boolean | null {
+  for (let attempt = 1; ; attempt += 1) {
+    const held = npmHolds(system, name, version);
+    if (held !== false || attempt === failedRunPollAttempts) return held;
+    system.sleep(registryPollMilliseconds);
+  }
+}
+
 function failedRun(
   system: System,
   entry: Run,
@@ -129,7 +144,7 @@ function failedRun(
   url: string,
 ): RunOutcome {
   if (entry.status === "repin") return { kind: "failed", detail };
-  const held = npmHolds(system, entry.source.manifest.name, entry.to);
+  const held = npmHoldsSoon(system, entry.source.manifest.name, entry.to);
   if (held === false) return { kind: "failed", detail };
   if (held === true) return { kind: "incomplete", detail };
   return {

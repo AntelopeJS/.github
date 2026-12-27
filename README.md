@@ -346,7 +346,9 @@ refused a package, what it did not publish.
 `go` stops at the first release that does not succeed. A dispatch that GitHub
 refused published nothing, and so did a repin run. For a release run that
 concluded with anything but success, `go` asks npm with `npm view <name>@<version>` whether it holds the
-version. When npm does not, nothing was published. When it does, the run
+version, every 15 seconds for up to 5 minutes, since npm can show a version
+minutes after it took it. When npm still does not, `go` lists the package as not
+published. When it does, the run
 failed after the publish, and `go` lists the package as published. Run `go`
 again: the plan still lacks its tag, so the stable run writes the release
 commit, the tag and the GitHub release without publishing again. When the tag

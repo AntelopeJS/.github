@@ -115,6 +115,31 @@ describe("go dispatch", () => {
   });
 });
 
+describe("go failed runs npm shows late", () => {
+  test("a version npm shows minutes after its run failed is reported as published", () => {
+    const { system, sleeps, errors } = fakeSystem({
+      "AntelopeJS/interface-database": "failure",
+    });
+    let polls = 0;
+    const late: typeof system = {
+      ...system,
+      run: (command, args, options) => {
+        if (command !== "npm") return system.run(command, args, options);
+        polls += 1;
+        return polls < 4
+          ? { status: 1, stdout: "", stderr: "npm error code E404" }
+          : { status: 0, stdout: "0.5.0\n", stderr: "" };
+      },
+    };
+    assert.equal(main(["go", interfaceDatabase], late), 1);
+    assert.match(
+      errors(),
+      /^failed @antelopejs\/interface-database 0\.5\.0 after npm published it .*\nPublished: @antelopejs\/interface-database 0\.5\.0\.\n/,
+    );
+    assert.deepEqual(sleeps.slice(-3), [15_000, 15_000, 15_000]);
+  });
+});
+
 describe("go failed runs", () => {
   test("a failed repin run published nothing, so the train stops without asking npm", () => {
     const { system, calls, errors } = fakeSystem({
