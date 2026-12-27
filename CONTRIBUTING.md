@@ -6,8 +6,8 @@ Thank you for helping improve AntelopeJS.
 
 - Search existing issues and discussions before opening a new one.
 - Use an issue to discuss substantial features or behavior changes first.
-- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
-- Follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report vulnerabilities privately as described in [SECURITY.md](https://github.com/AntelopeJS/.github/blob/main/SECURITY.md).
+- Follow our [Code of Conduct](https://github.com/AntelopeJS/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## Development
 
@@ -27,9 +27,10 @@ changes unless the repository explicitly requires them.
 ### The `pnpm run checks` contract
 
 Every repository defines a `checks` script that runs its whole gate:
-`typecheck`, `lint`, `format:check`, `knip`, `test`, `size`, `ratchet` and
-`sync:check`. `size` enforces the file size limit, `ratchet` fails when recorded
-debt grows, and `sync:check` fails when the files written by the
+`typecheck`, `lint`, `format:check`, `knip`, `test`, `size`, `suppressions` and
+`sync:check`. `size` enforces the file size limit, `suppressions` fails when a
+count rises above its ceiling in `guardrails.suppressions.json`, and
+`sync:check` fails when the files written by the
 [guardrail pack](https://github.com/AntelopeJS/tooling-configs#guardrail-pack)
 drift. The script must not modify files, and it exits with a non-zero status
 when a check fails.
@@ -43,18 +44,16 @@ predicts green CI when those optional checks also pass. Node.js comes from
 ### Guardrail pack
 
 `@antelopejs/tooling-configs` owns the lint and format presets, the git hooks,
-the `checks` scripts, `.nvmrc` and `guardrails.ratchet.json`. Run
+the `checks` scripts, `.nvmrc` and `guardrails.suppressions.json`. Run
 `pnpm exec antelopejs-sync` to write them, then `pnpm install`. Do not edit
-these files by hand. `sync:check` reports any difference.
+these files by hand. `sync:check` reports any difference. After you remove a
+suppression, `pnpm run suppressions:update` lowers its ceiling.
 
 ### Git hooks
 
-Do not hand-write a `lefthook.yml`; `antelopejs-sync` writes it.
-
-- pre-commit runs `oxfmt`, `oxlint` and the size check on staged files.
-- pre-push runs `typecheck`.
-
-Tests run in CI only, through `pnpm run checks`.
+Do not hand-write a `lefthook.yml`; `antelopejs-sync` writes it. Its pre-commit
+hook runs `oxfmt` and `oxlint` on staged files. No hook runs the size check,
+`typecheck` or the tests: CI runs them.
 
 ### Comments
 
@@ -68,14 +67,8 @@ this. It also accepts tool directives such as `oxlint-disable` and
 
 An authored file may hold at most 20,000 bytes (about 5,000 tokens), tests
 included, and at most 500 lines (`max-lines`). Generated code, fixtures,
-lockfiles, `CHANGELOG.md` and Markdown are excluded. Split an oversize file by
-responsibility.
-
-Files that were already over a limit when a repository adopted the pack are
-listed under `oversizeFiles` in `guardrails.ratchet.json`. This allowlist only
-shrinks: a listed file may not grow past its recorded size, and no file is added
-to it. `pnpm exec antelopejs-ratchet --update` lowers the recorded sizes after a
-file shrinks.
+lockfiles, `CHANGELOG.md` and Markdown are excluded. No file is exempt from the
+limit: split an oversize file by responsibility.
 
 ## Commits and pull requests
 
@@ -100,11 +93,11 @@ the default branch.
 
 Repositories call `ci-node.yml` through the same `v2` tag as
 the [release workflows](#reusable-release-workflows). Call Node CI on the triggers its
-[tiers](README.md#node-ci) read, with the [Renovate sync](README.md#renovate-sync)
+[tiers](https://github.com/AntelopeJS/.github/blob/main/README.md#node-ci) read, with the [Renovate sync](https://github.com/AntelopeJS/.github/blob/main/README.md#renovate-sync)
 in its own job so that only that job, and only on Renovate pull requests, holds
 a write token. It pushes no change to a workflow file: when a
 `@antelopejs/tooling-configs` bump moves `ci.yml` or `release.yml`, a person
-[lands the sync output](README.md#renovate-sync):
+[lands the sync output](https://github.com/AntelopeJS/.github/blob/main/README.md#renovate-sync):
 
 ```yaml
 name: ci
@@ -163,11 +156,11 @@ jobs:
 Applications keep the `.nvmrc` default.
 
 Optional inputs enable documentation checks, compose services, and commands
-after `checks`. See the [workflow inputs](README.md#node-ci).
+after `checks`. See the [workflow inputs](https://github.com/AntelopeJS/.github/blob/main/README.md#node-ci).
 
-`next-sync.yml` serves `cloud` alone, which merges its `develop` branch into
-`next` on each push; a repository on trunk calls no sync. See
-[`develop` sync](README.md#develop-sync).
+`next-sync.yml` serves `cloud` alone, which merges `main` into its `develop`
+branch on each push to `main`; a repository on trunk calls no sync. See
+[`develop` sync](https://github.com/AntelopeJS/.github/blob/main/README.md#develop-sync).
 
 Use the shared Renovate preset in `renovate.json5`:
 
@@ -176,24 +169,24 @@ Use the shared Renovate preset in `renovate.json5`:
 ```
 
 Keep only what is specific to the repository in its `renovate.json`; the
-[preset](README.md#renovate-preset) already reads the module versions of
+[preset](https://github.com/AntelopeJS/.github/blob/main/README.md#renovate-preset) already reads the module versions of
 `antelope.config.ts` and the test stacks.
 
 A repository that commits an `antelope-lock/` folder refreshes it daily with
 `module-locks-refresh.yml`, passes `module-locks: true` to `ci-node.yml` (or
 runs the `module-locks-committed` action after its own install), and commits the
 locks of a Renovate bump with `module-locks-renovate.yml`. See [module
-locks](README.md#module-locks) for the caller jobs.
+locks](https://github.com/AntelopeJS/.github/blob/main/README.md#module-locks) for the caller jobs.
 
 A repository whose bots open pull requests that a person may close unmerged
 calls `bot-branch-cleanup.yml` on the `closed` type of `pull_request`, so the
 head branch goes with the pull request instead of staying behind. See [bot
-branch cleanup](README.md#bot-branch-cleanup) for the caller.
+branch cleanup](https://github.com/AntelopeJS/.github/blob/main/README.md#bot-branch-cleanup) for the caller.
 
 A repository that publishes an interface calls `interface-consumers.yml` from
 its `ci.yml`, so a pull request that changes the interface's public files
 builds every repository that consumes it. See [interface
-consumers](README.md#interface-consumers) for the caller job.
+consumers](https://github.com/AntelopeJS/.github/blob/main/README.md#interface-consumers) for the caller job.
 
 ## Release channels
 
@@ -213,7 +206,7 @@ Anything merged into `main` must be releasable as stable at any time.
 Repositories call the reusable workflows of this repository,
 `release-npm.yml` or its wrappers `release-npm-public.yml` and
 `release-npm-private.yml`, from their own `release.yml`. See the
-[caller workflow](README.md#caller-workflow).
+[caller workflow](https://github.com/AntelopeJS/.github/blob/main/README.md#caller-workflow).
 
 Repositories call the shared workflows at the `v2` tag. `move-v2.yml` moves it
 to each merge on `main` that changes `.github/workflows/**`,
@@ -224,7 +217,7 @@ has that run, so a change reaches every caller as soon as it merges.
 To roll `v2` back, dispatch the workflow with a commit of `main`:
 `gh workflow run move-v2.yml --repo AntelopeJS/.github -f commit=<sha>`. The
 rollback holds until the next merge on those paths moves `v2` again, so revert
-the bad change on `main` too. See [Moving v2](README.md#moving-v2).
+the bad change on `main` too. See [Moving v2](https://github.com/AntelopeJS/.github/blob/main/README.md#moving-v2).
 
 `v1` stays frozen for the repositories that
 have not synced yet, and is deleted once the rollout is done.
@@ -233,13 +226,13 @@ have not synced yet, and is deleted once the rollout is done.
 
 1. Open the pull request against `main`. To try it from another repository
    before it merges, add the `preview` label, as described in
-   [pull request previews](README.md#pull-request-previews).
+   [pull request previews](https://github.com/AntelopeJS/.github/blob/main/README.md#pull-request-previews).
 2. When another repository needs the change before a stable release, dispatch
    a preview from `main` after the merge, or from the `work/*` branch before
    it: `gh workflow run release.yml --ref main -f preview=true`. The merge
    itself publishes nothing.
 3. The repository that needs the change pins the exact preview on its own
-   `main`, as described in [preview versions](README.md#preview-versions).
+   `main`, as described in [preview versions](https://github.com/AntelopeJS/.github/blob/main/README.md#preview-versions).
 
 A preview writes nothing to git, so `main` keeps the version of the last stable
 release in its `package.json`. Cross-repository work never waits for a stable
@@ -247,7 +240,7 @@ release or a tarball.
 
 ### Releasing
 
-1. Run the [release train](README.md#release-train) with `plan`. It reads
+1. Run the [release train](https://github.com/AntelopeJS/.github/blob/main/README.md#release-train) with `plan`. It reads
    `main` since the last stable tag. Leave out with `--exclude` any package
    that should not ship now. Its commits stay on `main` and the next plan
    includes them.

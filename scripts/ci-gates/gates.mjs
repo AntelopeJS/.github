@@ -46,6 +46,14 @@ export const GITLEAKS = {
       "darwin_arm64",
       "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
     ],
+    [
+      "windows_x64",
+      "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+    ],
+    [
+      "windows_arm64",
+      "b95f5e4f5c425cedca7ee203d9afd29597e692c4924a12ed42f970537c72cc0f",
+    ],
   ]),
 };
 
@@ -71,6 +79,9 @@ export const GITLEAKS_CONFIG = join(
  */
 
 const CI_NODE = /^AntelopeJS\/\.github\/\.github\/workflows\/ci-node\.yml@/;
+
+/** The tree git knows in every repository, which holds no file. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /**
  * Whether `value` is a mapping, as YAML and JSON parse one.
@@ -179,7 +190,8 @@ function git(cwd, ...args) {
 }
 
 /**
- * The commit the change is compared with: `ANTELOPEJS_DIFF_BASE` when set, else where HEAD left the remote default branch, else `HEAD^1`.
+ * The commit the change is compared with: `ANTELOPEJS_DIFF_BASE` when set, else where HEAD left the remote default branch, else `HEAD^1`,
+ * else the empty tree when HEAD is the first commit of a complete history.
  * @param {string} root
  * @param {NodeJS.ProcessEnv} env
  */
@@ -187,7 +199,12 @@ export function diffBase(root, env) {
   if (env.ANTELOPEJS_DIFF_BASE) return env.ANTELOPEJS_DIFF_BASE;
   const remote =
     git(root, "rev-parse", "--abbrev-ref", "origin/HEAD") || "origin/main";
-  return git(root, "merge-base", "HEAD", remote) || "HEAD^1";
+  const left = git(root, "merge-base", "HEAD", remote);
+  if (left !== "") return left;
+  const first =
+    git(root, "rev-list", "--count", "HEAD") === "1" &&
+    git(root, "rev-parse", "--is-shallow-repository") === "false";
+  return first ? EMPTY_TREE : "HEAD^1";
 }
 
 /**
@@ -281,11 +298,16 @@ function docs({ root, inputs, cache, env }) {
 }
 
 const SKILL_EVALS = `
-mapfile -t dirs < <(git ls-files ':(glob)package.json' ':(glob)**/package.json' | node -e 'const fs = require("fs"); const path = require("path"); for (const file of fs.readFileSync(0, "utf8").split("\\n").filter(Boolean)) { const skills = JSON.parse(fs.readFileSync(file, "utf8")).antelopeJs?.skills; for (const dir of Array.isArray(skills) ? skills : []) console.log(path.posix.join(path.posix.dirname(file), dir)); }')
-if [ "\${#dirs[@]}" -eq 0 ]; then
+listed=$(git ls-files -z ':(glob)package.json' ':(glob)**/package.json' | node -e 'const fs = require("fs"); const path = require("path"); for (const file of fs.readFileSync(0, "utf8").split("\\0").filter(Boolean)) { const skills = JSON.parse(fs.readFileSync(file, "utf8")).antelopeJs?.skills; for (const dir of Array.isArray(skills) ? skills : []) console.log(path.posix.join(path.posix.dirname(file), dir)); }')
+if [ -z "$listed" ]; then
   exit 0
 fi
-if [ -z "$(git diff --name-only "$ANTELOPEJS_DIFF_BASE" HEAD -- "\${dirs[@]}")" ]; then
+dirs=()
+while IFS= read -r dir; do
+  dirs+=("$dir")
+done <<< "$listed"
+changed=$(git diff --name-only "$ANTELOPEJS_DIFF_BASE" HEAD -- "\${dirs[@]}")
+if [ -z "$changed" ]; then
   exit 0
 fi
 args=()
@@ -320,6 +342,7 @@ function unrunFormalSkills(root) {
   /** @param {string} file */
   const text = (file) => readFileSync(join(root, file), "utf8");
   const workflows = lines("ls-files", "--", ".github/workflows")
+    .filter((file) => existsSync(join(root, file)))
     .map((file) => text(file).replaceAll(/(^|\s)#.*$/gm, ""))
     .join("\n");
   const tests = lines(
@@ -395,7 +418,9 @@ fi
  * @returns {Outcome}
  */
 function secrets({ root, base, cache, env }) {
-  const platform = `${process.platform}_${process.arch}`;
+  const windows = process.platform === "win32";
+  const platform = `${windows ? "windows" : process.platform}_${process.arch}`;
+  const extension = windows ? "zip" : "tar.gz";
   const sha256 = GITLEAKS.sha256.get(platform);
   if (sha256 === undefined)
     return {
@@ -406,8 +431,8 @@ function secrets({ root, base, cache, env }) {
     cache,
     `gitleaks-${GITLEAKS.version}-${platform}`,
     (dir) => {
-      const archive = join(dir, "gitleaks.tar.gz");
-      const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.tar.gz`;
+      const archive = join(dir, `gitleaks.${extension}`);
+      const url = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS.version}/gitleaks_${GITLEAKS.version}_${platform}.${extension}`;
       const download = bash('curl -fsSL --retry 5 -o "$ARCHIVE" "$URL"', root, {
         ...env,
         ARCHIVE: archive,
@@ -423,21 +448,31 @@ function secrets({ root, base, cache, env }) {
           output: `${url} has SHA-256 ${actual}, not the pinned ${sha256}.\n`,
         };
       return bash(
-        'tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"',
+        windows
+          ? 'unzip -q "$ARCHIVE" gitleaks.exe -d "$DIR" && rm "$ARCHIVE"'
+          : 'tar -xzf "$ARCHIVE" -C "$DIR" gitleaks && rm "$ARCHIVE"',
         root,
         { ...env, ARCHIVE: archive, DIR: dir },
       );
     },
   );
   if ("failure" in installed) return installed.failure;
+  if (
+    base !== EMPTY_TREE &&
+    !git(root, "rev-parse", "--verify", `${base}^{commit}`)
+  )
+    return {
+      status: 1,
+      output: `The diff base ${base} is not a commit of this checkout, so no commit was scanned. Fetch it, or set ANTELOPEJS_DIFF_BASE to a commit.\n`,
+    };
   return bash(
-    '"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$BASE..HEAD" .',
+    '"$GITLEAKS" git --no-banner --no-color --redact --verbose --exit-code 1 --config "$CONFIG" --log-opts="$RANGE" .',
     root,
     {
       ...env,
-      GITLEAKS: join(installed.dir, "gitleaks"),
+      GITLEAKS: join(installed.dir, windows ? "gitleaks.exe" : "gitleaks"),
       CONFIG: GITLEAKS_CONFIG,
-      BASE: base,
+      RANGE: base === EMPTY_TREE ? "HEAD" : `${base}..HEAD`,
     },
   );
 }

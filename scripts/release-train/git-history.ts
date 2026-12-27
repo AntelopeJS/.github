@@ -77,21 +77,28 @@ export function parseCommits(log: string, slug: string): Commit[] {
 
 export const logFormat = "--format=%H%x1f%s%x1f%b%x1e";
 
+/** The status git exits with when it does not know an option, such as `--no-lazy-fetch` before git 2.45. */
+const gitUsageStatus = 129;
+
 export function hasCommit(
   system: System,
   repository: string,
   sha: string,
 ): boolean {
-  return (
-    system.run("git", [
-      "-C",
-      repository,
-      "--no-lazy-fetch",
-      "cat-file",
-      "-e",
-      `${sha}^{commit}`,
-    ]).status === 0
-  );
+  const { status, stderr } = system.run("git", [
+    "-C",
+    repository,
+    "--no-lazy-fetch",
+    "cat-file",
+    "-e",
+    `${sha}^{commit}`,
+  ]);
+  if (status === gitUsageStatus) {
+    throw new Error(
+      `The plan cannot read the commits of the cycle with this git: it needs git 2.45 or later.\n${stderr.trim()}`,
+    );
+  }
+  return status === 0;
 }
 
 export function branchHolds(

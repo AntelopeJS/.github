@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Json } from "../ci-metrics/json.ts";
+import { isObject, type Json } from "../ci-metrics/json.ts";
 import { moveOf, parsePull } from "./renovate-sweep.ts";
 import {
+  applyPackageRules,
   checkAutoMerge,
+  config,
   getPlatformPrOptions,
+  getPrUpdatesTable,
 } from "./helpers/renovate-engine.ts";
 import { branchOf, github, renovateMerges } from "./helpers/renovate-github.ts";
 
@@ -144,6 +147,36 @@ async function replayDms1374(): Promise<string[]> {
   settle();
   return queued.map((at) => new Date(at).toISOString());
 }
+
+test("the sweep reads a major npm update from the table Renovate writes in the body", async () => {
+  const isMajor = async (updateType: string): Promise<boolean | undefined> => {
+    const update = {
+      repository: "AntelopeJS/interface-subscriptions",
+      baseBranch: "main",
+      manager: "npm",
+      datasource: "npm",
+      depName: "@antelopejs/core",
+      packageName: "@antelopejs/core",
+      depNameLinked: "@antelopejs/core",
+      depType: "devDependencies",
+      currentVersion: "1.27.1",
+      displayFrom: "~1.27.1",
+      displayTo: "~2.0.0",
+      packageFile: "package.json",
+      updateType,
+    };
+    const upgrade = await applyPackageRules(
+      { ...config, ...update },
+      "update-type-merge",
+    );
+    const table = getPrUpdatesTable({ ...upgrade, upgrades: [upgrade] });
+    const node = sweepNode(false, []);
+    assert.ok(isObject(node));
+    return parsePull({ ...node, body: `${table}\n\n---\n` })?.major;
+  };
+  assert.equal(await isMajor("major"), true);
+  assert.equal(await isMajor("minor"), false);
+});
 
 test("the merge queue takes a head once: the sweep never re-arms a head the queue removed, as replayed on AntelopeJS/dms#1374", async () => {
   assert.equal(

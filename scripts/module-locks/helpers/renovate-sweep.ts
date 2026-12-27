@@ -26,6 +26,8 @@ export interface Node {
   head?: string;
   fork?: boolean;
   author?: string;
+  /** The author of each commit, oldest first, the head's alone unless set. */
+  authors?: string[];
   /** When the head was committed, `HEAD_AT` unless set. */
   builtAt?: string;
   removals?: string[];
@@ -71,6 +73,12 @@ export const RENOVATE_REBUILD = 2 * 60 * 1000;
 /** The queue removed each of those heads on a failed check 75 seconds after it took it. */
 export const QUEUE_FAILURE = 75 * 1000;
 
+const authorsOf = (scene: Node): Json => ({
+  nodes: (scene.authors ?? [scene.author ?? RENOVATE]).map((email) => ({
+    commit: { author: { email } },
+  })),
+});
+
 /** A search node shaped as GitHub's GraphQL API answered for AntelopeJS/brevo-private#49 on 2026-11-27. */
 export function node(scene: Node = {}): Json {
   return {
@@ -106,6 +114,7 @@ export function node(scene: Node = {}): Json {
         },
       ],
     },
+    authors: authorsOf(scene),
     removals: {
       nodes: (scene.removals ?? []).map((at) => ({
         createdAt: at,

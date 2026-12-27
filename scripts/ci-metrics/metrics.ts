@@ -68,7 +68,10 @@ export function wallMinutes(run: Run): number {
   return (time(run.updatedAt) - time(run.startedAt)) / minuteMs;
 }
 
-/** Seconds a job that ran waited for a runner, from `created_at` to `started_at`. */
+/**
+ * Seconds a job that ran waited for a runner, from `created_at` to `started_at`. A re-run of the failed jobs lists each
+ * job that passed again, created at the re-run and started before it: that job did not wait.
+ */
 export function queueSeconds(job: Job): number | null {
   if (
     job.conclusion === "skipped" ||
@@ -76,15 +79,18 @@ export function queueSeconds(job: Job): number | null {
     job.startedAt === null
   )
     return null;
-  return (time(job.startedAt) - time(job.createdAt)) / 1000;
+  const seconds = (time(job.startedAt) - time(job.createdAt)) / 1000;
+  return seconds < 0 ? null : seconds;
 }
 
 /**
- * The tier a job log names: the `TIER` input of the step that picks the jobs from the tier, or the
- * `ANTELOPEJS_CI_TIER` the shared workflow exports to its jobs.
+ * The tier a job log names: the `ANTELOPEJS_CI_TIER` the shared workflow exports to its jobs, else the `TIER` input of
+ * the step that picks the jobs from the tier, which does not hold the `nightly` a dispatch asked for.
  */
 export function parseTier(log: string): Tier | undefined {
-  const match = /^\S*\s+(?:ANTELOPEJS_CI_)?TIER: (\w+)\s*$/m.exec(log);
+  const match =
+    /^\S*\s+ANTELOPEJS_CI_TIER: (\w+)\s*$/m.exec(log) ??
+    /^\S*\s+TIER: (\w+)\s*$/m.exec(log);
   return match !== null && isTier(match[1]) ? match[1] : undefined;
 }
 

@@ -15,6 +15,8 @@ const dispatchPollAttempts = 24;
 const registryPollMilliseconds = 15_000;
 /** How many times the train asks npm for the latest version of a package it released: 40 polls 15 seconds apart, 10 minutes. */
 const registryPollAttempts = 40;
+/** How many times the train asks npm for the version of a run that failed before it reports that nothing was published: 21 polls 15 seconds apart, 5 minutes. */
+const failedRunPollAttempts = 21;
 
 /**
  * How a dispatched release ended. `failed` means nothing was published. `incomplete` means the run failed
@@ -122,6 +124,19 @@ export function awaitRegistry(
   return false;
 }
 
+/** Polls npm until it holds a version, for up to {@link failedRunPollAttempts} polls, since npm can answer 404 for minutes after it accepted one. */
+function npmHoldsSoon(
+  system: System,
+  name: string,
+  version: string,
+): boolean | null {
+  for (let attempt = 1; ; attempt += 1) {
+    const held = npmHolds(system, name, version);
+    if (held !== false || attempt === failedRunPollAttempts) return held;
+    system.sleep(registryPollMilliseconds);
+  }
+}
+
 function failedRun(
   system: System,
   entry: Run,
@@ -129,7 +144,7 @@ function failedRun(
   url: string,
 ): RunOutcome {
   if (entry.status === "repin") return { kind: "failed", detail };
-  const held = npmHolds(system, entry.source.manifest.name, entry.to);
+  const held = npmHoldsSoon(system, entry.source.manifest.name, entry.to);
   if (held === false) return { kind: "failed", detail };
   if (held === true) return { kind: "incomplete", detail };
   return {
@@ -278,7 +293,8 @@ export function mergedPulls(system: System): MergedPulls {
  * Answers whether the branch a checkout was read at holds a commit. The branch holds it when the commit
  * is an ancestor of the branch head, or of the head of a pull request merged into the branch. A squash
  * merge keeps a pull request's commits only in its head, so a pin to the preview of a merged pull request
- * finds its commit there. Any `gh` failure answers no.
+ * finds its commit there, also when the checkout lacks the commit because its branch is deleted. Any `gh` failure
+ * answers no.
  */
 export function commitSearch(
   system: System,
@@ -310,9 +326,10 @@ export function commitSearch(
       "--quiet",
       `${sha}^{commit}`,
     ]);
-    if (resolved.status !== 0) return false;
-    const commit = resolved.stdout.trim();
-    if (isAncestor(system, repository, commit, revision.name)) return true;
+    const local = resolved.status === 0;
+    const commit = local ? resolved.stdout.trim() : sha;
+    if (local && isAncestor(system, repository, commit, revision.name))
+      return true;
     return (pulls(slug, revision.branch) ?? []).some(
       (pull) =>
         isAncestor(system, repository, pull.mergeCommit, revision.name) &&

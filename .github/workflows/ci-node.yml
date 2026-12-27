@@ -571,10 +571,10 @@ jobs:
               });
 
             const nodeTest = () => {
-              const end = lines.findIndex((line) => /^ℹ tests \d+/.test(line));
               const leaves = [];
               const open = [];
-              for (const line of lines.slice(0, end === -1 ? undefined : end)) {
+              for (const [index, line] of lines.entries()) {
+                if (/^test at /.test(lines[index - 1] ?? "")) continue;
                 const mark = /^(\s*)([▶✔✖﹣]) (.+?)(?: # .*)?$/.exec(line);
                 if (!mark) continue;
                 const [, pad, symbol, title] = mark;
@@ -772,7 +772,7 @@ jobs:
   formal:
     name: Formal
     needs: [eligibility]
-    if: ${{ !cancelled() && needs.eligibility.result != 'failure' && inputs.formal-checks != '' && inputs.formal-checks != '[]' }}
+    if: ${{ !cancelled() && needs.eligibility.result != 'failure' && toJSON(fromJSON(inputs.formal-checks || '[]')) != '[]' }}
     runs-on: ${{ vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest')) }}
     timeout-minutes: 60
     permissions:
@@ -1218,6 +1218,9 @@ jobs:
                 fi
                 directory=${directory#./}
                 directory=${directory%/}
+                if [[ -n "$directory" && "$directory" != . ]] && git rev-parse --verify --quiet 'HEAD^2' > /dev/null && ! git cat-file -e "HEAD^2:$directory/package.json" 2> /dev/null; then
+                  continue
+                fi
                 rows+="${directory:-.}"$'\t'"$core"$'\n'
               done <<< "$callers"
               packages=$(jq -Rnc '[inputs | select(. != "") | split("\t") | {directory: .[0], "install-core": (.[1] == "true")}] | group_by(.directory) | map({directory: .[0].directory, "install-core": any(.[]; ."install-core")})' <<< "$rows")
@@ -1290,7 +1293,10 @@ jobs:
           rehearsal_mode=light
         fi
         pnpm install --frozen-lockfile
+        (
+        :
         ${{ inputs.setup-commands }}
+        )
         if [ "$rehearsal_mode" = light ]; then
           if ANTELOPEJS_CHECKS_SKIP=test,lint,typecheck pnpm run checks; then
             echo "Release rehearsal checks: all but \`test\`, \`lint\` and \`typecheck\`, since $rehearsal_reason." >> "$GITHUB_STEP_SUMMARY"

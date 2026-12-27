@@ -136,6 +136,7 @@ export function evaluate(expression: string, scope: Scope): Evaluated {
     runner: scope.runner,
     contains,
     fromJSON: JSON.parse,
+    toJSON: JSON.stringify,
     format,
   });
   return value === undefined ? undefined : readJson(JSON.stringify(value));

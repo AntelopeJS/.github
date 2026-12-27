@@ -244,6 +244,23 @@ describe("the checks of a release rehearsal", () => {
     });
   });
 
+  test("setup commands that change folder and exit still leave the checks to run at the root", () => {
+    const { status, ran } = checksAfter(commit({}), {
+      setup: 'cd packages\nPNPM_LOG="$PNPM_LOG" pnpm run build\nexit 0',
+    });
+    assert.deepEqual(
+      [status, ran],
+      [0, ["install --frozen-lockfile", "run build", lightChecks]],
+    );
+  });
+
+  test("setup commands that fail fail the rehearsal", () => {
+    const { status, ran } = checksAfter(commit({}), {
+      setup: "false\npnpm run build",
+    });
+    assert.deepEqual([status, ran], [1, ["install --frozen-lockfile"]]);
+  });
+
   for (const [change, apply, reason, options] of everything)
     test(`lint and typecheck run after a release with ${change}`, () => {
       assert.deepEqual(checksAfter(apply, options), {

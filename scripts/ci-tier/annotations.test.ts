@@ -106,6 +106,17 @@ function expectLogs(logs: Logs, messages: string[]): void {
 const expectAnnotations = (log: string, messages: string[]): void =>
   expectLogs({ tests: log }, messages);
 
+const passingNodeTest = [
+  "▶ client",
+  "  ✔ connects (0.5ms)",
+  "✔ client (0.9ms)",
+  "ℹ tests 1",
+  "ℹ suites 1",
+  "ℹ pass 1",
+  "ℹ fail 0",
+  "",
+].join("\n");
+
 const math = "test/math.test.js";
 const runners = [
   {
@@ -387,6 +398,16 @@ describe("the flaky test annotations of the extra commands and of both logs", ()
     expectLogs(
       { tests: vitestFiles("a", 11, 1), extra: "no runner output\n" },
       ["pnpm run test", "extra-commands"],
+    );
+  });
+
+  test("a node --test run that fails after another passed keeps the names of its suites", () => {
+    const failing = runners.find((runner) => runner.fixture === "node-test");
+    assert.ok(failing !== undefined);
+    assert.ok(failing.messages.some((message) => message.split(" > ")[2]));
+    expectAnnotations(
+      `${passingNodeTest}${fixture("node-test")}`,
+      failing.messages,
     );
   });
 

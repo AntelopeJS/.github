@@ -7,6 +7,7 @@ import {
   HOUR,
   NOW,
   QUEUE_REMOVED,
+  RENOVATE,
   behind,
   current,
   node,
@@ -100,6 +101,14 @@ describe("renovate-sweep rebase requests", () => {
       ),
       "rebase",
     );
+  });
+
+  test("never asks for a rebase that would drop someone's commit under a bot's", () => {
+    const sync = "41898282+github-actions[bot]@users.noreply.github.com";
+    const moveWith = (...authors: string[]) =>
+      moveOf(pull({ rollup: "FAILURE", author: sync, authors }), behind, NOW);
+    assert.equal(moveWith(RENOVATE, "dev@example.com", sync), "none");
+    assert.equal(moveWith(RENOVATE, sync, sync), "rebase");
   });
 
   test("reads the base only for a red or ejected pull request with an unticked rebase checkbox", () => {

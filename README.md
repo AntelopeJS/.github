@@ -139,8 +139,8 @@ credentials check fails a private preview of it.
 ### Release train
 
 The release train publishes the stable versions of several packages once, in
-dependency order. Run it from a checkout of this repository with Node.js 26 and
-an authenticated `gh`:
+dependency order. Run it from a checkout of this repository with Node.js 26, git
+2.45 or later and an authenticated `gh`:
 
 ```sh
 node scripts/release-train/train.ts plan AntelopeJS/interface-database AntelopeJS/mongodb AntelopeJS/dms-database
@@ -305,9 +305,12 @@ dependency order.
   release, is released by the plan at a version older than the preview's base,
   or does not hold the pinned commit. It also happens when the pin is not an exact version
   or names no commit. A refusal reaches every package that pins a preview of
-  the refused one in those fields.
+  the refused one in those fields. It also reaches a package of the same
+  repository that pins another preview of the same dependency, since its run
+  moves each pin on that dependency in the repository.
 - A `devDependencies`, `antelope.config.ts` or `antelope.test.ts` preview never blocks a release. It moves like any other
-  pin when it can. Otherwise the package keeps it, and the plan gives the
+  pin when it can, and with another pin of the package on the same dependency
+  that moves. Otherwise the package keeps it, and the plan gives the
   reason on a line such as
   `keeps devDependency @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`
   or `keeps playground/antelope.config.ts @antelopejs/a@0.1.1-next.1.gabc1234, which releases after it`.
@@ -337,16 +340,17 @@ default branch of each package to release, one at a time, with the planned
 caller declares. A package the plan repins gets no `release-version`, so its
 run commits the ranges and publishes nothing. It waits for each
 run to finish before it dispatches the next one. npm can serve a version
-minutes after `npm publish` returned, so when a package left to run
-depends on the one just released, `go` also polls `npm view <name>@<version>`
-every 15 seconds until npm serves it, then dispatches the dependent. After the
-last one it prints what it published, what it repinned and, when the plan
+minutes after `npm publish` returned, so after each release `go` also polls
+`npm view <name> dist-tags.latest` every 15 seconds, for up to 10 minutes, until
+it prints the released version. After the last one it prints what it published, what it repinned and, when the plan
 refused a package, what it did not publish.
 
 `go` stops at the first release that does not succeed. A dispatch that GitHub
 refused published nothing, and so did a repin run. For a release run that
 concluded with anything but success, `go` asks npm with `npm view <name>@<version>` whether it holds the
-version. When npm does not, nothing was published. When it does, the run
+version, every 15 seconds for up to 5 minutes, since npm can show a version
+minutes after it took it. When npm still does not, `go` lists the package as not
+published. When it does, the run
 failed after the publish, and `go` lists the package as published. Run `go`
 again: the plan still lacks its tag, so the stable run writes the release
 commit, the tag and the GitHub release without publishing again. When the tag
@@ -365,9 +369,10 @@ the tags, so the train continues where it stopped.
 A stable or repin run commits to the default branch of its repository. So
 after each run, when the rest of the plan holds another package of the same
 repository, `go` reads the plan again. It goes on from the new head when the
-packages, versions and ranges left to release are the same. It stops when they
-changed, and when the repository did not move, which happens with a local
-checkout, read as it is. Fetch it, then run `go` again.
+packages, versions and ranges left to release are the same, apart from the
+preview pins that run already moved in the other manifests of the repository.
+It stops when they changed, and when the repository did not move, which happens
+with a local checkout, read as it is. Fetch it, then run `go` again.
 
 A stable run then does the following.
 
@@ -654,7 +659,8 @@ compared with.
 A root file is a file at the repository root other than a `*.md` file, a
 `pnpm-lock.yaml` at any depth, or a file under `.github/workflows/` or
 `.github/actions/`. A run reads the labels the pull request has when it starts,
-so a `ci:full` label added later counts from the next push.
+so a `ci:full` label added later counts from the next run, which starts at once
+in a caller whose `pull_request` types include `labeled`.
 
 The `node` job runs one job per runner, Node.js version and part:
 
@@ -753,9 +759,10 @@ it, and a caller sets nothing for it. It runs no `pnpm run checks`, so
 `typecheck` gives the tests the build, such as a `dist/` folder, that `checks`
 gives them in the Node.js job.
 
-On a pull request and in the merge queue, each job fetches the target branch
+On a pull request and in the merge queue, each `node` job fetches the target branch
 into `origin/<branch>`, such as `origin/main`, and the diff base into the
-checkout. Every job sets two variables for the commands it runs:
+checkout. Each `node` job sets two variables for the commands it runs, and
+`Stress` sets the first one only:
 
 - `ANTELOPEJS_CI_TIER` holds the tier, so a repository can run a browser smoke
   test in `full` and its whole browser suite in `nightly`.
@@ -813,7 +820,7 @@ It accepts these optional inputs:
 | `docs-typescript-project` | `""`             | TypeScript project the `docs` gate typechecks the TypeScript fences with.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `services-compose-file`   | `""`             | Compose file resolving to a regular file inside the repository; empty skips services. With it, the tests run in a job of their own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `cache-paths`             | `""`             | Newline-separated paths cached with `actions/cache`, such as downloaded binaries; empty skips the cache step. The job that runs the tests uses the cache; a `Node <version>` job that runs only the checks does not. With `extra-commands-job`, the extra-commands job also uses it, under its own key. On Windows, the job restores the cache a second time. Tar creates a Windows symlink as a file link when its target is not extracted yet, so the second pass, with every target present, recreates pnpm's links as directory links.                                                                                                                                                                                                                                                  |
-| `cache-key-files`         | `pnpm-lock.yaml` | Newline-separated globs hashed into the cache key, next to the runner OS and Node.js version.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `cache-key-files`         | `pnpm-lock.yaml` | Newline-separated globs hashed into the cache key, next to the runner OS and the `node-versions` entry. A change of `.nvmrc` alone keeps the key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `setup-commands`          | `""`             | Multiline shell commands run with `bash -euo pipefail` right after the root `pnpm install`, in every job, before checks, tests and `extra-commands`. Use it for installs that checks need, such as `pnpm --dir frontend-vue install --frozen-lockfile`; empty skips the step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `extra-commands`          | `""`             | Multiline shell commands run after checks with `bash -euo pipefail`. In the `queue` tier, a failure runs them once more in the same job, after the first attempt, so they must be safe to run twice: a second `git fetch --unshallow` fails, and a server the first attempt started keeps its port.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `renovate-sync`           | `false`          | Accepted and ignored. Every caller passes `false` and runs the [Renovate sync](#renovate-sync) from its own job.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1023,11 +1030,11 @@ The `e2e-script` input runs a repository's Playwright suite, written with the
 merge. An `E2E suite` job picks what runs from the tier, the draft flag and the
 labels:
 
-| Run                                                                                                                                                                               | Suite                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| A draft pull request, the `none` tier                                                                                                                                             | none                                                                                               |
-| A ready pull request, a push to a branch other than the default                                                                                                                   | the `@smoke` tests, in one `E2E` job, with `--grep @smoke`                                         |
-| A pull request in the `full` tier (labelled `ci:full`, with `CI_SELECTION` `full`, or changing a lockfile or a package.json), the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
+| Run                                                                                                                                                              | Suite                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A draft pull request, the `none` tier                                                                                                                            | none                                                                                               |
+| A ready pull request, a push to a branch other than the default                                                                                                  | the `@smoke` tests, in one `E2E` job, with `--grep @smoke`                                         |
+| A pull request in the `full` tier (labelled `ci:full`, with `CI_SELECTION` `full`, or changing a root file), the merge queue, the nightly schedule, a manual run | every test, in `e2e-shards` jobs `E2E (<i>/<n>)`, each with `--shard=<i>/<n> --reporter=blob,list` |
 
 Each `E2E` job installs with `pnpm install --frozen-lockfile`, runs
 `setup-commands`, restores `~/.cache/ms-playwright` and `e2e-cache-paths` under
@@ -1078,7 +1085,8 @@ Otherwise it reads the tracked `.github/workflows/*.yml` and `*.yaml` files and
 takes the package of each job that calls `release-npm-public.yml`, or
 `release-npm.yml` with `registry: public`: its `package-directory`, `.` when it
 has none, and whether its `install-core` is `true`. A `package-directory` given
-by an expression is skipped with a warning. The plan fails for a package other
+by an expression is skipped with a warning. A package the pull request's head
+lacks, since the base branch gained it later, is skipped too. The plan fails for a package other
 than `.` that has no tracked `.release-it.json`, because the release train finds
 a workspace package only by that file and would never release it.
 
@@ -1385,7 +1393,8 @@ symlink or a submodule, or holds a path `git apply` refuses, such as one under
 `.git` or outside the checkout. When a file changed, it pushes the result to `antelopejs/module-locks` with an installation
 token of the `antelopejs-release` GitHub App and opens a pull request into the
 default branch, or into `develop` in `cloud`, whose Renovate targets it, or
-updates the one already open. It refreshes the locks of that branch. The pull request body lists the module versions
+updates the one already open. When the last commit of `antelopejs/module-locks` is
+someone else's, it pushes and updates nothing and says so in a notice. It refreshes the locks of that branch. The pull request body lists the module versions
 that moved, the locks resolved again at the same version, the ranges that moved
 in `antelope.config.ts`, `antelope.test.ts` and `package.json`, and the other files that changed.
 When that branch has a merge queue, it turns on squash auto-merge on
@@ -1405,13 +1414,13 @@ summary, as a dry run.
 `ajs` is the `node_modules/.bin/ajs` of the project folder or of the closest
 folder above it.
 
-| Input                              | Default | Description                                                                                                                                                                                                                     |
-| ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`                         | `.`     | Newline-separated folders that hold an `antelope.config.ts`, such as `playground` or `e2e/playground`.                                                                                                                          |
-| `setup-commands`                   | `""`    | Multiline shell commands run after the root `pnpm install`, before the refresh. Write the variables a configuration needs to load to `$GITHUB_ENV`.                                                                             |
-| `commands`                         | `""`    | Multiline shell commands run after the refresh, such as a test run that records the locks of a test configuration again after it deletes them.                                                                                  |
-| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the branch and opens the pull request. A push made with it starts the pull request's checks. The app needs `contents: write` and `pull_requests: write` on the repository. |
-| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                                                                                                                 |
+| Input                              | Default | Description                                                                                                                                                                                                                                         |
+| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | `.`     | Newline-separated folders that hold an `antelope.config.ts`, such as `playground` or `e2e/playground`.                                                                                                                                              |
+| `setup-commands`                   | `""`    | Multiline shell commands run after the root `pnpm install`, before the refresh. Write the variables a configuration needs to load to `$GITHUB_ENV`.                                                                                                 |
+| `commands`                         | `""`    | Multiline shell commands run after the refresh, such as a test run that records the locks of a test configuration again after it deletes them.                                                                                                      |
+| `RELEASE_APP_ID` (secret)          |         | ID of the GitHub App whose installation token pushes the branch and opens the pull request. A push made with it starts the pull request's checks. The app needs `contents: write`, `pull_requests: write` and `workflows: write` on the repository. |
+| `RELEASE_APP_PRIVATE_KEY` (secret) |         | Private key of that GitHub App.                                                                                                                                                                                                                     |
 
 Call it daily:
 
@@ -1642,7 +1651,7 @@ pull requests into `develop`, whose merge queue merges them:
   Each rebase builds a new head, so the sweep asks only once the head is a day
   old, and never while a request is waiting for Renovate. A
   major gets none, since its checks stay red until someone migrates it. When
-  its head commit is not Renovate's or the Renovate sync's, or Renovate noted
+  one of its commits is not Renovate's or the Renovate sync's, or Renovate noted
   someone else's commit, the sweep leaves it alone, since the rebase would
   drop that commit.
 
@@ -1659,7 +1668,8 @@ changes nothing and lists the moves it would make in the job summary;
 GitHub deletes the head branch of a merged pull request and leaves the branch
 of one closed unmerged. Renovate deletes its own: Mend's hosted app within a
 minute or two of the close, the self-hosted one of `k8s-gitops-infra` on its
-next run. The [module locks refresh](#module-locks-refresh) deletes
+next run. It keeps a branch that holds a commit of someone else, such as a sync
+or a lock commit. The [module locks refresh](#module-locks-refresh) deletes
 `antelopejs/module-locks` on its next daily run. Every other bot leaves its
 branch behind. The reusable `bot-branch-cleanup.yml` workflow deletes it at the
 close itself. Called on the `closed` type of `pull_request`, its job runs only
@@ -1697,8 +1707,8 @@ input and no secret.
 ## Trunk and the merge queue
 
 A repository develops on trunk: every pull request targets `main`, and GitHub's
-merge queue squashes it onto `main` once the required check (`ci / checks`,
-plus `ubuntu` in the DMS repositories) passes on the queued result. The
+merge queue squashes it onto `main` once the required check (`ci / checks`)
+passes on the queued result. The
 `merge_group` event runs the `queue` tier of `ci-node.yml`. A push to `main`
 publishes nothing; a dispatch with `preview: true` publishes the preview
 described in [npm releases](#npm-releases). There
@@ -1707,7 +1717,8 @@ as stable at any time.
 
 This repository's own merge queue requires `checks`, the verdict job of
 `checks.yml`. It runs on every pull request and merge group, with no path
-filter, and calls the reusable `ci-metrics-checks.yml`, `ci-tier-checks.yml`,
+filter, and calls the reusable `ci-gates-checks.yml`, `ci-metrics-checks.yml`,
+`ci-tier-checks.yml`, `ci-verdict-checks.yml`, `interface-consumers-checks.yml`,
 `module-locks-checks.yml` and `release-train-checks.yml`. It fails and names
 each one whose result is not `success`.
 
@@ -1844,7 +1855,8 @@ request open on template-dms-adonis while they differ:
    makes a symlink or a submodule. It opens the
    `chore(demo): sync demo/ with template-dms-demo` pull request, whose body
    lists the raised ranges, or updates its body, and turns on its auto-merge,
-   so it enters the merge queue once green. When `demo/` on `main` already
+   so it enters the merge queue once green. When the last commit of the branch is
+   someone else's, it pushes and updates nothing and says so in a notice. When `demo/` on `main` already
    matches, it closes that pull request.
 
 The workflow lives here rather than in either template because `ajs project
