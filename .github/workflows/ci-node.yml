@@ -570,10 +570,10 @@ jobs:
               });
 
             const nodeTest = () => {
-              const end = lines.findIndex((line) => /^ℹ tests \d+/.test(line));
               const leaves = [];
               const open = [];
-              for (const line of lines.slice(0, end === -1 ? undefined : end)) {
+              for (const [index, line] of lines.entries()) {
+                if (/^test at /.test(lines[index - 1] ?? "")) continue;
                 const mark = /^(\s*)([▶✔✖﹣]) (.+?)(?: # .*)?$/.exec(line);
                 if (!mark) continue;
                 const [, pad, symbol, title] = mark;
