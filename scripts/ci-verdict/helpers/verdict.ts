@@ -88,13 +88,12 @@ export const legacy = `jobs:
           fi
 `;
 
-/** The caller example of the README's "The verdict of a caller". */
-export function readmeExample(): string {
-  const readme = read("README.md");
-  return (
-    /```yaml\n([\s\S]*?)```/.exec(
-      readme.slice(readme.indexOf("### The verdict of a caller")),
-    )?.[1] ?? ""
+/** Each workflow the README and CONTRIBUTING.md show that calls ci-node.yml. */
+export function documentedCallers(): string[] {
+  return ["README.md", "CONTRIBUTING.md"].flatMap((file) =>
+    [...read(file).matchAll(/```yaml\n([\s\S]*?)```/g)]
+      .map(([, example = ""]) => example)
+      .filter((example) => /^name: [\s\S]*\/ci-node\.yml@/.test(example)),
   );
 }
 
