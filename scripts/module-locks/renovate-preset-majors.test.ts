@@ -32,17 +32,16 @@ test("a tooling configs major arrives with the other AntelopeJS packages and the
     updateType: "major",
     packageFile: "package.json",
   };
-  for (const depName of [
-    "@antelopejs/tooling-configs",
-    "oxfmt",
-    "oxlint",
-    "@oxlint/plugins",
-  ])
-    assert.equal(
-      await branch({ ...npm, depName }),
-      "renovate/antelopejs-packages",
-      depName,
-    );
+  for (const [depName, repository] of [
+    ["@antelopejs/tooling-configs", npm.repository],
+    ["@oxlint/plugins", npm.repository],
+    ["oxfmt", "AntelopeJS/tooling-configs"],
+    ["oxlint", "AntelopeJS/tooling-configs"],
+  ] as const) {
+    const update = { ...npm, repository, depName };
+    assert.notEqual((await rules(update)).enabled, false, depName);
+    assert.equal(await branch(update), "renovate/antelopejs-packages", depName);
+  }
   assert.equal(
     await branch({
       ...npm,

@@ -219,7 +219,7 @@ jobs:
                 offset = 0
                 while ((at = index(substr(line, offset + 1), version)) > 0) {
                   start = offset + at
-                  if (edge(substr(line, start - 1, 1)) && edge(substr(line, start + length(version), 1))) { found = 1; exit }
+                  if (edge(start == 1 ? "" : substr(line, start - 1, 1)) && edge(substr(line, start + length(version), 1))) { found = 1; exit }
                   offset = start
                 }
               }
