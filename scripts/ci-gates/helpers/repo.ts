@@ -5,13 +5,28 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { after } from "node:test";
 
 /** The scratch folder every test repository, cache and fake command lives in. */
 export const root = mkdtempSync(join(tmpdir(), "ci-gates-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+/** The environment of a gate run that keeps its downloads in `cache` and reads the inputs and diff base from the repository. */
+export const env = (
+  cache: string,
+  extra: Record<string, string> = {},
+): NodeJS.ProcessEnv => ({
+  ...process.env,
+  ANTELOPEJS_CI_INPUTS: "",
+  ANTELOPEJS_DIFF_BASE: "",
+  ANTELOPEJS_CI_CACHE: cache,
+  ...extra,
+});
 
 /** The trimmed output of `git args` in `cwd`, once it exited 0. */
 export function git(cwd: string, ...args: string[]): string {

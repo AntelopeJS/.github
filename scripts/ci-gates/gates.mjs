@@ -321,9 +321,13 @@ npx -y --package="$cli" -- bash -c 'agent-skills evals check "$@" && agent-skill
 /** A test file path as a SKILL.md names it. */
 const TEST_PATH = /[\w./-]+\.(?:test|spec)\.[cm]?[jt]sx?(?![\w-])/g;
 
+/** The `paths` or `paths-ignore` filter of a workflow: its key and what it holds, on the line or in the list below. */
+const PATHS_FILTER =
+  /^( *)paths(?:-ignore)?:.*\n(?:(?:\1 +|\1- ).*\n|\s*\n)*/gm;
+
 /**
- * The formal-* skills of `.agents/skills/` that nothing runs. A workflow that names the skill, other than as a
- * `<skill>/**` glob of a paths filter, runs it. Without one,
+ * The formal-* skills of `.agents/skills/` that nothing runs. A workflow that names the skill, other than in a paths
+ * filter or as a `<skill>/**` glob, runs it. Without one,
  * a skill with a check.mjs needs a tracked file outside `.agents/` that names that check.mjs, as a repository's own
  * runner does, and a skill without one is a test of the suite, which its SKILL.md names.
  * It reads the files itself: the ci-gates action has no YAML parser installed.
@@ -343,7 +347,11 @@ function unrunFormalSkills(root) {
   const text = (file) => readFileSync(join(root, file), "utf8");
   const workflows = lines("ls-files", "--", ".github/workflows")
     .filter((file) => existsSync(join(root, file)))
-    .map((file) => text(file).replaceAll(/(^|\s)#.*$/gm, ""))
+    .map((file) =>
+      text(file)
+        .replaceAll(/(^|\s)#.*$/gm, "")
+        .replaceAll(PATHS_FILTER, ""),
+    )
     .join("\n");
   const tests = lines(
     "ls-files",

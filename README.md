@@ -1010,8 +1010,8 @@ timeout against a hung checker. No time budget fails a check: the job summary
 gives the exit code and time in seconds of each check that exits.
 
 The `skills` gate fails a `formal-*` skill that nothing runs. A skill passes
-when a workflow names it, in `formal-checks` or in a job of its own. A skill with
-a `check.mjs` also passes when a tracked file outside `.agents/`, other than
+when a workflow names it, in `formal-checks` or in a job of its own. A `paths`
+filter that names it does not count. A skill with a `check.mjs` also passes when a tracked file outside `.agents/`, other than
 Markdown, names `<skill>/check.mjs`, such as the runner of a repository. A skill
 without one passes when its `SKILL.md` names a tracked test file outside
 `.agents/`, such as `tests/paging.test.cjs`, which the normal suite runs. The
