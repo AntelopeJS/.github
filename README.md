@@ -1657,8 +1657,8 @@ pull requests into `develop`, whose merge queue merges them:
   anyone else, the sweep takes the label off and the new head gets auto-merge
   as above. A pull request a person dequeued, or whose auto-merge a person
   turned off, stays as it is, and gets no label;
-- a red one, or a green one whose head the queue removed, gets Renovate's
-  rebase checkbox ticked once its head lacks commits of its base. Renovate
+- a red one, or a green one that conflicts with its base or whose head the queue
+  removed, gets Renovate's rebase checkbox ticked once its head lacks commits of its base. Renovate
   rebuilds it on the current base, `pnpm-lock.yaml` included, and its checks
   run again against it. On 2026-12-15 Renovate opened two pull requests in
   `AntelopeJS/interface-stripe` in one run; #76 merged ahead of #75 in the
@@ -1669,7 +1669,8 @@ pull requests into `develop`, whose merge queue merges them:
   Each rebase builds a new head, so the sweep asks only once the head is a day
   old, and never while a request is waiting for Renovate. A
   major gets none, since its checks stay red until someone migrates it. When
-  one of its commits is not Renovate's or the Renovate sync's, or Renovate noted
+  one of its commits is not Renovate's or the Renovate sync's, or someone else
+  amended one, or Renovate noted
   someone else's commit, the sweep leaves it alone, since the rebase would
   drop that commit.
 
