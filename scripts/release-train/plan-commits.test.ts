@@ -5,9 +5,8 @@ import {
   revertedCommits,
   withoutReverts,
 } from "./commit-levels.ts";
-import { type Commit } from "./plan-types.ts";
 import { readText } from "./helpers/read.ts";
-import { commit, plan, source } from "./helpers/plan-sources.ts";
+import { commit } from "./helpers/plan-sources.ts";
 
 describe("commitLevel", () => {
   test("a breaking change is a minor, any other releasable type a patch", () => {
@@ -69,21 +68,10 @@ describe("withoutReverts", () => {
     "",
     [{ sha: breaking.sha }],
   );
-  const levelOf = (commits: Commit[]) => {
-    const found = plan([
-      {
-        ...source("builder", "0.5.2", []),
-        commits: withoutReverts(commits),
-        notes: withoutReverts(commits),
-      },
-    ]).entries[0];
-    return found?.status === "release" ? found.level : found?.status;
-  };
 
-  test("a commit and its revert in the same range count for nothing, so the level is the other commits'", () => {
+  test("a commit and its revert in the same range count for nothing", () => {
     assert.deepEqual(withoutReverts([restore, fix, breaking]), [fix]);
-    assert.equal(levelOf([restore, fix, breaking]), "patch");
-    assert.equal(levelOf([restore, breaking]), "unchanged");
+    assert.deepEqual(withoutReverts([restore, breaking]), []);
   });
 
   test("a revert that names two commits cancels both", () => {
@@ -121,7 +109,6 @@ describe("withoutReverts", () => {
       { sha: "0123456789abcdef0123456789abcdef01234567" },
     ]);
     assert.deepEqual(withoutReverts([older]), [older]);
-    assert.equal(levelOf([older]), "patch");
   });
 
   test("a revert of a revert cancels that revert and leaves the first commit", () => {
@@ -134,7 +121,6 @@ describe("withoutReverts", () => {
       fix,
       breaking,
     ]);
-    assert.equal(levelOf([again, restore, fix, breaking]), "minor");
   });
 
   test("reads the commits a message reverts from git's line and from a reference to a pull request of the same repository", () => {

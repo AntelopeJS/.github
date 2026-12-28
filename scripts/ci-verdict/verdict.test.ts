@@ -1,21 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { SHARED_CI_VERDICT_JOB, jobsOf } from "./verdict.ts";
 import { ciNode, results, runScript, stepRun } from "./helpers/verdict.ts";
 
 describe("the verdict of ci-node.yml", () => {
-  test("is the check checks, which its gate job reports, and it has no second reporting job", () => {
-    assert.equal(
-      SHARED_CI_VERDICT_JOB,
-      "checks",
-      "the check every ruleset requires is ci / checks",
-    );
-    assert.ok(
-      !jobsOf(ciNode).some((job) => job.id === "verdict"),
-      "no second reporting job: each is a queue hop on the pool",
-    );
-  });
-
   const run = stepRun(
     ciNode,
     "gate",

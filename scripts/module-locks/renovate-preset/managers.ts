@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readText } from "./helpers/read.ts";
-import { lookup, preset, rules, testStack } from "./helpers/renovate-engine.ts";
+import { readText } from "../helpers/read.ts";
+import {
+  lookup,
+  preset,
+  rules,
+  testStack,
+} from "../helpers/renovate-engine.ts";
 
 test("a third-party release waits three days before it can merge on its own, a major included", async () => {
   const vue = {
@@ -230,7 +235,7 @@ test("the custom managers read every shape a project or a test stack pins a modu
   );
   const [docsAction, skillsCli, ...others] = pins(
     "scripts/ci-gates/gates.mjs",
-    readText(new URL("../ci-gates/gates.mjs", import.meta.url)),
+    readText(new URL("../../ci-gates/gates.mjs", import.meta.url)),
   );
   assert.match(
     docsAction ?? "",

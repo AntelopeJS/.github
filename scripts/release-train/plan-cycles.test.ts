@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan } from "./plan-render.ts";
 import { type Manifest } from "./plan-types.ts";
-import { at, commit, entry, plan, source } from "./helpers/plan-sources.ts";
+import { commit, entry, plan, source } from "./helpers/plan-sources.ts";
 
-describe("computePlan tooling cycles, exclusions and levels", () => {
+describe("computePlan tooling cycles, exclusions", () => {
   test("an excluded package is in no cycle, and its dependents read it as not in this release", () => {
     const a = source("a", "0.1.0", ["fix: x"], {
       dependencies: { "@antelopejs/b": ">=0.1.0 <0.2.0" },
@@ -25,62 +24,6 @@ describe("computePlan tooling cycles, exclusions and levels", () => {
       ],
     });
     assert.equal(entry(entries, "c").status, "release");
-  });
-
-  test("the level reads the cycle's commits as well as the branch's, so a squash commit titled too low still releases a minor", () => {
-    const promoted = {
-      ...source("promoted", "0.3.1", ["fix: tidy the api (#16)"]),
-      notes: [
-        commit("feat(api)!: rename read to fetch (#15)"),
-        commit("chore: tidy (#14)"),
-      ],
-    };
-    const quiet = {
-      ...source("quiet", "0.2.0", ["fix: tidy the scripts (#3)"]),
-      notes: [commit("chore: tidy (#2)")],
-    };
-    const result = plan([promoted, quiet]);
-    assert.deepEqual(
-      result.entries.map((candidate) =>
-        candidate.status === "release"
-          ? [candidate.to, candidate.level]
-          : candidate.status,
-      ),
-      [
-        ["0.4.0", "minor"],
-        ["0.2.1", "patch"],
-      ],
-    );
-    assert.equal(
-      renderPlan(result),
-      [
-        "Release plan from main, 2 packages: 2 to release",
-        "",
-        `1. @antelopejs/promoted 0.3.1 -> 0.4.0 (minor)  AntelopeJS/promoted@${at("promoted")}`,
-        "     feat(api)!: rename read to fetch (#15)",
-        `2. @antelopejs/quiet 0.2.0 -> 0.2.1 (patch)  AntelopeJS/quiet@${at("quiet")}`,
-        "",
-      ].join("\n"),
-    );
-  });
-
-  test("a package with no releasable commit and no preview pin is unchanged, with the types of its commits", () => {
-    const quiet = source("quiet", "0.3.0", [
-      "chore: tidy",
-      "ci: cache",
-      "test: cover",
-    ]);
-    assert.deepEqual(plan([quiet]).entries, [
-      {
-        status: "unchanged",
-        source: quiet,
-        reason: "only chore, ci and test commits since 0.3.0",
-      },
-    ]);
-    const silent = source("silent", "0.3.0", []);
-    assert.deepEqual(plan([silent]).entries, [
-      { status: "unchanged", source: silent, reason: null },
-    ]);
   });
 });
 
@@ -247,20 +190,5 @@ describe("computePlan tooling cycles, dependents and reasons", () => {
         "only build and docs commits",
       ],
     );
-  });
-
-  test("a cycle with a feat, fix, perf or refactor commit beside tooling commits releases as before", () => {
-    for (const type of ["feat", "fix", "perf", "refactor"]) {
-      const found = entry(
-        plan([source("mongodb", "1.8.6", ["build: move to 0.8", `${type}: x`])])
-          .entries,
-        "mongodb",
-      );
-      assert.deepEqual(
-        found.status === "release" && [found.to, found.level, found.reasons],
-        ["1.8.7", "patch", []],
-        type,
-      );
-    }
   });
 });

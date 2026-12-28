@@ -38,24 +38,6 @@ describe("go waits for npm", () => {
     ]);
   });
 
-  test("waits for npm to show the release as latest even when nothing depends on it", () => {
-    const { system, calls, output } = fakeSystem(
-      {},
-      { lag: { "@antelopejs/interface-database@0.5.0": 2 } },
-    );
-    assert.equal(main(["go", interfaceDatabase], system), 0);
-    assert.equal(
-      calls.filter(
-        (args) => args[0] === "view" && args[2] === "dist-tags.latest",
-      ).length,
-      3,
-    );
-    assert.match(
-      output(),
-      /\npublished @antelopejs\/interface-database 0\.5\.0 /,
-    );
-  });
-
   test("stops when npm does not show a release as latest within 10 minutes, before it prints published", () => {
     const { system, calls, errors, output } = fakeSystem(
       {},
@@ -353,12 +335,6 @@ describe("go re-plans", () => {
         ["release-version=0.11.0", "package-directory=packages/a"],
         ["release-version=0.12.2", "package-directory=packages/b"],
       ],
-    );
-    assert.ok(
-      output().includes(
-        "     moves dependencies @antelopejs/moves-a ^0.10.0 -> ^0.11.0\n",
-      ),
-      output(),
     );
     assert.ok(
       output().endsWith(

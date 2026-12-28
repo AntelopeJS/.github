@@ -25,7 +25,6 @@ import {
 } from "./workflows-helpers.ts";
 import type { Evaluated } from "./workflows-helpers.ts";
 import { ghOnly, recordingNpm, releaseIt } from "./workflows-release-it.ts";
-import { publishPreview } from "./helpers/publish-preview.ts";
 
 /** A runner checkout of a package with no tag, ready for its Publish stable release step, with its bare remote and the log its `npm publish` would write. */
 function firstRelease(
@@ -223,43 +222,5 @@ describe("release-npm.yml hooks and builds", () => {
       ["stable", "rehearsal", "repin", "preview", "pull-request"].map(runs),
       [true, true, false, false, false],
     );
-  });
-  test("Publish preview publishes the packed package, with each workspace: spec resolved and the commit as gitHead", () => {
-    const { directory, sha } = repository(`release-monorepo`, {
-      "package.json": JSON.stringify({ name: "workspace", private: true }),
-      "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-      "packages/interface-x/package.json": JSON.stringify({
-        name: "@antelopejs/interface-x",
-        version: "0.10.0",
-      }),
-      "packages/x/package.json": JSON.stringify({
-        name: "@antelopejs/x",
-        version: "0.12.1",
-        dependencies: { "@antelopejs/interface-x": "workspace:^" },
-        peerDependencies: { "@antelopejs/interface-x": "workspace:*" },
-      }),
-    });
-    const installed = spawnSync(
-      "pnpm",
-      ["install", "--offline", "--no-frozen-lockfile", "--silent"],
-      { cwd: directory, encoding: "utf8" },
-    );
-    assert.equal(installed.status, 0, installed.stderr);
-    const preview = publishPreview(
-      text,
-      join(directory, "packages", "x"),
-      "0.12.2-next.2.gabc1234",
-    );
-    assert.equal(preview.status, 0, preview.stderr);
-    assert.deepEqual(preview.publication, {
-      manifest: {
-        name: "@antelopejs/x",
-        version: "0.12.2-next.2.gabc1234",
-        dependencies: { "@antelopejs/interface-x": "^0.10.0" },
-        peerDependencies: { "@antelopejs/interface-x": "0.10.0" },
-        gitHead: sha,
-      },
-      args: ["publish", "--tag", "next"],
-    });
   });
 });

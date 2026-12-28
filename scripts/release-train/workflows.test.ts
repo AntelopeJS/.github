@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { JsonObject } from "./json.ts";
@@ -246,7 +245,7 @@ describe("release-npm.yml apply dependency ranges, rewrites", () => {
       );
     }
   });
-  test("Apply dependency ranges keeps the indentation and the final newline of the manifest it rewrites", () => {
+  test("Apply dependency ranges keeps the indentation and the final newline of each package.json it rewrites, a nested one included", () => {
     const original = {
       name: "@antelopejs/x",
       dependencies: {
@@ -268,23 +267,21 @@ describe("release-npm.yml apply dependency ranges, rewrites", () => {
       ["tab without a final newline", "\t", ""],
       ["2 spaces", "  ", "\n"],
     ] as const) {
-      const directory = packageDirectory(
+      const manifest = `${JSON.stringify(original, null, indent)}${end}`;
+      const { directory } = repository(
         `release-indent-${label.replaceAll(" ", "-")}`,
-        original,
-      );
-      writeFileSync(
-        join(directory, "package.json"),
-        `${JSON.stringify(original, null, indent)}${end}`,
+        { "package.json": manifest, "frontend-vue/package.json": manifest },
       );
       const applied = runStep(text, "Apply dependency ranges", directory, {
         DEPENDENCY_RANGES: ranges,
       });
       assert.equal(applied.status, 0, applied.stderr);
-      assert.equal(
-        readText(join(directory, "package.json")),
-        `${JSON.stringify(stable, null, indent)}${end}`,
-        label,
-      );
+      for (const file of ["package.json", "frontend-vue/package.json"])
+        assert.equal(
+          readText(join(directory, file)),
+          `${JSON.stringify(stable, null, indent)}${end}`,
+          `${label} ${file}`,
+        );
     }
   });
 });

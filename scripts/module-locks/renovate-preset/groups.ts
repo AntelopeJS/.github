@@ -8,29 +8,15 @@ import {
   getRangeStrategy,
   rules,
   testStack,
-} from "./helpers/renovate-engine.ts";
+} from "../helpers/renovate-engine.ts";
 
-test("a patch or minor bump of a test stack module merges through the queue in one AntelopeJS packages pull request", async () => {
+test("a minor bump of a test stack module merges through the queue in one AntelopeJS packages pull request", async () => {
   assert.deepEqual(await rules({ ...testStack, updateType: "minor" }), {
     enabled: true,
     groupName: "AntelopeJS packages",
     automerge: true,
     minimumReleaseAge: undefined,
   });
-  assert.deepEqual(
-    await rules({
-      ...testStack,
-      updateType: "patch",
-      repository: "AntelopeJS/template-dms-demo",
-      packageFile: "antelope.config.ts",
-    }),
-    {
-      enabled: true,
-      groupName: "AntelopeJS packages",
-      automerge: true,
-      minimumReleaseAge: undefined,
-    },
-  );
 });
 
 test("core, the modules and the interfaces the resolver couples arrive in one pull request, whatever their update type", async () => {

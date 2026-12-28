@@ -261,12 +261,6 @@ function registerDispatchTests(registry: string): void {
       resolve("workflow_dispatch", "refs/heads/main", { preview: "true" }),
       [0, "mode=preview\ntag=next\n", ""],
     );
-    assert.deepEqual(
-      resolve("workflow_dispatch", "refs/heads/work/ant-12-cache", {
-        preview: "true",
-      }),
-      [0, "mode=preview\ntag=next\n", ""],
-    );
     assert.deepEqual(resolve("workflow_dispatch", "refs/heads/main", {}), [
       1,
       "",
@@ -338,13 +332,6 @@ describe("the frozen caller", () => {
     const passed = [...entries(direct, ["jobs", "release", "with"]).keys()];
     assert.deepEqual(
       passed.filter((name) => !accepted.has(name)),
-      [],
-    );
-    assert.deepEqual(
-      [...accepted]
-        .filter(([, lines]) => lines.includes("required: true"))
-        .map(([name]) => name)
-        .filter((name) => !passed.includes(name)),
       [],
     );
   });

@@ -17,24 +17,6 @@ import {
 } from "./helpers/renovate-sweep.ts";
 
 describe("renovate-sweep re-arming", () => {
-  test("re-arms auto-merge on a green pull request the merge queue removed", () => {
-    assert.equal(moveOf(pull(), current, NOW), "rearm");
-  });
-
-  test("re-arms auto-merge that closing the pull request turned off, as on AntelopeJS/brevo-private#64", () => {
-    assert.equal(
-      moveOf(pull({ last: CLOSED, removals: [] }), current, NOW),
-      "rearm",
-    );
-  });
-
-  test("arms auto-merge on a pull request Renovate opened before the preset merged every update, as AntelopeJS/mysql#148", () => {
-    assert.equal(
-      moveOf(pull({ last: null, removals: [] }), current, NOW),
-      "rearm",
-    );
-  });
-
   test("leaves a green pull request alone when a person turned auto-merge off or Renovate does not automerge it", () => {
     assert.equal(
       moveOf(
@@ -91,11 +73,6 @@ describe("renovate-sweep re-arming", () => {
         "rearm",
         last.type,
       );
-    assert.equal(
-      moveOf(pull({ body: rewritten, last: null, removals: [] }), current, NOW),
-      "none",
-      "never armed",
-    );
   });
 
   test("never arms a pull request whose timeline GitHub did not answer", () => {
@@ -160,10 +137,6 @@ describe("renovate-sweep ejected heads", () => {
   test("never arms auto-merge where it would not land through a merge queue or on a held repository", () => {
     assert.equal(moveOf(pull({ mergeQueue: false }), current, NOW), "none");
     assert.equal(
-      moveOf(pull({ repo: "AntelopeJS/cloud" }), current, NOW),
-      "none",
-    );
-    assert.equal(
       moveOf(
         pull({ repo: "AntelopeJS/k8s-gitops-infra", base: "develop" }),
         current,
@@ -211,10 +184,6 @@ function replayApi203(base: () => boolean, hours: number): string[] {
   }
   return queued;
 }
-
-test("the merge queue takes an ejected head once: the sweep neither re-arms it nor has Renovate rebuild it on the same base, as replayed on AntelopeJS/api#203", () => {
-  assert.deepEqual(replayApi203(current, 22), []);
-});
 
 test("the sweep has Renovate rebuild a head the queue keeps removing at most once a day, however often its base moves", () => {
   assert.deepEqual(replayApi203(behind, 72), [

@@ -16,67 +16,7 @@ import {
 import { lockfile } from "./helpers/release-npm.ts";
 
 describe("release-npm.yml repin of the devDependency ranges", () => {
-  test("a repin run commits the devDependency ranges to the default branch, and refuses a runtime pin or no range", () => {
-    const preview = "0.4.3-next.117.g3645dff";
-    const manifest = (spec: string) =>
-      `${JSON.stringify({ name: "@antelopejs/m", version: "1.8.6", devDependencies: { "@antelopejs/interface-database": spec } }, null, 2)}\n`;
-    const bare = join(root, "repin-origin.git");
-    const seed = join(root, "repin-seed");
-    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
-    git(root, "clone", "--quiet", bare, seed);
-    commitFiles(seed, "chore: pin the interface preview", {
-      "package.json": manifest(preview),
-      "pnpm-lock.yaml": lockfile(preview, preview),
-    });
-    git(seed, "push", "--quiet", "origin", "main");
-    const runner = join(root, "repin-runner");
-    git(root, "clone", "--quiet", bare, runner);
-    const env = {
-      ...hermeticGit,
-      RUNNER_TEMP: join(root, "repin-temp"),
-      GITHUB_TOKEN: "token",
-    };
-    mkdirSync(env.RUNNER_TEMP);
-    assert.equal(
-      runStep(text, "Configure release identity", runner, env).status,
-      0,
-    );
-    const ranges = runStep(text, "Apply dependency ranges", runner, {
-      ...env,
-      MODE: "repin",
-      DEPENDENCY_RANGES: '{"@antelopejs/interface-database":">=0.5.0 <0.6.0"}',
-    });
-    assert.equal(ranges.status, 0, ranges.stderr);
-    const message = ranges.outputs.replace(/^message=/, "").trim();
-    assert.equal(
-      message,
-      "fix(deps): depend on the stable @antelopejs/interface-database",
-    );
-    writeFileSync(
-      join(runner, "pnpm-lock.yaml"),
-      lockfile(">=0.5.0 <0.6.0", "0.5.0"),
-    );
-    assert.equal(
-      runStep(text, "Stage stable dependencies", runner, {
-        ...env,
-        LOCKFILE: "pnpm-lock.yaml",
-      }).status,
-      0,
-    );
-    const pushed = runStep(text, "Push the stable ranges", runner, {
-      ...env,
-      MESSAGE: message,
-      GITHUB_REF_NAME: "main",
-    });
-    assert.equal(pushed.status, 0, pushed.stderr);
-    assert.equal(git(bare, "log", "-1", "--format=%s", "main"), message);
-    assert.equal(
-      `${git(bare, "show", "main:package.json")}\n`,
-      manifest(">=0.5.0 <0.6.0"),
-    );
-    assert.deepEqual(git(bare, "branch", "--list"), "* main");
-    assert.deepEqual(git(bare, "tag", "--list"), "");
-
+  test("a repin run refuses a runtime pin or no range", () => {
     const runtime = packageDirectory(`release-repin-runtime`, {
       name: "@antelopejs/x",
       dependencies: { "@antelopejs/core": "0.6.0-next.1.gabc1234" },
@@ -373,6 +313,12 @@ describe("release-npm.yml repin of the config pins and the lockfile", () => {
       GITHUB_REF_NAME: "main",
     });
     assert.equal(pushed.status, 0, pushed.stderr);
+    assert.equal(
+      git(bare, "log", "-1", "--format=%s", "main"),
+      "fix(deps): depend on the stable @antelopejs/mongodb",
+    );
+    assert.equal(git(bare, "branch", "--list"), "* main");
+    assert.equal(git(bare, "tag", "--list"), "");
     const expected = {
       "package.json": manifest(range),
       "pnpm-lock.yaml": lockfile(range, "1.9.0", "@antelopejs/mongodb"),

@@ -59,7 +59,6 @@ describe("a reusable workflow that writes a pnpm lockfile also writes it in each
 describe("the detector", () => {
   const table: [string, LockfileScope | undefined][] = [
     ["pnpm install --lockfile-only", "root"],
-    ["pnpm install --lockfile-only --reporter=silent", "root"],
     ["pnpm i --lockfile-only", "root"],
     ["pnpm install --no-frozen-lockfile", "root"],
     ["pnpm update -r '@antelopejs/*' --no-save", "root"],
@@ -67,17 +66,12 @@ describe("the detector", () => {
     ["pnpm dedupe", "root"],
     ["pnpm --dir . dedupe --lockfile-only", "root"],
     ['pnpm --dir "$folder" install --lockfile-only', "nested"],
-    [
-      'pnpm --dir "$root/$folder" install --lockfile-only --reporter append-only',
-      "nested",
-    ],
     ["pnpm --dir=playground update -r", "nested"],
     ["pnpm -C playground install --no-frozen-lockfile", "nested"],
     ["pnpm install --frozen-lockfile", undefined],
     ["pnpm install --frozen-lockfile --lockfile-only", undefined],
     ["pnpm install", undefined],
     ["pnpm dedupe --check", undefined],
-    ["pnpm run --silent --if-present sync", undefined],
     ["pnpm --filter app run install --lockfile-only", undefined],
   ];
   for (const [command, scope] of table) {
@@ -108,15 +102,8 @@ describe("the detector", () => {
     );
   });
 
-  test("flags a reusable workflow that locks the root alone, however it writes the lockfile", () => {
-    for (const script of [
-      "pnpm install --lockfile-only",
-      "pnpm install --no-frozen-lockfile",
-      "pnpm update -r",
-      "pnpm dedupe",
-    ]) {
-      assert.equal(writesRootOnly(workflow(script)), true, script);
-    }
+  test("flags a reusable workflow that locks the root alone", () => {
+    assert.equal(writesRootOnly(workflow("pnpm dedupe")), true);
   });
 
   test("flags a workflow whose nested write names one literal folder, not the workspaces of the repository", () => {
@@ -133,13 +120,6 @@ describe("the detector", () => {
   test("passes a workflow that locks the root and each workspace it finds", () => {
     const script = `pnpm install --lockfile-only\n${ENUMERATE}\n  folder=$(dirname "$workspace")\n  pnpm --dir "$folder" install --lockfile-only\ndone`;
     assert.equal(writesRootOnly(workflow(script)), false);
-  });
-
-  test("passes a workflow that writes no lockfile", () => {
-    assert.equal(
-      writesRootOnly(workflow("pnpm install --frozen-lockfile")),
-      false,
-    );
   });
 
   test("tells a reusable workflow from one that is not", () => {

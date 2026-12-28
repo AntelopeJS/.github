@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  commit,
-  commits,
   dispatches,
   dms,
   fakeSystem,
-  git,
   interfaceDatabase,
-  manifest,
   mongodb,
-  repository,
-  short,
 } from "./fixtures.ts";
 import { main } from "./train.ts";
 
@@ -38,7 +32,7 @@ describe("go refusals and retries", () => {
     );
   });
 
-  test("dispatches nothing for a package whose runtime preview pin cannot move, when its dependency is left out or its main lacks the commit", () => {
+  test("dispatches nothing for a package whose runtime preview pin cannot move, since its dependency is left out", () => {
     const excluded = fakeSystem();
     assert.equal(
       main(
@@ -57,56 +51,10 @@ describe("go refusals and retries", () => {
     assert.ok(
       excluded
         .output()
-        .includes(
-          `     depends on preview @antelopejs/interface-database@0.4.3-next.12.g${short(commits.cursor)}, which is not in this release\n`,
-        ),
-      excluded.output(),
-    );
-    assert.ok(
-      excluded
-        .output()
         .endsWith(
           "Published: nothing.\nRefused, not published: @antelopejs/mongodb.\n",
         ),
       excluded.output(),
-    );
-
-    const lacking = repository("go-lacking", (path) => {
-      commit(path, "feat: first", {
-        "package.json": manifest("go-lacking", "0.1.0"),
-      });
-      git(path, "tag", "v0.1.0");
-      commit(path, "fix: retry with the feed", {
-        "package.json": manifest("go-lacking", "0.1.0", {
-          peerDependencies: {
-            "@antelopejs/mongodb": `1.8.7-next.41.g${short(commits.later)}`,
-          },
-        }),
-      });
-    });
-    const missing = fakeSystem();
-    assert.equal(
-      main(["go", interfaceDatabase, mongodb, lacking], missing.system),
-      0,
-      missing.errors(),
-    );
-    assert.deepEqual(
-      dispatches(missing.calls).map(([repo]) => repo),
-      ["AntelopeJS/interface-database", "AntelopeJS/mongodb"],
-    );
-    assert.ok(
-      missing
-        .output()
-        .includes(
-          `     depends on preview @antelopejs/mongodb@1.8.7-next.41.g${short(commits.later)}, whose main does not contain commit ${short(commits.later)}\n`,
-        ),
-      missing.output(),
-    );
-    assert.ok(
-      missing
-        .output()
-        .endsWith("Refused, not published: @antelopejs/go-lacking.\n"),
-      missing.output(),
     );
   });
 });

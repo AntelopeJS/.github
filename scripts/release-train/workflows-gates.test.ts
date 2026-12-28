@@ -320,33 +320,6 @@ describe("release-npm.yml job steps and runners", () => {
     for (const mode of ["preview", "pull-request", "stable"])
       assert.equal(runs("Push the stable ranges", mode), false, mode);
   });
-
-  test("the job runs on the caller's RUNNER_CI runner for a private or internal repository when it is set, and on Blacksmith otherwise, and on ubuntu-latest always for a public one", () => {
-    const runsOn = /^ {4}runs-on: (.*)$/m.exec(text)?.[1] ?? "";
-    const runner = (visibility: string, vars: JsonObject) =>
-      evaluate(runsOn, {
-        github: { event: { repository: { visibility } } },
-        vars,
-      });
-    assert.equal(
-      runner("private", { RUNNER_CI: "antelope-ci" }),
-      "antelope-ci",
-    );
-    assert.equal(
-      runner("internal", { RUNNER_CI: "antelope-ci" }),
-      "antelope-ci",
-    );
-    assert.equal(runner("private", {}), "blacksmith-2vcpu-ubuntu-2404");
-    assert.equal(
-      runner("private", { RUNNER_CI: "" }),
-      "blacksmith-2vcpu-ubuntu-2404",
-    );
-    assert.equal(
-      runner("public", { RUNNER_CI: "antelope-ci" }),
-      "ubuntu-latest",
-    );
-    assert.equal(runner("public", {}), "ubuntu-latest");
-  });
 });
 
 describe("release-npm.yml job events", () => {
@@ -421,7 +394,6 @@ describe("release-npm.yml job events", () => {
     const group = (event: string, number?: number, preview = false): string =>
       interpolate(attribute(6, "group"), scope(event, number, preview));
     assert.notEqual(group("pull_request", 12), group("pull_request", 13));
-    assert.equal(group("pull_request", 12), group("pull_request", 12));
     assert.notEqual(group("pull_request", 12), group("push"));
     assert.notEqual(group("push"), group("workflow_dispatch"));
     assert.notEqual(

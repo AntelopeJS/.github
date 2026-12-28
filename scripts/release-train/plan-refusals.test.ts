@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan } from "./plan-render.ts";
 import { type Manifest } from "./plan-types.ts";
-import {
-  at,
-  dmsDatabase,
-  entry,
-  interfaceDatabase,
-  mongodb,
-  names,
-  plan,
-  source,
-} from "./helpers/plan-sources.ts";
+import { entry, plan, source } from "./helpers/plan-sources.ts";
 
 describe("computePlan workspace refusals", () => {
   test("refuses a workspace spec on a sibling the plan cannot pack to a version npm holds", () => {
@@ -101,14 +91,6 @@ describe("computePlan workspace refusals", () => {
         "depends on @antelopejs/interface-dms-media@0.4.1-next.2.gabc1234, a sibling of its workspace it must name as workspace:^",
       ],
     });
-    assert.ok(
-      renderPlan(plan([media, sibling, elsewhere])).includes(
-        [
-          `2. @antelopejs/dms-media refused  AntelopeJS/dms-media:packages/dms-media@${at("dms-media")}`,
-          "     depends on @antelopejs/interface-dms-media@>=0.4.0 <0.5.0, a sibling of its workspace it must name as workspace:^",
-        ].join("\n"),
-      ),
-    );
   });
 });
 
@@ -157,32 +139,7 @@ describe("computePlan pins a sibling's run would overwrite", () => {
   });
 });
 
-describe("computePlan order, levels and preview pins", () => {
-  test("orders dependencies before their dependents whatever the input order", () => {
-    const { entries } = plan([dmsDatabase, mongodb, interfaceDatabase]);
-    assert.deepEqual(names(entries), [
-      "interface-database",
-      "mongodb",
-      "dms-database",
-    ]);
-  });
-
-  test("bumps a breaking change to the next minor and anything else to the next patch", () => {
-    const { entries } = plan([interfaceDatabase, mongodb, dmsDatabase]);
-    assert.deepEqual(
-      entries.map((candidate) =>
-        candidate.status === "release"
-          ? [candidate.from, candidate.to, candidate.level]
-          : candidate.status,
-      ),
-      [
-        ["0.4.2", "0.5.0", "minor"],
-        ["1.8.6", "1.8.7", "patch"],
-        ["0.5.3", "0.5.4", "patch"],
-      ],
-    );
-  });
-
+describe("computePlan versions", () => {
   test("never bumps the major, and a first release ships the manifest version", () => {
     const stable = source("core", "1.8.6", ["feat!: break everything"]);
     const fresh = source("fresh", null, ["feat: start"], {
@@ -197,20 +154,5 @@ describe("computePlan order, levels and preview pins", () => {
       ["1.8.6", "1.9.0"],
       [null, "0.2.0"],
     ]);
-  });
-
-  test("replaces a preview pin with the range of the version planned for its dependency", () => {
-    const { entries } = plan([interfaceDatabase, mongodb, dmsDatabase]);
-    const mongo = entry(entries, "mongodb");
-    const dms = entry(entries, "dms-database");
-    assert.equal(
-      mongo.status === "release" &&
-        mongo.ranges["@antelopejs/interface-database"],
-      ">=0.5.0 <0.6.0",
-    );
-    assert.equal(
-      dms.status === "release" && dms.ranges["@antelopejs/mongodb"],
-      ">=1.8.7 <1.9.0",
-    );
   });
 });

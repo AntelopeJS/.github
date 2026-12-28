@@ -10,5 +10,5 @@
     "target": "es2024",
     "types": ["node"]
   },
-  "include": ["*.ts", "helpers/*.ts"]
+  "include": ["*.ts", "helpers/*.ts", "renovate-preset/*.ts"]
 }

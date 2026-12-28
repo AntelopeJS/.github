@@ -103,6 +103,7 @@ describe("release-npm.yml sibling previews", () => {
       },
       gitHead: sha,
     });
+    assert.deepEqual(preview.publication?.args, ["publish", "--tag", "next"]);
     git(directory, "checkout", "--", "packages/x/package.json");
     const unreleased = publish({
       "@antelopejs/interface-z": {

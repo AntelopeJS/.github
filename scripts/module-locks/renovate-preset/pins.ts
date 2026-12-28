@@ -9,7 +9,7 @@ import {
   npm,
   rules,
   testStack,
-} from "./helpers/renovate-engine.ts";
+} from "../helpers/renovate-engine.ts";
 
 test("Renovate leaves an exact preview pin of an AntelopeJS manifest to the release train, as the exact release it would write fails dependency:ranges", async () => {
   const frontend = {

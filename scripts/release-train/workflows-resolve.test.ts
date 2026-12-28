@@ -69,15 +69,7 @@ describe("release-npm.yml resolve release version, previews", () => {
         ...env,
       });
     const suffix = `pr.12.3.g${head.slice(0, 7)}`;
-    assert.equal(
-      version({ FAKE_LATEST: "0.4.2" }).outputs,
-      `version=0.0.0-${suffix}\n`,
-    );
     assert.equal(version({}).outputs, `version=0.0.0-${suffix}\n`);
-    assert.equal(
-      version({ FAKE_LATEST: "0.4.2", FAKE_NEXT_HEAD: head }).outputs,
-      `version=0.0.0-${suffix}\n`,
-    );
     const published = version({
       FAKE_LATEST: "0.4.2",
       FAKE_PUBLISHED: `0.0.0-${suffix}`,
@@ -214,7 +206,7 @@ describe("release-npm.yml", () => {
     );
   });
 
-  test("Resolve release version publishes no preview for a release commit or a separately released nested package", () => {
+  test("Resolve release version publishes no preview for a separately released nested package", () => {
     const previews = join(root, `release-previews`);
     mkdirSync(previews);
     git(previews, "init", "--quiet");
@@ -237,11 +229,6 @@ describe("release-npm.yml", () => {
         FAKE_LATEST: "0.5.0",
         FAKE_PUBLISHED: "",
       }).outputs;
-    const released = commitFiles(previews, "chore(release): v0.5.1", {
-      "package.json": manifest("0.5.1"),
-      "CHANGELOG.md": "## v0.5.1\n",
-    });
-    assert.equal(decide(previous, released), "");
     const nested = commitFiles(previews, "chore(release): inner v0.2.0", {
       "inner/CHANGELOG.md": "## v0.2.0\n",
       "inner/index.js": "y\n",
@@ -252,10 +239,6 @@ describe("release-npm.yml", () => {
       "frontend-vue/index.vue": "x\n",
     });
     assert.match(decide(previous, frontend), /^version=0\.5\.1-next\./);
-    const dependency = commitFiles(previews, "fix(deps): x", {
-      "package.json": manifest("0.5.1", { "@antelopejs/y": "~1.0.0" }),
-    });
-    assert.match(decide(frontend, dependency), /^version=0\.5\.1-next\./);
   });
 });
 

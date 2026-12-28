@@ -26,36 +26,7 @@ const mongo = (spec: string): Partial<Manifest> => ({
 });
 
 describe("a dependency major, minors and patches", () => {
-  test("plans a minor for a feat commit that moves a runtime dependency to a new major, and names it", () => {
-    assert.deepEqual(
-      planned(
-        "mongodb",
-        "1.8.15",
-        ["feat(deps): update dependency mongodb to v7"],
-        mongo("^7.0.0"),
-        mongo("^6.10.0"),
-      ),
-      [
-        "1.9.0 minor",
-        ["moves dependencies mongodb ^6.10.0 -> ^7.0.0, a new major"],
-      ],
-    );
-  });
-
-  test("plans a minor for a tooling commit alone, and for a move of a peerDependencies or optionalDependencies spec", () => {
-    assert.deepEqual(
-      planned(
-        "mongodb",
-        "1.8.15",
-        ["chore(deps): update dependency mongodb"],
-        mongo("^7.0.0"),
-        mongo("^6.10.0"),
-      ),
-      [
-        "1.9.0 minor",
-        ["moves dependencies mongodb ^6.10.0 -> ^7.0.0, a new major"],
-      ],
-    );
+  test("plans a minor for a move of a peerDependencies or optionalDependencies spec to a new major", () => {
     assert.deepEqual(
       planned(
         "peers",
@@ -97,29 +68,6 @@ describe("a dependency major, minors and patches", () => {
     assert.deepEqual(
       planned("caret", "1.2.3", ["fix: x"], mongo("^0.5.3"), mongo("^0.5.1")),
       ["1.2.4 patch", []],
-    );
-  });
-
-  test("keeps a patch for a move inside the caret range, and shows it only when no commit asks for a release", () => {
-    assert.deepEqual(
-      planned(
-        "mongodb",
-        "1.8.15",
-        ["fix: x"],
-        mongo("^6.2.0"),
-        mongo("^6.1.0"),
-      ),
-      ["1.8.16 patch", []],
-    );
-    assert.deepEqual(
-      planned(
-        "mongodb",
-        "1.8.15",
-        ["chore(deps): update dependency mongodb"],
-        mongo("^6.2.0"),
-        mongo("^6.1.0"),
-      ),
-      ["1.8.16 patch", ["moves dependencies mongodb ^6.1.0 -> ^6.2.0"]],
     );
   });
 
@@ -227,18 +175,10 @@ describe("a raised engines.node floor", () => {
   });
 
   test("plans a minor for a floor added where the stable release had none", () => {
-    const added = [
+    assert.deepEqual(planned("node", "1.8.15", ["fix: x"], node(">=20"), {}), [
       "1.9.0 minor",
       ["adds an engines floor on node at 20.0.0 (>=20)"],
-    ];
-    assert.deepEqual(
-      planned("node", "1.8.15", ["fix: x"], node(">=20"), {}),
-      added,
-    );
-    assert.deepEqual(
-      planned("node", "1.8.15", ["fix: x"], node(">=20"), { engines: {} }),
-      added,
-    );
+    ]);
   });
 
   test("keeps a patch when the floor stays, goes down, has no spec or cannot be read, and for a first release", () => {

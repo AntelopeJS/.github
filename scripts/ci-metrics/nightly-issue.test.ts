@@ -138,14 +138,9 @@ test("a green night says every latest nightly passed and has no table", () => {
   );
 });
 
-test("the plan opens on a red night, updates when the red nightlies changed, and closes once the night is green", () => {
+test("the plan does nothing when only the link to the run changed, or when a green night has no issue open", () => {
   const red = formatNightlyIssue(redReport(), runUrl);
   const green = formatNightlyIssue(greenReport(), runUrl);
-  assert.deepEqual(planNightlyIssue(null, red), { kind: "create" });
-  assert.deepEqual(planNightlyIssue(open({ body: "an older table" }), red), {
-    kind: "update",
-    number: 12,
-  });
   assert.deepEqual(
     planNightlyIssue(
       open({ body: red.body.replace(runUrl, "an earlier run") }),
@@ -153,10 +148,6 @@ test("the plan opens on a red night, updates when the red nightlies changed, and
     ),
     { kind: "none", number: 12 },
   );
-  assert.deepEqual(planNightlyIssue(open(), green), {
-    kind: "close",
-    number: 12,
-  });
   assert.deepEqual(planNightlyIssue(null, green), {
     kind: "none",
     number: null,

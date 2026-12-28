@@ -184,15 +184,6 @@ export const jobs = (
   });
 };
 
-export const names = (overrides: Overrides): string[] =>
-  jobs(overrides).map((job) => job.name);
-
-/** The jobs of a caller, each followed by what its extra-commands step prints. */
-export const legs = (overrides: Overrides): string[] =>
-  jobs(overrides).map((job) =>
-    job.extra === undefined ? job.name : `${job.name}: ${job.extra}`,
-  );
-
 /** The jobs of a caller, each followed by what its test and extra-commands steps print. */
 export const runs = (
   overrides: Overrides,

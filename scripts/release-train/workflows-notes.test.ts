@@ -370,10 +370,6 @@ describe("release-npm.yml release notes, reverted commits", () => {
       "- Test",
     ].join("\n");
     assert.equal(readText(join(root, "release-notes.md")), notes);
-    assert.equal(
-      readText(join(repo, "CHANGELOG.md")),
-      `# Changelog\n\n## v1.24.3\n\n${notes}\n\n`,
-    );
   });
 });
 

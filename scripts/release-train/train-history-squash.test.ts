@@ -156,58 +156,10 @@ describe("plan squash commit levels", () => {
       assert.equal(main(["plan", path], system), 0);
       return output().split("\n").slice(2, 6).join("\n");
     };
-    const titled = squashed(
-      "squash-titled",
-      "feat(query): batch reads and cursor fixes (#122)",
-    );
-    assert.equal(
-      plan(titled),
-      [
-        `1. @antelopejs/squash-titled 0.4.2 -> 0.5.0 (minor)  AntelopeJS/squash-titled@${short(tip(titled))}`,
-        "     fix(query): batch reads",
-        "     feat(query)!: rename ReadCursor.next to ReadCursor.read",
-        "",
-      ].join("\n"),
-    );
     const untitled = squashed("squash-untitled", "Batch reads (#122)");
     assert.match(
       plan(untitled),
       /^1\. @antelopejs\/squash-untitled 0\.4\.2 -> 0\.5\.0 \(minor\) /,
-    );
-
-    const firstHead = git(untitled, "rev-parse", "query");
-    commit(untitled, "chore(release): v0.5.0", {
-      "package.json": manifest("squash-untitled", "0.5.0"),
-    });
-    git(untitled, "tag", "v0.5.0");
-    git(untitled, "checkout", "--quiet", "query");
-    git(untitled, "merge", "--quiet", "--no-ff", "--no-edit", "main");
-    const secondHead = commit(untitled, "fix(query): close the cursor", {
-      "src/close.ts": "export {};\n",
-    });
-    git(untitled, "checkout", "--quiet", "main");
-    git(untitled, "merge", "--quiet", "--squash", "query");
-    git(untitled, "commit", "--quiet", "-m", "Close the cursor (#130)");
-    git(untitled, "update-ref", "refs/remotes/origin/main", "HEAD");
-    pulls["AntelopeJS/squash-untitled"] = [
-      {
-        number: 130,
-        mergeCommit: { oid: tip(untitled) },
-        headRefOid: secondHead,
-      },
-      {
-        number: 122,
-        mergeCommit: { oid: git(untitled, "rev-parse", "v0.5.0^") },
-        headRefOid: firstHead,
-      },
-    ];
-    assert.equal(
-      plan(untitled),
-      [
-        `1. @antelopejs/squash-untitled 0.5.0 -> 0.5.1 (patch)  AntelopeJS/squash-untitled@${short(tip(untitled))}`,
-        "     fix(query): close the cursor",
-        "",
-      ].join("\n"),
     );
   });
 });

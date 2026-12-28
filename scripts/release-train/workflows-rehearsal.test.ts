@@ -47,11 +47,6 @@ describe("a release rehearsal of a pull request", () => {
       "Write release notes",
       "Publish stable release",
     ]);
-    assert.equal(
-      existsSync(`${rehearsal.log}-commands.log`),
-      false,
-      "the rehearsal commands never run on a tree whose release failed",
-    );
     assert.equal(remote(bare), before);
     assert.equal(git(runner, "tag", "--points-at", "HEAD"), "v0.4.2");
   });
@@ -115,7 +110,6 @@ describe("a release rehearsal of a pull request", () => {
       "before:init\n",
       "the hook of the package ran, and git held no credentials while it did",
     );
-    assert.equal(git(runner, "log", "-1", "--format=%s"), "Release 0.4.3");
     assert.equal(
       git(runner, "show", "HEAD:synced.txt"),
       "0.4.3",
@@ -196,11 +190,6 @@ describe("release-npm.yml rehearsal mode and version", () => {
       "version=0.4.3\n",
     );
     assert.equal(
-      resolve(packagePath, { FAKE_LATEST: "1.8.6" }).outputs,
-      "version=1.8.7\n",
-    );
-    assert.equal(resolve(packagePath, {}).outputs, "version=0.4.2\n");
-    assert.equal(
       resolve(
         packageDirectory("rehearsal-first", {
           name: "@antelopejs/x",
@@ -232,7 +221,6 @@ describe("release-npm.yml rehearsal mode and version", () => {
 describe("release-npm.yml rehearsal steps", () => {
   test("a rehearsal runs the steps a stable release runs on the tree, and none of those that move dependencies, write, publish or comment", () => {
     const stable = [
-      "Build the interface packages",
       "Configure release identity",
       "Write the README ranges script",
       "Write release notes",

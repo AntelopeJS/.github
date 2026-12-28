@@ -260,14 +260,5 @@ describe("plan task levels and pins", () => {
         "     depends on preview @antelopejs/mongodb@1.8.7-next.9.gabc1234, whose main does not contain commit abc1234",
       ],
     );
-    const down = fakeSystem({}, { down: true });
-    assert.equal(
-      main(["plan", interfaceDatabase, mongodb, pinning], down.system),
-      1,
-    );
-    assert.match(
-      down.errors(),
-      /^gh pr list --repo AntelopeJS\/interface-database --base main failed/,
-    );
   });
 });

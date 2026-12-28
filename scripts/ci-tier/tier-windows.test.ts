@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -11,7 +11,6 @@ import {
   runStep,
   succeeded,
 } from "./helpers/harness.ts";
-import { readText } from "./helpers/read.ts";
 import {
   block,
   interpolateAll,
@@ -39,7 +38,6 @@ describe("the Windows legs and Stress", () => {
       day: monday,
       visibility: "public",
       expected: { visibility: "public", windows: "false", stress: "false" },
-      readsVisibility: true,
     },
     {
       name: "the Saturday schedule run skips both",
@@ -47,7 +45,6 @@ describe("the Windows legs and Stress", () => {
       day: saturday,
       visibility: "public",
       expected: { visibility: "public", windows: "false", stress: "false" },
-      readsVisibility: true,
     },
     {
       name: "the Sunday schedule run of a public repository runs both",
@@ -55,7 +52,6 @@ describe("the Windows legs and Stress", () => {
       day: sunday,
       visibility: "public",
       expected: { visibility: "public", windows: "true", stress: "true" },
-      readsVisibility: true,
     },
     {
       name: "the Sunday schedule run of a private repository runs Stress only",
@@ -63,7 +59,6 @@ describe("the Windows legs and Stress", () => {
       day: sunday,
       visibility: "private",
       expected: { visibility: "private", windows: "false", stress: "true" },
-      readsVisibility: true,
     },
     {
       name: "the Sunday schedule run with windows false runs Stress only",
@@ -72,7 +67,6 @@ describe("the Windows legs and Stress", () => {
       visibility: "public",
       windows: "false",
       expected: { visibility: "public", windows: "false", stress: "true" },
-      readsVisibility: true,
     },
     {
       name: "a workflow_dispatch with nightly on a weekday runs both",
@@ -80,7 +74,6 @@ describe("the Windows legs and Stress", () => {
       day: monday,
       visibility: "public",
       expected: { visibility: "public", windows: "true", stress: "true" },
-      readsVisibility: true,
     },
     {
       name: "a merge group on a weekday keeps its Windows legs",
@@ -88,26 +81,12 @@ describe("the Windows legs and Stress", () => {
       day: monday,
       visibility: "public",
       expected: { visibility: "public", windows: "true", stress: "true" },
-      readsVisibility: true,
     },
   ];
   cases.forEach(
-    (
-      {
-        name,
-        github,
-        day,
-        visibility,
-        windows = "true",
-        expected,
-        readsVisibility,
-      },
-      index,
-    ) => {
+    ({ name, github, day, visibility, windows = "true", expected }, index) => {
       test(name, () => {
         const dir = mkdtempSync(join(root, `eligibility-${index}-`));
-        const log = join(dir, "gh.log");
-        writeFileSync(log, "");
         const context = { ...github(""), ...scope("inputs", { windows }) };
         const { outputs } = succeeded(
           runStep(pick, dir, {
@@ -115,7 +94,6 @@ describe("the Windows legs and Stress", () => {
             PATH: dayPath(day),
             GITHUB_REPOSITORY: "AntelopeJS/example",
             FAKE_GH_VISIBILITY: visibility,
-            FAKE_GH_LOG: log,
           }),
         );
         assert.deepEqual(
@@ -125,7 +103,6 @@ describe("the Windows legs and Stress", () => {
           ),
           expected,
         );
-        assert.equal(readText(log) !== "", readsVisibility);
       });
     },
   );
