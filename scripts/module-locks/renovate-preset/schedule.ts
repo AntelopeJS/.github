@@ -29,6 +29,10 @@ const daily = ["* 0-3 * * *"];
 const weekly = ["* 0-3 * * 1"];
 const monthly = ["* 0-3 1 * *"];
 
+test("a repository has at most three Renovate pull requests open at once", () => {
+  assert.equal(config.prConcurrentLimit, 3);
+});
+
 test("third-party patches and minors open on Monday night, majors on the first night of the month, and AntelopeJS updates every night", async () => {
   const npm = {
     repository: "AntelopeJS/dms-media",
@@ -136,4 +140,9 @@ test("Renovate never opens a Node.js, pnpm or TypeScript major, which tooling-co
       `${runtime.manager} ${runtime.depName} minor`,
     );
   }
+});
+
+test("Renovate opens no Dependency Dashboard and holds no update for an approval on it", () => {
+  assert.equal(config.dependencyDashboard?.enabled, false);
+  assert.equal(config.dependencyDashboardApproval, false);
 });

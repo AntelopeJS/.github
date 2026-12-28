@@ -113,6 +113,17 @@ describe("the ranges the sync raises in the template's own manifests", () => {
     assert.equal(formatMovedRanges([]), "");
   });
 
+  test("a short range is raised too", () => {
+    assert.deepEqual(
+      alignRanges(
+        rangesOf(parseJson(manifest({ dotenv: "^18" }))),
+        parseJson(manifest({ dotenv: "^17" })),
+        "package.json",
+      ).moved,
+      [{ file: "package.json", name: "dotenv", from: "^17", to: "^18" }],
+    );
+  });
+
   test("peer ranges and every other field of the manifest stay as they are", () => {
     const synced = rangesOf(parseJson(manifest({ vue: "^3.6.0" })));
     const owned = {
