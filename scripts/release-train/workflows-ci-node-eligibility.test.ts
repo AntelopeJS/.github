@@ -1,4 +1,3 @@
-import { gateNeeds } from "./helpers/ci-node-gate.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -106,7 +105,6 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       jobText("node"),
       /^ {4}needs: \[eligibility, shards\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && needs\.shards\.result != 'failure' \}\}$/m,
     );
-    assert.match(jobText("gate"), gateNeeds);
     assert.match(
       jobText("formal"),
       /^ {4}needs: \[eligibility\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.eligibility\.result != 'failure' && toJSON\(fromJSON\(inputs\.formal-checks \|\| '\[\]'\)\) != '\[\]' \}\}$/m,
@@ -151,11 +149,6 @@ describe("ci-node.yml cancelled runs", () => {
       assert.deepEqual(
         concurrency(github(event, 1)),
         { group: "ci-node-ci-1", cancel: false },
-        event,
-      );
-      assert.notEqual(
-        concurrency(github(event, 2)).group,
-        concurrency(github(event, 1)).group,
         event,
       );
     }

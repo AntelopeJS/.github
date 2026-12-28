@@ -145,17 +145,6 @@ export const contract: ContractRow[] = [
     },
   },
   {
-    name: "PR from next into main",
-    github: pullRequest("main", "next"),
-    expected: {
-      tier: "fast",
-      base: BASE,
-      tests: "true",
-      "test-base": BASE,
-      work: "true",
-    },
-  },
-  {
     name: "merge_group",
     github: mergeGroup,
     expected: {

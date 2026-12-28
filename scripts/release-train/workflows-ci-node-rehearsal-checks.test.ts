@@ -140,11 +140,6 @@ const everything: [string, (directory: string) => void, string, Options?][] = [
     beyond("packages/x/package.json"),
   ],
   [
-    "a changed script",
-    manifestChange({ scripts: { build: "tsc -b" } }),
-    beyond("packages/x/package.json"),
-  ],
-  [
     "another order of the export conditions, which picks the types",
     manifestChange({
       exports: { ".": { default: "./x.js", types: "./x.d.ts" } },

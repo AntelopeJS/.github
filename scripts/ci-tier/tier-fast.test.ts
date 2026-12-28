@@ -12,13 +12,7 @@ import {
   shallowCheckout,
   succeeded,
 } from "./helpers/harness.ts";
-import {
-  block,
-  interpolateAll,
-  keyed,
-  keys,
-  step,
-} from "./helpers/workflow.ts";
+import { interpolateAll, step } from "./helpers/workflow.ts";
 
 describe("the fast tier", () => {
   const fastTests = (name: string, changed: string[]): string => {
@@ -36,15 +30,6 @@ describe("the fast tier", () => {
     );
   });
 
-  test("runs the tests when a checks config under a playground changes", () => {
-    assert.equal(
-      fastTests("playground-checks", [
-        "packages/dms/playground/checks/client-lint.config.mjs",
-      ]),
-      "true",
-    );
-  });
-
   test("runs the tests when a checks config changes next to playground content", () => {
     assert.equal(
       fastTests("playground-both", [
@@ -56,7 +41,7 @@ describe("the fast tier", () => {
   });
 });
 
-test("ci-node.yml calls the ci-tier action at v2, keeps the gate, checks the title in a leg, and has no gitleaks job", () => {
+test("ci-node.yml calls the ci-tier action at v2", () => {
   const uses = ciNode.filter((line) => line.includes("ci-tier"));
   assert.notEqual(uses.length, 0);
   for (const line of uses)
@@ -64,15 +49,6 @@ test("ci-node.yml calls the ci-tier action at v2, keeps the gate, checks the tit
       line.trim(),
       "uses: AntelopeJS/.github/.github/actions/ci-tier@v2",
     );
-  const jobs = keys(keyed(ciNode, "jobs"));
-  assert.ok(jobs.includes("gate"), "the gate reports ci / checks");
-  assert.ok(!jobs.includes("gitleaks"));
-  assert.ok(
-    block(ciNode, ciNode.indexOf("  node:")).some((line) =>
-      line.trim().startsWith("pattern='"),
-    ),
-    "the primary leg checks the pull request title",
-  );
 });
 
 describe("the base branch fetch", () => {

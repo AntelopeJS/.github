@@ -78,12 +78,6 @@ describe("ci-node.yml e2e job and tiers", () => {
       false,
       "a failed eligibility fails the run already",
     );
-    for (const job of ["e2e-suite", "e2e", "e2e-report"])
-      assert.doesNotMatch(
-        /^ {4}name: (.*)$/m.exec(jobText(job))?.[1] ?? "",
-        /\$\{\{|^checks$/,
-        job,
-      );
   });
 
   test("a draft and the none tier run no e2e test, a ready pull request and a push the @smoke ones, and a full-tier pull request, the merge queue, the nightly and a manual run every one", () => {

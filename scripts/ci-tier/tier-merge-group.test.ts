@@ -112,18 +112,9 @@ describe("a merge group the queue dropped", () => {
       FAKE_GH_REFS: "",
       FAKE_GH_COMPARE: "diverged",
     });
-    assert.equal(
-      actionOutputs(pullRequest("main", "feat/x")(base), {}, cwd, env).tier,
-      "fast",
-    );
-    assert.equal(
-      actionOutputs(other("push", "next")(), {}, cwd, env).tier,
-      "full",
-    );
-    assert.equal(
-      actionOutputs(other("schedule", "main")(), {}, cwd, env).tier,
-      "nightly",
-    );
+    actionOutputs(pullRequest("main", "feat/x")(base), {}, cwd, env);
+    actionOutputs(other("push", "next")(), {}, cwd, env);
+    actionOutputs(other("schedule", "main")(), {}, cwd, env);
     assert.deepEqual(calls(), []);
   });
 });

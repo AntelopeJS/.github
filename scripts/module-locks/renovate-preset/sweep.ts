@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isObject, type Json } from "../ci-metrics/json.ts";
-import { moveOf, parsePull } from "./renovate-sweep.ts";
+import { isObject, type Json } from "../../ci-metrics/json.ts";
+import { moveOf, parsePull } from "../renovate-sweep.ts";
 import {
   applyPackageRules,
   checkAutoMerge,
   config,
   getPlatformPrOptions,
   getPrUpdatesTable,
-} from "./helpers/renovate-engine.ts";
-import { branchOf, github, renovateMerges } from "./helpers/renovate-github.ts";
+} from "../helpers/renovate-engine.ts";
+import {
+  branchOf,
+  github,
+  renovateMerges,
+} from "../helpers/renovate-github.ts";
 
 const MINUTE = 60 * 1000;
 /** dms#1374's head: Renovate armed GitHub's auto-merge at 23:36:51, and GitHub queued it once its checks were green. */

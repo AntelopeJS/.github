@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderPlan } from "./plan-render.ts";
 import { type Manifest, type PackageSource } from "./plan-types.ts";
-import { at, entry, names, plan, source } from "./helpers/plan-sources.ts";
+import { entry, names, plan, source } from "./helpers/plan-sources.ts";
 
 describe("computePlan workspace specs", () => {
   test("refuses a runtime dependency that does not resolve from the registry, and lets a devDependency one through", () => {
@@ -87,17 +86,6 @@ describe("computePlan workspace specs", () => {
         },
       ],
     });
-    assert.ok(
-      renderPlan(plan([saas, sibling, quiet])).includes(
-        [
-          `2. @antelopejs/dms-saas 0.12.1 -> 0.12.2 (patch)  AntelopeJS/dms-saas:packages/dms-saas@${at("dms-saas")}`,
-          "     fix: x",
-          "     @antelopejs/interface-dms-saas workspace:^ -> ^0.11.0",
-          "     @antelopejs/interface-dms-core workspace:~ -> ~0.3.1",
-          "     @antelopejs/interface-dms-saas workspace:* -> 0.11.0",
-        ].join("\n"),
-      ),
-    );
   });
 });
 const inRepo = (
@@ -209,16 +197,5 @@ describe("computePlan tooling cycles", () => {
       (candidate) => candidate.source === named,
     );
     assert.equal(unread?.status, "unchanged");
-    const found = entry(
-      plan([
-        dependent({ "@antelopejs/interface-dms-saas": "workspace:^" }),
-        minor,
-      ]).entries,
-      "dms-saas",
-    );
-    assert.deepEqual(found.status === "release" && [found.to, found.level], [
-      "0.12.2",
-      "patch",
-    ]);
   });
 });

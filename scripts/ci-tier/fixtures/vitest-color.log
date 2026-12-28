@@ -72,3 +72,10 @@
 [2m   Start at [22m 21:38:30
 [2m   Duration [22m 106ms[2m (import 31%, tests 29%, worker 24%, transform 16%, environment 1%)[22m
 
+
+
+::error file=/home/runner/work/example/example/test/broken.test.js,title=test/broken.test.js,line=2,column=1::Error: Cannot find module './missing.js' imported from /home/runner/work/example/example/test/broken.test.js%0A ❯ test/broken.test.js:2:1%0A%0A⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯%0ASerialized Error: { code: 'ERR_MODULE_NOT_FOUND' }%0A
+
+::error file=/home/runner/work/example/example/test/math.test.js,title=test/math.test.js > math > add > adds 1 and 2,line=4,column=46::AssertionError: expected 3 to be 4 // Object.is equality%0A%0A- Expected%0A+ Received%0A%0A- 4%0A+ 3%0A%0A ❯ test/math.test.js:4:46%0A%0A
+
+::error file=/home/runner/work/example/example/test/math.test.js,title=test/math.test.js > math > top level fails,line=7,column=43::AssertionError: expected 1 to be 2 // Object.is equality%0A%0A- Expected%0A+ Received%0A%0A- 2%0A+ 1%0A%0A ❯ test/math.test.js:7:43%0A%0A

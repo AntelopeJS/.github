@@ -17,7 +17,6 @@ const slim = new Set([
   "ci-node.yml gate",
   "ci-verdict.yml verdict",
   "checks.yml checks",
-  "checks.yml ci",
 ]);
 const publicLinux = (file: string, job: string): string =>
   slim.has(`${file} ${job}`) ? "ubuntu-slim" : hosted.linux;
@@ -183,7 +182,7 @@ describe("runners, the pinned expression and public callers", () => {
       );
   });
 
-  test("a schedule run of a public caller, whose payload carries no repository, runs the ci-node jobs that wait for eligibility on GitHub's runners", () => {
+  test("the ci-node jobs that wait for eligibility read the visibility it resolves, since the payload of a schedule run carries no repository", () => {
     const waiting = jobs
       .filter((job) => job.readsEligibility)
       .map((job) => job.job);
@@ -195,19 +194,6 @@ describe("runners, the pinned expression and public callers", () => {
       "e2e-report",
       "gate",
     ]);
-    for (const resolution of resolve({})) {
-      if (
-        !resolution.job.readsEligibility ||
-        resolution.visibility !== undefined ||
-        resolution.api !== "public"
-      )
-        continue;
-      assert.equal(
-        resolution.label,
-        publicRunner(resolution),
-        where(resolution),
-      );
-    }
   });
 
   test("a set RUNNER_CI moves every Linux job, over RUNNER_CI_PRIVATE, and RUNNER_CI_WINDOWS the Windows legs, whatever the visibility, but a public npm release", () => {

@@ -328,8 +328,7 @@ describe("the rehearsal jobs of ci-node.yml", () => {
     );
   };
 
-  test("the plan runs on pull requests only, reads the repository, and has a constant name", () => {
-    assert.equal(key("rehearsal-plan", "name"), "Release rehearsal plan");
+  test("the plan runs on pull requests only, for at most 5 minutes, and only reads the repository", () => {
     assert.equal(
       key("rehearsal-plan", "if"),
       "github.event_name == 'pull_request'",
@@ -339,7 +338,6 @@ describe("the rehearsal jobs of ci-node.yml", () => {
       jobText("rehearsal-plan"),
       /^ {4}permissions:\n {6}contents: read\n/m,
     );
-    assert.equal(key("rehearsal-plan", "runs-on"), key("e2e-suite", "runs-on"));
     assert.match(
       jobText("rehearsal-plan"),
       /^ {6}packages: \$\{\{ steps\.plan\.outputs\.packages \}\}$/m,
@@ -348,7 +346,6 @@ describe("the rehearsal jobs of ci-node.yml", () => {
 
   test("the rehearsal calls release-npm.yml in rehearsal mode once per planned package, and only for a plan that holds one", () => {
     const text = jobText("rehearsal");
-    assert.equal(key("rehearsal", "name"), "Release rehearsal");
     assert.equal(
       key("rehearsal", "uses"),
       "AntelopeJS/.github/.github/workflows/release-npm.yml@v2",

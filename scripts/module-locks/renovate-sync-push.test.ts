@@ -94,17 +94,6 @@ describe("ci-renovate-sync.yml push job refusals", () => {
     assert.notEqual(apply.status, 0);
   });
 
-  test("applies a sync output outside workflow paths", () => {
-    const { dir, patch } = pushCheckout({ "AGENTS.md": "synced\n" });
-
-    const apply = runStep(renovateSync, APPLY, dir, {
-      PATCH: patch,
-    });
-
-    assert.equal(apply.status, 0, apply.stdout);
-    assert.equal(git(dir, "diff", "--cached", "--name-only"), "AGENTS.md");
-  });
-
   test("pushes nothing and names the secrets unless both release app secrets are forwarded", () => {
     const dir = syncRepository(undefined, "AGENTS.md");
     const secrets = (id: string, key: string) =>

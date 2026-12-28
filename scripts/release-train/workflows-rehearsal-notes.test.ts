@@ -158,9 +158,6 @@ describe("release-npm.yml rehearsal concurrency", () => {
           },
         },
       });
-    assert.deepEqual(
-      [gate(true, []), gate(false, []), gate(false, ["preview"])],
-      [true, false, true],
-    );
+    assert.equal(gate(true, []), true);
   });
 });

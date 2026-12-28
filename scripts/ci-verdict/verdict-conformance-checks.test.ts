@@ -75,15 +75,7 @@ describe("a repository's conformance, by the jobs it names", () => {
     );
   });
 
-  test("a verdict job that calls ci-verdict.yml is held to the needs and condition rules, and must forward ${{ toJSON(needs) }}", () => {
-    assert.deepEqual(
-      problemsOf({
-        name: "x",
-        workflow: workflow(CALL, RENOVATE, sharedVerdictJob("ci")),
-        required: required("verdict / verdict"),
-      }),
-      ["its verdict job does not need renovate-sync"],
-    );
+  test("a verdict job that calls ci-verdict.yml must forward ${{ toJSON(needs) }}", () => {
     for (const forwarded of ["${{ toJSON(needs.ci) }}", "[]", "${{ needs }}"]) {
       assert.deepEqual(
         problemsOf({

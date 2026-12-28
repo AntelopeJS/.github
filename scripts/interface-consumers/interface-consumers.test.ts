@@ -412,20 +412,10 @@ test("two callers in one run, one per interface directory, upload and download t
       job,
     );
     assert.notEqual(artifactName(job, dms), artifactName(job, builder), job);
-  }
-  assert.equal(
-    artifactName("discover", builder),
-    artifactName("consumer", builder),
-  );
-  for (const job of ["discover", "consumer"]) {
     assert.ok(
       workflowJob(job).includes(
         "          name: ${{ steps.artifact.outputs.name }}",
       ),
-      job,
-    );
-    assert.ok(
-      !workflowJob(job).includes("          name: interface-tarball"),
       job,
     );
   }

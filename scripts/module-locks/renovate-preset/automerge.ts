@@ -4,8 +4,8 @@ import {
   getPlatformPrOptions,
   rules,
   testStack,
-} from "./helpers/renovate-engine.ts";
-import { branchOf, renovateMerges } from "./helpers/renovate-github.ts";
+} from "../helpers/renovate-engine.ts";
+import { branchOf, renovateMerges } from "../helpers/renovate-github.ts";
 
 async function automerges(
   repository: string,

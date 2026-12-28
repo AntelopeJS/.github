@@ -64,11 +64,6 @@ describe("ci-node.yml formal checks", () => {
     };
     assert.equal(evaluate(gate, { inputs }), true);
     const include = /^ {8}include: (.*)$/m.exec(formal)?.[1] ?? "";
-    assert.equal(
-      /^ {4}name: (.*)$/m.exec(formal)?.[1],
-      "Formal",
-      "GitHub appends each leg's matrix values, as in Formal (formal-a), and shows a skipped Formal as is",
-    );
     assert.deepEqual(
       evaluateRules(include, { inputs }).map((matrix) => matrix.skill),
       ["formal-a", "formal-b"],

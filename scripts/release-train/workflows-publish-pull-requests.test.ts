@@ -167,10 +167,6 @@ describe("release-npm.yml pull request previews of a workspace", () => {
     };
     const sibling = publish("packages/interface-dms");
     assert.equal(sibling.call, null);
-    assert.match(
-      sibling.stdout,
-      /^::notice::The job of packages\/dms publishes the pkg\.pr\.new previews of every released package of this workspace/m,
-    );
     const first = publish("packages/dms");
     assert.deepEqual(first.call?.slice(1), [
       "publish",

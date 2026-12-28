@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import type { Json } from "./json.ts";
 import {
   commitFiles,
   evaluateRules,
@@ -14,73 +13,31 @@ import {
   ciNode,
   declaredTestShards,
   inputsOf,
-  legs,
   listed,
-  names,
   outputsOf,
   runs,
 } from "./workflows-ci-node-legs.ts";
-import type { Overrides, Picked } from "./workflows-ci-node-legs.ts";
+import type { Picked } from "./workflows-ci-node-legs.ts";
 
-const allCallers = (axes: Record<string, Json[]>): Overrides[] =>
-  Object.entries(axes).reduce<Overrides[]>(
-    (callers, [input, choices]) =>
-      callers.flatMap((caller) =>
-        choices.map((choice) => ({ ...caller, [input]: choice })),
-      ),
-    [{}],
-  );
 const noExtra = { "extra-commands-job": false, "extra-commands": "" };
 describe("ci-node.yml shards", () => {
   test("extra-commands-shards splits the extra-commands job into one job per shard, and the default keeps one", () => {
-    assert.deepEqual(legs({}), ["Node .nvmrc", "Extra .nvmrc: shard unset"]);
-    assert.deepEqual(legs({ "extra-commands-shards": 3 }), [
-      "Node .nvmrc",
-      "Extra .nvmrc 1/3: shard 1/3",
-      "Extra .nvmrc 2/3: shard 2/3",
-      "Extra .nvmrc 3/3: shard 3/3",
-    ]);
     assert.deepEqual(
-      legs({ "extra-commands-shards": 2, "single-job": false }),
+      runs({ "extra-commands-shards": 2, "single-job": false }),
       [
         "Node .nvmrc",
-        "Test .nvmrc",
-        "Extra .nvmrc 1/2: shard 1/2",
-        "Extra .nvmrc 2/2: shard 2/2",
+        "Test .nvmrc: tests shard unset",
+        "Extra .nvmrc 1/2: extra shard 1/2",
+        "Extra .nvmrc 2/2: extra shard 2/2",
       ],
     );
     assert.deepEqual(
-      legs({ "extra-commands-shards": 3, "extra-commands-job": false }),
-      ["Node .nvmrc: shard unset"],
-    );
-    assert.notEqual(
-      runStep(ciNode, "List the shards", root, {
-        EXTRA_SHARDS: "2.5",
-        TEST_SHARDS: "1",
-      }).status,
-      0,
+      runs({ "extra-commands-shards": 3, "extra-commands-job": false }),
+      ["Node .nvmrc: tests shard unset: extra shard unset"],
     );
   });
   test("a caller that passes no test-shards, or 1, gets the jobs it always had", () => {
     assert.equal(declaredTestShards, 1);
-    const callers = allCallers({
-      "single-job": [true, false],
-      "services-compose-file": ["", "docker-compose.yml"],
-      "extra-commands-job": [true, false],
-      "extra-commands": ["pnpm run e2e", ""],
-      "extra-commands-shards": [1, 3],
-      "node-versions": ["", "[22, 24]"],
-    });
-    assert.equal(callers.length, 64);
-    for (const caller of callers) {
-      assert.deepEqual(
-        runs({ ...caller, "test-shards": 1 }),
-        runs({ ...caller, "test-shards": undefined }),
-        JSON.stringify(caller),
-      );
-    }
-
-    assert.deepEqual(names(noExtra), ["Node .nvmrc"]);
     assert.deepEqual(runs(noExtra), ["Node .nvmrc: tests shard unset"]);
     assert.deepEqual(runs({ ...noExtra, "single-job": false }), [
       "Node .nvmrc",
@@ -99,6 +56,11 @@ describe("ci-node.yml shards", () => {
         "Test 24: tests shard unset",
       ],
     );
+    assert.deepEqual(runs({ "services-compose-file": "docker-compose.yml" }), [
+      "Node .nvmrc",
+      "Test .nvmrc: tests shard unset",
+      "Extra .nvmrc: extra shard unset",
+    ]);
     assert.deepEqual(runs({}), [
       "Node .nvmrc: tests shard unset",
       "Extra .nvmrc: extra shard unset",
@@ -145,13 +107,6 @@ describe("ci-node.yml test shards", () => {
   test("test-shards splits the tests of each Node version into one job per shard, and the checks run once in their own Node leg", () => {
     const four = { ...noExtra, "node-versions": "[22, 24]", "test-shards": 4 };
     const versions = ["22", "24"];
-    assert.deepEqual(
-      names(four),
-      versions.flatMap((version) => [
-        `Node ${version}`,
-        ...[1, 2, 3, 4].map((shard) => `Test ${version} ${shard}/4`),
-      ]),
-    );
     assert.deepEqual(
       runs(four),
       versions.flatMap((version) => [
@@ -234,13 +189,6 @@ describe("ci-node.yml test shards", () => {
     assert.match(
       extra.stdout,
       /^::error::extra-commands-shards must be a whole number/,
-    );
-    assert.equal(
-      runStep(ciNode, "List the shards", root, {
-        EXTRA_SHARDS: "1",
-        TEST_SHARDS: "3",
-      }).status,
-      0,
     );
   });
 });

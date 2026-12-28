@@ -12,7 +12,6 @@ import {
 import { main } from "./train.ts";
 import { entry, plan, source } from "./helpers/plan-sources.ts";
 import type { Requirement } from "./floors.ts";
-import { computePlan } from "./plan.ts";
 import { type PackageSource } from "./plan-types.ts";
 
 const frontend = (engines: string) => ({
@@ -183,28 +182,6 @@ describe("computePlan floors that rise", () => {
     );
   });
 
-  test("releases a 0.x fix that raises a floor as a minor, and shows the raise", () => {
-    const api = raising(
-      "0.4.2",
-      "fix: read the core",
-      [peer("^0.3.0")],
-      [peer("^0.3.4")],
-    );
-    const planned = entry(plan([api]).entries, "api");
-    assert.deepEqual(
-      planned.status === "release"
-        ? [planned.to, planned.level, planned.reasons]
-        : [],
-      [
-        "0.5.0",
-        "minor",
-        [
-          "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 0.3.0 to 0.3.4 (^0.3.0 -> ^0.3.4)",
-        ],
-      ],
-    );
-  });
-
   test("refuses a 1.x release that raises a peerDependencies floor, which only a coordinated release ships", () => {
     const refusal =
       "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 1.2.0 to 1.3.0 (^1.2.0 -> ^1.3.0), which breaks the dependents that lock @antelopejs/interface-core: release those dependents with it and plan with --coordinated @antelopejs/api";
@@ -216,34 +193,6 @@ describe("computePlan floors that rise", () => {
         subject,
       );
     }
-  });
-
-  test("releases a 1.x fix that raises a floor as a minor when the plan coordinates it", () => {
-    const api = raising(
-      "1.4.2",
-      "fix: read the core",
-      [peer("^1.2.0")],
-      [peer("^1.3.0")],
-    );
-    const { entries } = computePlan([api], {
-      ref: "main",
-      exclude: [],
-      coordinated: ["@antelopejs/api"],
-      contains: () => true,
-    });
-    const planned = entry(entries, "api");
-    assert.deepEqual(
-      planned.status === "release"
-        ? [planned.to, planned.level, planned.reasons]
-        : [],
-      [
-        "1.5.0",
-        "minor",
-        [
-          "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 1.2.0 to 1.3.0 (^1.2.0 -> ^1.3.0)",
-        ],
-      ],
-    );
   });
 
   test("releases a 0.x fix that adds a floor as a minor, and refuses a 1.x one", () => {

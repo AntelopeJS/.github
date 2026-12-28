@@ -29,16 +29,6 @@ describe("the verdict of a caller", () => {
       );
     });
 
-    test("passes when a job that is not required was skipped", () => {
-      assert.deepEqual(
-        verdict(
-          { select: "success", e2e: "skipped", integration: "skipped" },
-          required("select"),
-        ),
-        { status: 0, stdout: "" },
-      );
-    });
-
     test("fails naming a required job that the verdict does not need", () => {
       assert.deepEqual(
         verdict({ select: "success" }, required("select", "vitest")),

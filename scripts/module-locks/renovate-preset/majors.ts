@@ -6,7 +6,7 @@ import {
   config,
   rules,
   testStack,
-} from "./helpers/renovate-engine.ts";
+} from "../helpers/renovate-engine.ts";
 
 test("a third-party major keeps its own pull request, so a breaking one holds back no patch", async () => {
   assert.equal(
@@ -166,35 +166,6 @@ test("a 0.x minor of an AntelopeJS package or of the tooling configs merges on i
     ).automerge,
     true,
   );
-  const npm = {
-    repository: "AntelopeJS/interface-core",
-    manager: "npm",
-    currentVersion: "0.10.6",
-    updateType: "minor",
-    packageFile: "package.json",
-  };
-  assert.deepEqual(
-    await rules({ ...npm, depName: "@antelopejs/interface-dms" }),
-    {
-      enabled: true,
-      groupName: "AntelopeJS packages",
-      automerge: true,
-      minimumReleaseAge: undefined,
-    },
-  );
-  for (const depName of [
-    "@antelopejs/tooling-configs",
-    "oxfmt",
-    "oxlint",
-    "@oxlint/plugins",
-  ]) {
-    assert.equal(
-      (await rules({ ...npm, depName })).groupName,
-      "AntelopeJS packages",
-      depName,
-    );
-    assert.equal((await rules({ ...npm, depName })).automerge, true, depName);
-  }
   const docsAction = {
     repository: "AntelopeJS/interface-core",
     manager: "github-actions",

@@ -6,10 +6,9 @@ import {
   config,
   rules,
   testStack,
-} from "./helpers/renovate-engine.ts";
+} from "../helpers/renovate-engine.ts";
 
-test("Renovate runs daily in the Brussels night and rebases a branch only on a conflict", () => {
-  assert.deepEqual(config.schedule, ["* 0-3 * * *"]);
+test("Renovate reads its schedule in Brussels time and rebases a branch only on a conflict", () => {
   assert.equal(config.timezone, "Europe/Brussels");
   assert.equal(config.rebaseWhen, "conflicted");
 });

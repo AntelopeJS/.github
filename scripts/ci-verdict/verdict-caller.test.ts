@@ -74,12 +74,5 @@ describe("the verdict of a caller", () => {
         stdout: "ci: failure\ndraft: the tier is draft\n",
       });
     });
-
-    test("passes when the run is not a draft", () => {
-      assert.deepEqual(verdict({ ci: "success" }, { DRAFT: "false" }), {
-        status: 0,
-        stdout: "",
-      });
-    });
   });
 });

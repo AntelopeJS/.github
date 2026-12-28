@@ -42,7 +42,7 @@
       -1
       +2
       
-      at Context.<anonymous> (file:///home/runner/work/example/example/m2/b.test.js:4:37)
+      at Context.<anonymous> (file:///home/runner/work/example/example/m2/b.test.mjs:4:37)
       at process.processImmediate (node:internal/timers:574:21)
 
   2) second
@@ -54,7 +54,7 @@
       -1
       +2
       
-      at Context.<anonymous> (file:///home/runner/work/example/example/m2/b.test.js:5:75)
+      at Context.<anonymous> (file:///home/runner/work/example/example/m2/b.test.mjs:5:75)
       at process.processImmediate (node:internal/timers:574:21)
 
 
