@@ -102,7 +102,7 @@ jobs:
           fi
 
           {
-            echo "Syncs \`demo/\` with [${SOURCE}@${SOURCE_SHA:0:7}](https://github.com/${SOURCE}/commit/${SOURCE_SHA}): the output of \`scripts/sync-demo.sh\`, which the \`demo-drift\` job of \`ci.yml\` compares with \`demo/\`."
+            echo "Syncs \`demo/\` with [${SOURCE}@${SOURCE_SHA:0:7}](https://github.com/${SOURCE}/commit/${SOURCE_SHA}): the output of \`scripts/sync-demo.sh\`, which \`pnpm demo:check\` compares with \`demo/\` in \`ci.yml\`."
             if [ -s "$out/ranges.md" ]; then
               echo
               echo "The synced \`demo/frontend-vue/package.json\` declares these packages at a higher version than the template's own manifests did, so the sync raised them there too: the workspace keeps one range per package, as \`dependency:one-range\` requires. Check each one before you merge:"

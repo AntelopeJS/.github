@@ -630,7 +630,8 @@ package is not at its root also declares an optional `package-directory` input
 in `workflow_dispatch`, because the release train passes it, and forwards it
 with `package-directory: ${{ inputs.package-directory || 'packages/my-package' }}`.
 A repository with several packages has one job per package, which forwards its
-own directory and runs on a push or on a dispatch that names it, as in
+own directory and runs on a pull request, on a dispatch that names it and on a
+preview dispatch that names no package, as in
 [pnpm workspaces](#pnpm-workspaces).
 
 Callers use `@v2`. `v1` keeps the previous interface.
@@ -850,8 +851,8 @@ It accepts these optional inputs:
 
 It declares one optional secret, `NOTION_TOKEN`, which is deprecated and
 ignored. The workflow no longer writes to Notion. The secret stays declared
-because callers still pass it and a reusable workflow rejects a secret it does
-not declare.
+because a reusable workflow rejects a secret it does not declare, so a caller
+that passes it keeps working. No caller of the organization does.
 
 The `gate` job, named `checks`, is the one reporting job of the run, the check
 `ci / checks` that every ruleset requires and the result the merge queue waits
@@ -973,7 +974,7 @@ one did. It keeps the docs check, Vale and gitleaks under
 It does not run what needs a pull request or a runner of its own: the pull
 request title, the formal checks, the E2E suite, `Stress`, the Windows legs, and
 the jobs a caller's `ci.yml` declares beside `ci-node.yml`, such as
-template-dms-adonis's `demo-drift`. The docs gate needs Linux or Windows, as
+`interface-consumers`. The docs gate needs Linux or Windows, as
 Vale's installer does.
 
 `ci-node.yml` runs the `docs` and `skills` gates through the
@@ -1293,9 +1294,10 @@ name: ci
 on:
   push:
     branches:
-      - next
+      - main
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -1323,9 +1325,17 @@ jobs:
     secrets:
       RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+  verdict:
+    needs: [ci, renovate-sync]
+    if: ${{ !cancelled() }}
+    permissions: {}
+    uses: AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2
+    with:
+      needs: ${{ toJSON(needs) }}
+      required: '["ci"]'
 ```
 
-A sync failure then shows on `renovate-sync / Renovate sync` rather than on
+The [verdict](#the-verdict-of-a-caller) needs both jobs, so the merge queue waits for the two. A sync failure then shows on `renovate-sync / Renovate sync` rather than on
 `ci / checks`. The bump stays gated: `pnpm run checks` runs `sync:check`, so a
 head whose sync output was not applied fails `ci / checks`.
 
@@ -1567,8 +1577,9 @@ Every repository's `renovate.json` extends `renovate.json5`:
 
 The preset:
 
-- runs daily before 4:00 in Europe/Brussels, and rebases a branch only when it
-  conflicts, since the merge queue tests the merged result;
+- runs before 4:00 in Europe/Brussels: on Mondays for a third-party npm patch or
+  minor, on the first of the month for a third-party major, and daily for every
+  other update. It rebases a branch only when it conflicts, since the merge queue tests the merged result;
 - opens no Dependency Dashboard issue;
 - writes conventional commit titles, such as `chore(deps): update ...`, in every
   repository, whatever its earlier commits look like;
@@ -1594,9 +1605,11 @@ The preset:
   tag beside the pinned commit, such as `# v7`, names another commit. Compare the
   two commits upstream before you merge it;
 - bumps every `@antelopejs` package of a repository, `@antelopejs/tooling-configs`
-  with the `oxfmt`, `oxlint` and `@oxlint/plugins` it pins and its docs action
-  included, in one `AntelopeJS packages` pull request, majors included, since
-  the interface resolver couples core, the modules and the interfaces they
+  with the `@oxlint/plugins` it pins and its docs action
+  included, in one `AntelopeJS packages` pull request, majors included. In a
+  consumer the [Renovate sync](#renovate-sync) moves `oxfmt` and `oxlint` in that
+  pull request, and Renovate bumps them in tooling-configs alone. These packages share one
+  pull request since the interface resolver couples core, the modules and the interfaces they
   declare, and since two pull requests would both edit `pnpm-lock.yaml` and
   the second one queued would fail its merge group on the lockfile merge. It
   reads the module versions that `antelope.config.ts`, `antelope.test.ts`,
@@ -1853,8 +1866,8 @@ line or in the 10 seconds after it, and when 25 minutes pass without it.
 
 ## Template demo sync
 
-template-dms-adonis keeps a copy of template-dms-demo in `demo/`, and the
-`demo-drift` job of its `ci.yml` fails while that copy differs from
+template-dms-adonis keeps a copy of template-dms-demo in `demo/`, and
+`pnpm demo:check`, which its `ci.yml` runs in `extra-commands`, fails while that copy differs from
 template-dms-demo's `main`. `template-demo-sync.yml` runs every hour, at minute
 47, in this repository and on demand by `workflow_dispatch`, and keeps one pull
 request open on template-dms-adonis while they differ:
@@ -1865,7 +1878,7 @@ request open on template-dms-adonis while they differ:
    `demo/frontend-vue/package.json` can declare a package at a higher version
    than the template's own `package.json` and `demo/package.json`, which its
    `dependency:one-range` check refuses, so
-   [`scripts/module-locks/demo-sync-ranges-main.ts`](scripts/module-locks/demo-sync-ranges.ts)
+   [`scripts/module-locks/demo-sync-ranges-main.ts`](scripts/module-locks/demo-sync-ranges-main.ts)
    raises those ranges to the synced ones, and never lowers one. When a
    manifest moved, `pnpm install --lockfile-only` updates the root
    `pnpm-lock.yaml`. The job holds no write token.
@@ -1950,12 +1963,13 @@ releasing a package below `packages/` needs no extra input. This is the job
 ```yaml
 jobs:
   release-packages-dms-automation:
-    if: github.event_name != 'workflow_dispatch' || inputs.package-directory == 'packages/dms-automation'
+    if: github.event_name != 'workflow_dispatch' || inputs.package-directory == 'packages/dms-automation' || inputs.preview == true && inputs.package-directory == ''
     uses: AntelopeJS/.github/.github/workflows/release-npm-public.yml@v2
     with:
       release-version: ${{ inputs.release-version }}
       release-commit: ${{ inputs.release-commit }}
       dependency-ranges: ${{ inputs.dependency-ranges }}
+      preview: ${{ inputs.preview == true }}
       package-directory: packages/dms-automation
     secrets:
       RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}

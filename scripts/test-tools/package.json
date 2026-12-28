@@ -1,7 +1,7 @@
 {
   "name": "antelopejs-github-test-tools",
   "private": true,
-  "description": "The tool versions the *-checks.yml workflows install by hand, which the test suites drive: pnpm 10, release-it 19 and Renovate 44 with json5.",
+  "description": "The tools the test suites drive: pnpm 10, release-it 19 and Renovate 44 with json5. ci-tier-checks.yml installs the same pnpm by hand.",
   "devDependencies": {
     "json5": "2.2.3",
     "pnpm": "10.20.0",
