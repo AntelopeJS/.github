@@ -210,7 +210,8 @@ Repositories call the reusable workflows of this repository,
 
 Repositories call the shared workflows at the `v2` tag. `move-v2.yml` moves it
 to each merge on `main` that changes `.github/workflows/**`,
-`.github/actions/**`, `scripts/ci-gates/**` or `scripts/interface-consumers/**`,
+`.github/actions/**`, `scripts/ci-gates/**`, `scripts/interface-consumers/**` or
+`scripts/ci-metrics/json.ts`,
 once the `checks` check run of that commit succeeded. A merge through the queue
 has that run, so a change reaches every caller as soon as it merges.
 

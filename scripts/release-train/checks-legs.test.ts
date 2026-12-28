@@ -4,6 +4,13 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 import { workflowText } from "./workflows-helpers.ts";
 
+test("a leg of Checks lints every workflow, the ones no caller runs included", () => {
+  assert.match(
+    workflowText("release-train-checks.yml"),
+    /^ *"\$RUNNER_TEMP\/actionlint" \.github\/workflows\/\*\.yml$/m,
+  );
+});
+
 test("every scripts folder that holds a suite has a leg of Checks that runs it", () => {
   const files = globSync("*/*.test.ts", {
     cwd: new URL("../", import.meta.url),
@@ -23,4 +30,19 @@ test("every scripts folder that holds a suite has a leg of Checks that runs it",
       `${leg} runs the suite of ${folder}`,
     );
   }
+});
+
+test("every action a workflow pins to a commit names its version, without which Renovate skips the pin", () => {
+  const files = globSync("*.yml", {
+    cwd: new URL("../../.github/workflows/", import.meta.url),
+  });
+  assert.ok(files.includes("release-npm.yml"));
+  assert.deepEqual(
+    files.flatMap((file) =>
+      [
+        ...workflowText(file).matchAll(/uses: \S+@[0-9a-f]{40}(?! # v\d).*$/gm),
+      ].map(([line]) => `${file}: ${line}`),
+    ),
+    [],
+  );
 });
