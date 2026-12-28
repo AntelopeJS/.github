@@ -4,8 +4,8 @@ import { jobsOf, problemsOf, verdictOf } from "./verdict.ts";
 import {
   CALL,
   RENOVATE,
+  documentedCallers,
   legacy,
-  readmeExample,
   required,
   sharedVerdictJob,
   verdictJob,
@@ -115,10 +115,19 @@ describe("a repository's conformance, by the jobs it names", () => {
     );
   });
 
-  test("the caller example of the README conforms", () => {
-    assert.deepEqual(verdictOf(jobsOf(readmeExample())), {
-      check: "verdict / verdict",
-      problems: [],
-    });
+  test("each caller example of the README and CONTRIBUTING.md conforms, and runs in the merge queue of main", () => {
+    const callers = documentedCallers();
+    assert.ok(callers.length >= 3);
+    for (const caller of callers) {
+      assert.deepEqual(verdictOf(jobsOf(caller)), {
+        check: "verdict / verdict",
+        problems: [],
+      });
+      assert.match(caller, /^ {2}merge_group:$/m);
+      assert.match(
+        caller,
+        /^ {2}push:\n {4}branches:(?: \[main\]|\n {6}- main)$/m,
+      );
+    }
   });
 });

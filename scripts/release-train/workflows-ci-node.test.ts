@@ -168,3 +168,20 @@ test("the README caller example is the starter workflow", () => {
     ),
   );
 });
+
+test("the README job of a repository with several packages runs on a dispatch that names its package, and on a preview dispatch that names none", () => {
+  const readme = readText(new URL("../../README.md", import.meta.url));
+  const section = readme.slice(readme.indexOf("\n## pnpm workspaces\n"));
+  const example = /```yaml\n([\s\S]*?)```/.exec(section)?.[1] ?? "";
+  const condition = /^ {4}if: (.*)$/m.exec(example)?.[1] ?? "";
+  const runs = (directory: string, preview: boolean) =>
+    evaluate(condition, {
+      github: { event_name: "workflow_dispatch" },
+      inputs: { "package-directory": directory, preview },
+    });
+  assert.equal(runs("packages/dms-automation", false), true);
+  assert.equal(runs("", true), true);
+  assert.equal(runs("packages/other", true), false);
+  assert.equal(runs("", false), false);
+  assert.match(example, /^ {6}preview: \$\{\{ inputs\.preview == true \}\}$/m);
+});
