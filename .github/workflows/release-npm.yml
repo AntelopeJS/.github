@@ -239,6 +239,7 @@ jobs:
         id: workspace
         env:
           PACKAGE_DIRECTORY: ${{ inputs.package-directory }}
+          LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
           node <<'NODE'
           const fs = require('node:fs')
@@ -278,7 +279,9 @@ jobs:
             if (current === root) break
           }
           const install = workspaces.findLast(includes) ?? workspaces[0] ?? directory
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `install-directory=${path.relative(root, install) || '.'}\n`)
+          const installed = path.join(install, 'pnpm-lock.yaml')
+          const lockfile = fs.existsSync(installed) ? path.relative(root, installed) : process.env.LOCKFILE
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `install-directory=${path.relative(root, install) || '.'}\nlockfile=${lockfile}\n`)
           NODE
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -653,7 +656,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: ${{ steps.lockfile.outputs.path }}
+          cache-dependency-path: ${{ steps.workspace.outputs.lockfile }}
 
       - name: Install dependencies
         if: steps.version.outputs.version != '' || steps.mode.outputs.mode == 'repin'
