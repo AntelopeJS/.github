@@ -1352,8 +1352,10 @@ organization whose manifests, at any depth, declare the interface in a
 dependency field. The interface's own repository is never one. Each consumer
 then gets a `consumer (<repository>)` job, which clones its default branch,
 points every resolution of the interface at the packed tarball through the
-`overrides` of its `pnpm-workspace.yaml`, installs, runs `checks:prepare` and
-`build` when it has them, and runs `typecheck`. A consumer that fails fails the
+`overrides` of its `pnpm-workspace.yaml`, and through the `pnpm.overrides` of its
+root `package.json` when it has some, since pnpm 10 then reads those alone. It
+installs and runs `checks:prepare`, `build` and `typecheck`, each when it has
+it. A consumer that fails fails the
 call, unless the same commit of its default branch fails without the tarball
 too: such a consumer is already red, and the job warns
 `<repository> is already red` and succeeds.

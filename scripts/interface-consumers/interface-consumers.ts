@@ -115,27 +115,54 @@ async function dependsOn(
   return false;
 }
 
-/** The package an indented `<key>:` line selects, such as `b` for `a>b@^1`, or `undefined` for any other line. */
-function selectedPackage(line: string): string | undefined {
-  const key = /^\s+["']?([^"'\s:]+)["']?\s*:/.exec(line)?.[1];
+/** The package the key of an override selects, such as `b` for `a>b@^1`. */
+function selectedPackage(key: string | undefined): string | undefined {
   const selector = key?.split(">").at(-1);
   return selector?.match(/^(@[^@/]+\/)?[^@]+/)?.[0];
 }
 
+/** The key of an indented `<key>:` line, or `undefined` for any other line. */
+const keyOf = (line: string): string | undefined =>
+  /^\s+["']?([^"'\s:]+)["']?\s*:/.exec(line)?.[1];
+
+/** Gives the package the same override in the `pnpm.overrides` of the root `package.json`, when it has some: pnpm 10 then reads those alone. */
+function overrideInManifest(
+  checkout: string,
+  packageName: string,
+  specifier: string,
+): void {
+  const manifestFile = path.join(checkout, "package.json");
+  const manifest = parseJson(fs.readFileSync(manifestFile, "utf8"));
+  if (!isObject(manifest) || !isObject(manifest.pnpm)) return;
+  const { overrides } = manifest.pnpm;
+  if (!isObject(overrides)) return;
+  const others = Object.entries(overrides).filter(
+    ([key]) => selectedPackage(key) !== packageName,
+  );
+  manifest.pnpm.overrides = {
+    ...Object.fromEntries(others),
+    [packageName]: specifier,
+  };
+  fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 /**
  * Points every resolution of the package in the checkout at the tarball, through the `overrides` of its
- * `pnpm-workspace.yaml`: one entry for the package replaces the overrides the checkout already gives it.
+ * `pnpm-workspace.yaml` and of its root `package.json`: one entry for the package replaces the overrides the
+ * checkout already gives it.
  */
 function overrideWithTarball(
   checkout: string,
   packageName: string,
   tarball: string,
 ): void {
+  const specifier = `file:${tarball}`;
+  overrideInManifest(checkout, packageName, specifier);
   const workspaceFile = path.join(checkout, "pnpm-workspace.yaml");
   const workspace = fs.existsSync(workspaceFile)
     ? fs.readFileSync(workspaceFile, "utf8")
     : "";
-  const entry = `${JSON.stringify(packageName)}: ${JSON.stringify(`file:${tarball}`)}`;
+  const entry = `${JSON.stringify(packageName)}: ${JSON.stringify(specifier)}`;
   const lines = workspace.split("\n");
   const start = lines.findIndex((line) => /^overrides:\s*$/.test(line));
   if (start === -1) {
@@ -154,18 +181,18 @@ function overrideWithTarball(
   while (end < lines.length && /^(\s|$)/.test(lines[end])) end += 1;
   const others = lines
     .slice(start + 1, end)
-    .filter((line) => selectedPackage(line) !== packageName);
+    .filter((line) => selectedPackage(keyOf(line)) !== packageName);
   const indent = /^(\s+)\S/.exec(lines[start + 1] ?? "")?.[1] ?? "  ";
   lines.splice(start + 1, end - start - 1, `${indent}${entry}`, ...others);
   fs.writeFileSync(workspaceFile, lines.join("\n"));
 }
 
-/** Installs the checkout, prepares it as `ci-node.yml` does and runs its `build` script, when it has one, and its `typecheck` script. */
+/** Installs the checkout, prepares it as `ci-node.yml` does and runs its `build` and `typecheck` scripts, when it has them. */
 async function buildAndTypecheck(checkout: string): Promise<void> {
   await run("pnpm", ["install", "--no-frozen-lockfile"], checkout);
   await run("pnpm", ["run", "--if-present", "checks:prepare"], checkout);
   await run("pnpm", ["run", "--if-present", "build"], checkout);
-  await run("pnpm", ["run", "typecheck"], checkout);
+  await run("pnpm", ["run", "--if-present", "typecheck"], checkout);
 }
 
 /**

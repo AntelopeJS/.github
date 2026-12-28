@@ -117,6 +117,7 @@ export function workflowJob(job: string): string[] {
 
 /** Runs the artifact naming step of the job for a caller's interface directory and returns the artifact name. */
 export function artifactName(job: string, directory: string): string {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "artifact-"));
   const result = spawnSync(
     "bash",
     [
@@ -131,14 +132,12 @@ export function artifactName(job: string, directory: string): string {
       env: {
         ...process.env,
         DIRECTORY: directory,
-        GITHUB_OUTPUT: path.join(
-          fs.mkdtempSync(path.join(os.tmpdir(), "artifact-")),
-          "out",
-        ),
+        GITHUB_OUTPUT: path.join(temp, "out"),
       },
       encoding: "utf8",
     },
   );
+  fs.rmSync(temp, { recursive: true, force: true });
   if (result.status !== 0)
     throw new Error(
       `the artifact step failed on ${directory}: ${result.stderr}`,
