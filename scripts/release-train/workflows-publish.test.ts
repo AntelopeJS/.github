@@ -163,7 +163,7 @@ describe("release-npm.yml hooks and builds", () => {
     }
     assert.equal(git(directory, "status", "--porcelain"), "");
   });
-  test("Build the interface packages builds each workspace interface package that has a build script, and only in a stable run", () => {
+  test("Build the interface packages builds each workspace interface package that has a build script, and only in a stable run or a rehearsal", () => {
     const { directory } = repository("release-interface-build", {
       "package.json": JSON.stringify({ name: "workspace", private: true }),
       "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
@@ -200,12 +200,10 @@ describe("release-npm.yml hooks and builds", () => {
       )?.[1] ?? "";
     const runs = (mode: string): Evaluated =>
       evaluate(condition, { steps: { mode: { outputs: { mode } } } });
-    assert.deepEqual(["stable", "repin", "preview", "pull-request"].map(runs), [
-      true,
-      false,
-      false,
-      false,
-    ]);
+    assert.deepEqual(
+      ["stable", "rehearsal", "repin", "preview", "pull-request"].map(runs),
+      [true, true, false, false, false],
+    );
   });
   test("Publish preview publishes the packed package, with each workspace: spec resolved and the commit as gitHead", () => {
     const { directory, sha } = repository(`release-monorepo`, {
