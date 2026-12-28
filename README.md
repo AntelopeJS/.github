@@ -156,7 +156,8 @@ reads it as every directory under it that holds a `package.json` beside a
 `.release-it.json`, such as `packages/dms-saas` and
 `packages/interface-dms-saas` for `AntelopeJS/dms-saas`. The train clones
 each `owner/repo` into `~/.cache/antelopejs-release-train` with blobs on demand
-and fetches it again on the next run. It reads a local checkout as it is.
+and fetches it again on the next run, its deleted tags included. It reads a
+local checkout as it is, from a path to its top folder.
 
 `plan` prints the release plan and changes nothing. It reads each package at
 the head of its default branch, `main`, which holds every stable tag. Neither
@@ -201,7 +202,8 @@ request was merged, the plan lists the default branch's commits. When
 release a breaking cycle as a patch. The plan then decides each package in
 dependency order.
 
-- A commit with `!` or a `BREAKING CHANGE:` footer asks for a minor release.
+- A commit with `!` or a `BREAKING CHANGE:` footer asks for a minor release,
+  the footer under any subject.
   `feat`, `fix`, `perf`, `refactor`, `types` and `revert` ask for a patch.
   Tooling types (`build`, `ci`, `chore`, `test`, `docs`, `style`) and other
   types ask for nothing. The level is the highest one over the default

@@ -7,13 +7,7 @@ import {
   type Manifest,
 } from "./plan-types.ts";
 import { isPreviewSpec, parseVersion } from "./version.ts";
-import {
-  isJsonObject,
-  isString,
-  parseJson,
-  readJson,
-  type Json,
-} from "./json.ts";
+import { isJsonObject, isString, parseJson, readJson } from "./json.ts";
 import { exec, type System } from "./system.ts";
 
 export const configBlockPattern = /\{[^{}]*\}/g;
@@ -142,14 +136,9 @@ export function packedVersion(
     ]).trim() === ""
   )
     return [];
-  let value: Json;
-  try {
-    value = readJson(
-      exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]),
-    );
-  } catch {
-    return [];
-  }
+  const value = parseJson(
+    exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]),
+  );
   if (
     !isJsonObject(value) ||
     !isString(value.name) ||

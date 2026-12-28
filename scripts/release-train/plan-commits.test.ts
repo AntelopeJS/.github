@@ -20,6 +20,10 @@ describe("commitLevel", () => {
       commitLevel("refactor: x", "BREAKING-CHANGE: renamed"),
       "minor",
     );
+    assert.equal(
+      commitLevel("Drop the old API", "BREAKING CHANGE: use the new one"),
+      "minor",
+    );
     for (const type of ["feat", "fix", "perf", "refactor", "types", "revert"]) {
       assert.equal(commitLevel(`${type}(scope): x`, ""), "patch", type);
     }

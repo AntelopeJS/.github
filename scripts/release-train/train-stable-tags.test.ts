@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   commit,
+  dms,
   fakeSystem,
   git,
   manifest,
@@ -109,6 +110,51 @@ describe("plan workspace roots", () => {
         "     fix(skills): read the tag",
         "",
       ].join("\n"),
+    );
+  });
+});
+
+describe("plan checkouts of a repository", () => {
+  test("a release tag deleted on GitHub leaves the clone of the train too", () => {
+    const remote = repository("deleted-tag", (path) => {
+      commit(path, "feat: first", {
+        "package.json": manifest("deleted-tag", "1.0.0"),
+      });
+      git(path, "tag", "v1.0.0");
+      commit(path, "fix: close the socket", {
+        "src/socket.ts": "export {};\n",
+        "package.json": manifest("deleted-tag", "1.0.1"),
+      });
+      git(path, "tag", "v1.0.1");
+    });
+    const { system, output, errors } = fakeSystem();
+    const local: typeof system = {
+      ...system,
+      run: (command, args) =>
+        system.run(
+          command,
+          args.map((arg) =>
+            arg === "https://github.com/AntelopeJS/deleted-tag.git"
+              ? `file://${remote}`
+              : arg,
+          ),
+        ),
+    };
+    const plan = () => main(["plan", "AntelopeJS/deleted-tag"], local);
+    assert.equal(plan(), 0, errors());
+    assert.match(output(), /^Unchanged: @antelopejs\/deleted-tag$/m);
+    git(remote, "tag", "--delete", "v1.0.1");
+    assert.equal(plan(), 0, errors());
+    assert.match(output(), /deleted-tag 1\.0\.0 -> 1\.0\.1 \(patch\)/);
+  });
+
+  test("a path to a folder inside a checkout stops the plan and names the form to use", () => {
+    const { system, output, errors } = fakeSystem();
+    assert.equal(main(["plan", `${dms}/packages/automation`], system), 1);
+    assert.equal(output(), "");
+    assert.equal(
+      errors(),
+      `${dms}/packages/automation is the folder packages/automation of a git checkout. Name it as <path to the checkout>:packages/automation.\n`,
     );
   });
 });

@@ -41,6 +41,18 @@ export const remotePattern = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
 /** Clones or fetches the repository of a target, or reads a local checkout as it is. */
 export function openCheckout(target: Target, system: System): Checkout {
   if (target.kind === "path") {
+    const inside = exec(system, "git", [
+      "-C",
+      target.path,
+      "rev-parse",
+      "--show-prefix",
+    ])
+      .trim()
+      .replace(/\/$/, "");
+    if (inside !== "")
+      throw new Error(
+        `${target.path} is the folder ${inside} of a git checkout. Name it as <path to the checkout>:${inside}.`,
+      );
     const url = exec(system, "git", [
       "-C",
       target.path,
@@ -65,6 +77,7 @@ export function openCheckout(target: Target, system: System): Checkout {
       "--tags",
       "--force",
       "--prune",
+      "--prune-tags",
       "origin",
     ]);
     exec(system, "git", [

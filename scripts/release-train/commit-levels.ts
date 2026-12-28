@@ -36,9 +36,8 @@ export function parseHeader(subject: string): Header | null {
 /** The release level a commit message asks for, or null when it asks for none. */
 export function commitLevel(subject: string, body: string): Level | null {
   const header = parseHeader(subject);
-  if (header === null) return null;
-  if (header.breaking || breakingFooterPattern.test(body)) return "minor";
-  return patchTypes.has(header.type) ? "patch" : null;
+  if (header?.breaking || breakingFooterPattern.test(body)) return "minor";
+  return header !== null && patchTypes.has(header.type) ? "patch" : null;
 }
 
 /**
