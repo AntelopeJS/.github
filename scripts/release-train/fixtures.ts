@@ -228,7 +228,7 @@ interface Fakes {
   npm?: Record<string, string>;
   /** The dist-tags.latest npm serves for a name no run of the train released. */
   latest?: Record<string, string>;
-  /** How many polls npm answers E404 for a name@version after its run succeeded. */
+  /** How many polls miss a name@version after its run succeeded: E404 for the version, the version before for dist-tags.latest. */
   lag?: Record<string, number>;
   dispatched?: (repo: string, fields: Record<string, string>) => void;
   /** `gh workflow run` prints the URL of the run it created, as gh 2.103 does outside a terminal. */

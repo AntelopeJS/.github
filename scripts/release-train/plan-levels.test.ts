@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { commit, fakeSystem, git, repository, short, tip } from "./fixtures.ts";
+import type { Requirement } from "./floors.ts";
 import { main } from "./train.ts";
 import {
   entry,
@@ -8,23 +9,17 @@ import {
   plan,
   source,
 } from "./helpers/plan-sources.ts";
-import type { Manifest } from "./plan-types.ts";
+import type { Manifest, PackageSource } from "./plan-types.ts";
 
-function planned(
-  name: string,
-  stable: string,
-  subjects: string[],
-  fields: Partial<Manifest>,
-  stableFields: Partial<Manifest>,
-): [string, string[]] | string {
-  const found = entry(
-    plan([source(name, stable, subjects, fields, stableFields)]).entries,
-    name,
-  );
-  return found.status === "release"
+function outcome(from: PackageSource): [string, string[]] | string {
+  const found = plan([from]).entries[0];
+  return found?.status === "release"
     ? [`${found.to} ${found.level}`, found.reasons]
-    : found.status;
+    : (found?.status ?? "no entry");
 }
+
+const planned = (...from: Parameters<typeof source>) =>
+  outcome(source(...from));
 
 const mongo = (spec: string): Partial<Manifest> => ({
   dependencies: { mongodb: spec },
@@ -74,6 +69,19 @@ describe("a dependency major, minors and patches", () => {
         [
           "moves peerDependencies vue >=3.0.0 <4.0.0 -> >=4.0.0 <5.0.0, a new major",
         ],
+      ],
+    );
+    assert.deepEqual(
+      planned(
+        "optional",
+        "1.8.15",
+        ["fix: x"],
+        { optionalDependencies: { fsevents: "^3.0.0" } },
+        { optionalDependencies: { fsevents: "^2.3.0" } },
+      ),
+      [
+        "1.9.0 minor",
+        ["moves optionalDependencies fsevents ^2.3.0 -> ^3.0.0, a new major"],
       ],
     );
   });
@@ -254,27 +262,37 @@ describe("a raised engines.node floor", () => {
       planned("node", "1.8.15", ["fix: x"], node(">=20"), node("latest")),
       ["1.8.16 patch", []],
     );
-    const first = entry(
-      plan([source("first", null, ["feat: x"], node(">=20"))]).entries,
-      "first",
-    );
-    assert.deepEqual(first.status === "release" ? first.reasons : [], []);
+    assert.deepEqual(planned("first", null, ["feat: x"], node(">=20")), [
+      "0.1.0 patch",
+      [],
+    ]);
   });
 
   test("lists the dependency majors before the node raise, and the node raise before the floors", () => {
+    const core = (spec: string): Requirement => ({
+      file: "package.json",
+      field: "peerDependencies",
+      name: "@antelopejs/interface-core",
+      spec,
+    });
     assert.deepEqual(
-      planned(
-        "both",
-        "1.8.15",
-        ["fix: x"],
-        { ...mongo("^7.0.0"), ...node(">=20") },
-        { ...mongo("^6.10.0"), ...node(">=18") },
-      ),
+      outcome({
+        ...source(
+          "all",
+          "0.8.15",
+          ["fix: x"],
+          { ...mongo("^7.0.0"), ...node(">=20") },
+          { ...mongo("^6.10.0"), ...node(">=18") },
+        ),
+        requirements: [core("^0.3.4")],
+        stableRequirements: [core("^0.3.0")],
+      }),
       [
-        "1.9.0 minor",
+        "0.9.0 minor",
         [
           "moves dependencies mongodb ^6.10.0 -> ^7.0.0, a new major",
           "raises the engines floor on node from 18.0.0 to 20.0.0 (>=18 -> >=20)",
+          "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 0.3.0 to 0.3.4 (^0.3.0 -> ^0.3.4)",
         ],
       ],
     );

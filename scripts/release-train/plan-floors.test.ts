@@ -111,6 +111,24 @@ describe("plan", () => {
     );
   });
 
+  test("refuses a 1.x release that raises the peerDependencies floor of its package.json", () => {
+    const api = repository("peer-floor", (path) => {
+      for (const spec of ["^0.3.0", "^0.3.4"])
+        commit(path, `fix: require the core ${spec}`, {
+          "package.json": manifest("peer-floor", "1.4.2", {
+            peerDependencies: { "@antelopejs/interface-core": spec },
+          }),
+        });
+      git(path, "tag", "v1.4.2", "HEAD^");
+    });
+    const { system, output, errors } = fakeSystem();
+    assert.equal(main(["plan", api], system), 0, errors());
+    assert.match(
+      output(),
+      /^1\. @antelopejs\/peer-floor refused .*\n {5}raises the peerDependencies floor on @antelopejs\/interface-core in package\.json from 0\.3\.0 to 0\.3\.4 /m,
+    );
+  });
+
   test("refuses a --coordinated name that names no listed package", () => {
     const { system, errors } = fakeSystem();
     assert.equal(

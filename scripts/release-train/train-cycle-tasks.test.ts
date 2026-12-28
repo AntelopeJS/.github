@@ -90,6 +90,12 @@ describe("plan the tasks of a cycle", () => {
       );
       git(path, "tag", "v0.3.1");
       git(path, "checkout", "--quiet", "query");
+      commit(
+        path,
+        "fix(cursor): close the cursor on error (#13)",
+        { "src/cursor.ts": "export {};\n" },
+        "Bob",
+      );
       git(
         path,
         "merge",
@@ -98,12 +104,6 @@ describe("plan the tasks of a cycle", () => {
         "-m",
         "Merge main into query",
         "main",
-      );
-      commit(
-        path,
-        "fix(cursor): close the cursor on error (#13)",
-        { "src/cursor.ts": "export {};\n" },
-        "Bob",
       );
       commit(
         path,
