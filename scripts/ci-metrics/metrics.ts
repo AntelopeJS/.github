@@ -339,7 +339,7 @@ function orgReport(dataset: Dataset, org: MinutesEstimate): Report["org"] {
       return {
         repo,
         jobMinutesPerWeek: Math.round(minutes),
-        share: round(minutes / orgTotal) ?? 0,
+        share: share(minutes, orgTotal) ?? 0,
       };
     })
     .sort((a, b) => b.jobMinutesPerWeek - a.jobMinutesPerWeek);

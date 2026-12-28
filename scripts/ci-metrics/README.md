@@ -85,7 +85,9 @@ It reads every repository whose default branch has a `merge_queue` rule. For eac
 one it reads the completed CI runs of the `schedule` event on the default
 branch from the window and the week before it. Then it reads the merge queue's
 CI runs (`merge_group`) of the same period. Each job that failed in the first
-attempt of a nightly of the window is a failure. The `checks`, `ubuntu` and
+attempt of a nightly of the window is a failure, also when a re-run turned the
+nightly green. So is a job past its `timeout-minutes`, which the API calls
+cancelled: its annotation tells. The `checks`, `ubuntu` and
 `verdict` gates count only when no other job failed. For each failure the report
 gives:
 
@@ -103,7 +105,7 @@ gives:
 
 The next nightly and the baseline both skip a nightly that did not run the job.
 `ci-node.yml` runs the Windows legs (` on Windows`) and `Stress` only in the
-Sunday nightly (UTC). A nightly that failed lists its jobs, so the report sees
+Sunday nightly (UTC). A nightly that failed at its first attempt lists its jobs, so the report sees
 which ones it ran. A nightly that succeeded lists none, so the report counts it
 as running every job, except a weekly one when it did not start on a Sunday.
 
@@ -123,12 +125,13 @@ A job that keeps failing the same way, `infra` or `test`, since the same baselin
 counts once, with the verdict of its first failure, which the next nightly that runs the job settles. The counts are per
 repository and organization-wide over the window. The daily run recomputes
 them from the API, so the 30-day total needs no saved state. The report also
-details the failures of each repository's latest nightly when it failed.
+details the failures of each repository's latest nightly when it failed, was
+cancelled or never started.
 
-A run reads about four calls per repository, plus a few per failed nightly,
+A run reads about six calls per repository, plus a few per failed nightly,
 through the same client as `main.ts`. It fails when it finds no repository with
-a merge queue, and when a repository lists more merge queue runs than the 1,000
-the API returns.
+a merge queue. When a repository lists more runs than the 1,000 the API returns,
+it splits the period and reads each part.
 
 ## The Nightly CI report issue
 
@@ -141,8 +144,8 @@ GH_TOKEN=... node scripts/ci-metrics/nightly-issue-main.ts --load nightly-datase
 ```
 
 The issue is the open one titled `Nightly CI report` that `github-actions[bot]`
-opened. A repository is red when its latest nightly of the window failed, as in
-the report's "Latest nightly" section.
+opened. A repository is red when its latest nightly of the window failed, was
+cancelled or never started, as in the report's "Latest nightly" section.
 
 | the night                   | no open issue | the open issue                                                                             |
 | --------------------------- | ------------- | ------------------------------------------------------------------------------------------ |

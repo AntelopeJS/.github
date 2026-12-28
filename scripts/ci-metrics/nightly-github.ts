@@ -115,18 +115,93 @@ function ciRunsOf(
   });
 }
 
+/** A time range in milliseconds since the epoch, its end excluded. */
+interface Range {
+  from: number;
+  to: number;
+}
+
+/** The runs a listing finds in a time range, which it halves while the range holds more runs than the API lists. */
+async function runsIn(
+  api: Api,
+  listing: string,
+  { from, to }: Range,
+): Promise<Json[]> {
+  const path = `${listing}&created=${new Date(from).toISOString()}..${new Date(to - 1000).toISOString()}`;
+  const first = await api.json(`${path}&per_page=1`);
+  if (
+    isObject(first) &&
+    isNumber(first.total_count) &&
+    first.total_count > maxListed &&
+    to - from > 60_000
+  ) {
+    const middle = from + Math.floor((to - from) / 2000) * 1000;
+    return [
+      ...(await runsIn(api, listing, { from, to: middle })),
+      ...(await runsIn(api, listing, { from: middle, to })),
+    ];
+  }
+  return api.pages(path, runsOf);
+}
+
+/** The failure annotations of a job. */
+const annotationsOf = async (
+  api: Api,
+  base: string,
+  jobId: number,
+): Promise<string[]> =>
+  parseAnnotations(
+    await api.json(`${base}/check-runs/${jobId}/annotations?per_page=50`),
+  );
+
+const timeoutPattern = /exceeded the maximum execution time/;
+
+/** The jobs of every attempt of a run. The API calls a job past its `timeout-minutes` cancelled, so its annotations tell. */
+async function readJobs(
+  api: Api,
+  base: string,
+  runId: number,
+): Promise<NightlyJob[]> {
+  const listed = await api.pages(
+    `${base}/actions/runs/${runId}/jobs?filter=all`,
+    jobsOf,
+  );
+  return pool(
+    listed.flatMap((raw) => parseNightlyJob(raw) ?? []),
+    perRepo,
+    async (job) => {
+      if (job.conclusion !== "cancelled" || !job.started) return job;
+      const annotations = await annotationsOf(api, base, job.id);
+      return annotations.some((text) => timeoutPattern.test(text))
+        ? { ...job, conclusion: "timed_out" }
+        : job;
+    },
+  );
+}
+
 async function readNightlies(
   api: Api,
   base: string,
   name: string,
   defaultBranch: string,
-  created: string,
+  range: Range,
 ): Promise<Nightly[]> {
-  const listed = await api.pages(
-    `${base}/actions/runs?event=schedule&status=completed&branch=${encodeURIComponent(defaultBranch)}&created=${created}`,
-    runsOf,
+  const listed = ciRunsOf(
+    await runsIn(
+      api,
+      `${base}/actions/runs?event=schedule&status=completed&branch=${encodeURIComponent(defaultBranch)}`,
+      range,
+    ),
+    name,
   );
-  const nightlies: Nightly[] = ciRunsOf(listed, name)
+  const rerun = new Set(
+    listed.flatMap(({ run, raw }) =>
+      isObject(raw) && isNumber(raw.run_attempt) && raw.run_attempt > 1
+        ? [run.id]
+        : [],
+    ),
+  );
+  const nightlies: Nightly[] = listed
     .map(({ run, sha, raw }) => ({
       id: run.id,
       sha,
@@ -136,15 +211,12 @@ async function readNightlies(
     }))
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   await pool(
-    nightlies.filter((nightly) => nightly.conclusion !== "success"),
+    nightlies.filter(
+      (nightly) => nightly.conclusion !== "success" || rerun.has(nightly.id),
+    ),
     perRepo,
     async (nightly) => {
-      nightly.jobs = (
-        await api.pages(
-          `${base}/actions/runs/${nightly.id}/jobs?filter=all`,
-          jobsOf,
-        )
-      ).flatMap((raw) => parseNightlyJob(raw) ?? []);
+      nightly.jobs = await readJobs(api, base, nightly.id);
     },
   );
   return nightlies;
@@ -154,24 +226,15 @@ async function readQueue(
   api: Api,
   base: string,
   name: string,
-  created: string,
+  range: Range,
 ): Promise<RepoNightlies["queue"]> {
   const queue: RepoNightlies["queue"] = {};
-  const queueRuns = `${base}/actions/runs?event=merge_group&status=completed&created=${created}`;
-  const first = await api.json(`${queueRuns}&per_page=1`);
-  if (
-    isObject(first) &&
-    isNumber(first.total_count) &&
-    first.total_count > maxListed
-  ) {
-    throw new Error(
-      `${name} lists ${first.total_count} merge queue runs, over the ${maxListed} the API returns: shorten --days`,
-    );
-  }
-  for (const { run, sha } of ciRunsOf(
-    await api.pages(queueRuns, runsOf),
-    name,
-  )) {
+  const listed = await runsIn(
+    api,
+    `${base}/actions/runs?event=merge_group&status=completed`,
+    range,
+  );
+  for (const { run, sha } of ciRunsOf(listed, name)) {
     if (queue[sha] !== "success")
       queue[sha] = run.conclusion === "success" ? "success" : "failure";
   }
@@ -203,16 +266,14 @@ async function readFailureFacts(
     [...new Set(failures.map((failure) => failure.jobId))],
     perRepo,
     async (jobId) => {
-      repo.annotations[String(jobId)] = parseAnnotations(
-        await api.json(`${base}/check-runs/${jobId}/annotations?per_page=50`),
-      );
+      repo.annotations[String(jobId)] = await annotationsOf(api, base, jobId);
     },
   );
 }
 
 /**
  * The nightly CI runs of every repository whose default branch has a merge queue, with the facts their failures
- * need: the jobs of each nightly that did not succeed, the merge queue result of each commit, the commits since
+ * need: the jobs of each nightly that did not succeed at its first attempt, the merge queue result of each commit, the commits since
  * each failure's baseline, and the annotations of each failed job.
  */
 export async function collectNightlies(
@@ -221,7 +282,7 @@ export async function collectNightlies(
 ): Promise<NightlyDataset> {
   const api = createApi(fetcher);
   const to = Math.floor(options.to.getTime() / 1000) * 1000;
-  const created = `${new Date(to - (options.days + baselineDays) * dayMs).toISOString()}..${new Date(to - 1000).toISOString()}`;
+  const range = { from: to - (options.days + baselineDays) * dayMs, to };
   const repos = await listRepos(api.json, options.org);
   const queued = (
     await pool(repos, options.concurrency, async (repo) => {
@@ -242,8 +303,8 @@ export async function collectNightlies(
       const base = `/repos/${options.org}/${name}`;
       const repo: RepoNightlies = {
         repo: name,
-        nightlies: await readNightlies(api, base, name, defaultBranch, created),
-        queue: await readQueue(api, base, name, created),
+        nightlies: await readNightlies(api, base, name, defaultBranch, range),
+        queue: await readQueue(api, base, name, range),
         commits: {},
         annotations: {},
       };
