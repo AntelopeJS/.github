@@ -264,7 +264,7 @@ function stopLines(
       `failed ${label(entry)} after npm published it ${outcome.detail}`,
       published(done, [entry]),
       `Not published: ${list(rest)}.`,
-      `Run go again: the stable run writes the release commit, tag and GitHub release of ${label(entry)} without publishing it again, then the train continues. If its tag is on the default branch already, only its GitHub release is missing.`,
+      `Run go again: the stable run writes the release commit, tag and GitHub release of ${label(entry)} without publishing it again, then the train continues. If its tag is on the default branch already, only its GitHub release is missing. If that run cannot finish the release because npm holds the version from another commit, a merge landed between the publish and the push: merge the release commit by pull request, then push its tag.`,
     ];
   }
   return [

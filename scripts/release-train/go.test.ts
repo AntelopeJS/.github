@@ -108,7 +108,7 @@ describe("go dispatch", () => {
         "failed @antelopejs/mongodb 1.8.7 after npm published it (failure)  https://github.com/AntelopeJS/mongodb/actions/runs/101",
         "Published: @antelopejs/interface-database 0.5.0, @antelopejs/mongodb 1.8.7.",
         "Not published: @antelopejs/dms-database previews.",
-        "Run go again: the stable run writes the release commit, tag and GitHub release of @antelopejs/mongodb 1.8.7 without publishing it again, then the train continues. If its tag is on the default branch already, only its GitHub release is missing.",
+        "Run go again: the stable run writes the release commit, tag and GitHub release of @antelopejs/mongodb 1.8.7 without publishing it again, then the train continues. If its tag is on the default branch already, only its GitHub release is missing. If that run cannot finish the release because npm holds the version from another commit, a merge landed between the publish and the push: merge the release commit by pull request, then push its tag.",
         "",
       ].join("\n"),
     );

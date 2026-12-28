@@ -356,7 +356,9 @@ published. When it does, the run
 failed after the publish, and `go` lists the package as published. Run `go`
 again: the plan still lacks its tag, so the stable run writes the release
 commit, the tag and the GitHub release without publishing again. When the tag
-exists, only the GitHub release is missing. A run whose end `go` cannot see is
+exists, only the GitHub release is missing. When a merge landed in the seconds between
+the publish and the push, that run refuses, since npm holds the version from
+another commit: merge the release commit by pull request, then push its tag. A run whose end `go` cannot see is
 unknown. That happens when no run appears after the dispatch (`go` follows the run whose URL `gh workflow run`
 prints, as gh 2.103 does outside a terminal, and otherwise the first new run of the branch in `gh run list`), when
 `gh run view` fails more than 8 times in a row, 15 seconds apart, or when
@@ -469,7 +471,10 @@ A stable run then does the following.
    publishes the tarball under `latest`, as a preview does under `next`. The
    hook refuses a tarball whose `dependencies`, `peerDependencies` or
    `optionalDependencies` still hold a spec that resolves only inside the
-   repository, and records `release-commit` as its `gitHead`. release-it then
+   repository, and records `release-commit` as its `gitHead`. Right before
+   `npm publish` it reads the default branch again, and it stops with nothing
+   published when a merge landed during the run, since the push of the release
+   commit would fail. release-it then
    writes the release commit with the changelog, the tag and the GitHub
    release. A resumed run, and a package whose `.release-it.json` sets
    `npm.publish` to `false` because it publishes itself, get no hook. It never
