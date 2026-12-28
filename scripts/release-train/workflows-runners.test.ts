@@ -17,7 +17,6 @@ const slim = new Set([
   "ci-node.yml gate",
   "ci-verdict.yml verdict",
   "checks.yml checks",
-  "checks.yml ci",
 ]);
 const publicLinux = (file: string, job: string): string =>
   slim.has(`${file} ${job}`) ? "ubuntu-slim" : hosted.linux;
