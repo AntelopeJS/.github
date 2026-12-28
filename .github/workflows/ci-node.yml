@@ -544,7 +544,7 @@ jobs:
                 const verdict = /^\s*(FAIL|PASS)\s+(?:\S+\s+)?(\S+)(?:\s+\([\d.]+ m?s\))?\s*$/.exec(line);
                 if (verdict) file = verdict[1] === "FAIL" ? verdict[2] : undefined;
                 const bullet = /^ {2}● (\S.*?)\s*$/.exec(line);
-                if (!bullet || !file || bullet[1].startsWith("Console")) continue;
+                if (!bullet || !file || bullet[1] === "Console") continue;
                 entries.push(bullet[1] === "Test suite failed to run" ? { where: file } : { where: file, name: bullet[1].split(" › ").join(" > ") });
               }
               return entries;
@@ -1162,6 +1162,11 @@ jobs:
             if (text ~ /^".*"$/ || text ~ /^\047.*\047$/) text = substr(text, 2, length(text) - 2)
             return text
           }
+          function input(line) {
+            if (key(line) == "package-directory") directory = value(line)
+            else if (key(line) == "install-core") core = (value(line) == "true" ? "true" : "false")
+            else if (key(line) == "registry") registry = value(line)
+          }
           function reset() {
             uses = ""
             registry = ""
@@ -1198,15 +1203,19 @@ jobs:
             if (depth == keys) {
               inwith = 0
               if (key($0) == "uses") uses = value($0)
-              else if (key($0) == "with") inwith = 1
+              else if (key($0) == "with") {
+                inwith = 1
+                inline = value($0)
+                if (inline ~ /^[{].*[}]$/) {
+                  count = split(substr(inline, 2, length(inline) - 2), inputs, ",")
+                  for (i = 1; i <= count; i++) input(inputs[i])
+                }
+              }
               next
             }
             if (!inwith) next
             if (entries == 0) entries = depth
-            if (depth != entries) next
-            if (key($0) == "package-directory") directory = value($0)
-            else if (key($0) == "install-core") core = (value($0) == "true" ? "true" : "false")
-            else if (key($0) == "registry") registry = value($0)
+            if (depth == entries) input($0)
           }
           END { if (injobs) flush() }
           AWK
