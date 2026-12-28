@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import { runInNewContext } from "node:vm";
+import { compileFunction } from "node:vm";
 import { readText } from "./helpers/read.ts";
 import { isJsonObject, isString, readJson } from "./json.ts";
 import type { Json, JsonObject } from "./json.ts";
@@ -124,7 +124,7 @@ export function evaluate(expression: string, scope: Scope): Evaluated {
     template.replace(/\{(\d+)\}/g, (_, index: string) =>
       String(values[Number(index)]),
     );
-  const value: unknown = runInNewContext(`(${source})`, {
+  const names = {
     matrix: scope.matrix,
     steps: scope.steps,
     inputs: scope.inputs,
@@ -138,7 +138,11 @@ export function evaluate(expression: string, scope: Scope): Evaluated {
     fromJSON: JSON.parse,
     toJSON: JSON.stringify,
     format,
-  });
+  };
+  const value: unknown = compileFunction(
+    `return (${source});`,
+    Object.keys(names),
+  )(...Object.values(names));
   return value === undefined ? undefined : readJson(JSON.stringify(value));
 }
 
