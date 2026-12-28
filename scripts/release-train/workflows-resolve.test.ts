@@ -14,6 +14,7 @@ import {
   previewSuffix,
   root,
   runStep,
+  stepOf,
   text,
 } from "./workflows-helpers.ts";
 
@@ -259,14 +260,16 @@ describe("release-npm.yml", () => {
 });
 
 describe("release-npm.yml", () => {
-  test("Resolve pnpm workspace root picks the outermost workspace whose packages globs include the package, and the nearest one when none does", () => {
+  test("Resolve pnpm workspace root picks the outermost workspace whose packages globs include the package, and the nearest one when none does, and keys the store on its lockfile, which ci-node.yml saves it under", () => {
     const standalone = 'packages:\n  - "."\nminimumReleaseAge: 1440\n';
     const members =
       "packages:\n  - packages/*\n  - packages/*/frontend-vue\n\nminimumReleaseAge: 1440\n";
     const repositories = {
       mailing: {
         "pnpm-workspace.yaml": members,
+        "pnpm-lock.yaml": "",
         "packages/dms-mailing/package.json": "{}\n",
+        "packages/dms-mailing/pnpm-lock.yaml": "",
         "packages/dms-mailing/pnpm-workspace.yaml": standalone,
         "packages/dms-mailing/frontend-vue/pnpm-workspace.yaml":
           "packages:\n  - '.'\n",
@@ -304,14 +307,14 @@ describe("release-npm.yml", () => {
         text,
         "Resolve pnpm workspace root",
         join(root, `workspace-${name}`),
-        { PACKAGE_DIRECTORY: directory },
+        { PACKAGE_DIRECTORY: directory, LOCKFILE: "governing" },
       );
       assert.equal(result.status, 0, result.stderr);
       return result.outputs;
     };
-    const cases: [string, string, string][] = [
-      ["mailing", "packages/dms-mailing", "."],
-      ["mailing", "./packages/dms-mailing/", "."],
+    const cases: [string, string, string, string?][] = [
+      ["mailing", "packages/dms-mailing", ".", "pnpm-lock.yaml"],
+      ["mailing", "./packages/dms-mailing/", ".", "pnpm-lock.yaml"],
       ["mailing", "e2e/playground-deps", "e2e/playground-deps"],
       ["automation", "packages/dms-automation", "."],
       ["automation", "packages/dms-automation/frontend-vue", "."],
@@ -325,11 +328,15 @@ describe("release-npm.yml", () => {
         directory,
         resolved(name, directory),
       ]),
-      cases.map(([name, directory, expected]) => [
+      cases.map(([name, directory, expected, lockfile = "governing"]) => [
         name,
         directory,
-        `install-directory=${expected}\n`,
+        `install-directory=${expected}\nlockfile=${lockfile}\n`,
       ]),
+    );
+    assert.match(
+      stepOf(text, "Restore the pnpm store"),
+      /^ {10}cache-dependency-path: \$\{\{ steps\.workspace\.outputs\.lockfile \}\}$/m,
     );
   });
 });
