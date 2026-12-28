@@ -1754,10 +1754,10 @@ does not run it.
 
 `move-v2.yml` moves the `v2` tag, so a change to the shared workflows reaches
 the callers once it merges. It runs on a push to `main` that touches
-`.github/workflows/**`, `.github/actions/**`, `scripts/ci-gates/**` or
-`scripts/interface-consumers/**`, the files callers read at `v2`: the actions
-run `scripts/ci-gates/bin.mjs` and `scripts/interface-consumers/*.ts` at the
-ref of the action, and `npx github:AntelopeJS/.github#v2` runs
+`.github/workflows/**`, `.github/actions/**`, `scripts/ci-gates/**`,
+`scripts/interface-consumers/**` or `scripts/ci-metrics/json.ts`, the files
+callers read at `v2`: the actions run `scripts/ci-gates/bin.mjs` and
+`scripts/interface-consumers/*.ts`, which imports `json.ts`, at the ref of the action, and `npx github:AntelopeJS/.github#v2` runs
 `scripts/ci-gates`. Two runs never overlap: a new run waits for the running
 one, and replaces a run that still waits.
 

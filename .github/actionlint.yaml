@@ -1,0 +1,4 @@
+paths:
+  .github/workflows/ci-node.yml:
+    ignore:
+      - SC2016
