@@ -173,6 +173,7 @@ describe("the rehearsal plan of ci-node.yml, packages and skips", () => {
         "install-core: true",
       ]),
       release("release-a-again", ["package-directory: packages/a"]),
+      `  release-inline:\n    uses: ${publicWorkflow}\n    with: { package-directory: "packages/d", install-core: true } # one line\n    secrets: inherit\n`,
       release("release-b", [
         'package-directory: "packages/b/"  # the second package',
       ]),
@@ -205,7 +206,7 @@ describe("the rehearsal plan of ci-node.yml, packages and skips", () => {
       ]),
     );
     const manifests = Object.fromEntries(
-      ["a", "b", "c", "private"].map((name) => [
+      ["a", "b", "c", "d", "private"].map((name) => [
         `packages/${name}/.release-it.json`,
         "{}\n",
       ]),
@@ -226,6 +227,7 @@ describe("the rehearsal plan of ci-node.yml, packages and skips", () => {
           { directory: "packages/a", "install-core": true },
           { directory: "packages/b", "install-core": false },
           { directory: "packages/c", "install-core": false },
+          { directory: "packages/d", "install-core": true },
         ],
       ],
       result.stdout,
