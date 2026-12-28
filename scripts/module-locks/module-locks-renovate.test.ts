@@ -30,6 +30,46 @@ import {
 } from "./helpers/module-locks.ts";
 import { bump } from "./helpers/module-locks-renovate.ts";
 
+describe("module-locks-renovate.yml replaced versions", () => {
+  test("deletes the lock of a replaced version that starts its line", () => {
+    const { dir, prune } = bump(
+      {
+        versions: "1.0.0\n",
+        ...lock("antelope-lock", "@antelopejs/api@1.0.0"),
+      },
+      { versions: "1.1.0\n" },
+      lock("antelope-lock", "@antelopejs/api@1.1.0"),
+    );
+
+    assert.equal(prune.status, 0, prune.stderr);
+    assert.match(
+      git(dir, "status", "--porcelain"),
+      /^D {2}antelope-lock\/@antelopejs\/api@1\.0\.0\//m,
+    );
+  });
+
+  test("keeps a lock whose version the diff only mentions inside a longer version", () => {
+    const { dir, prune } = bump(
+      {
+        "antelope.test.ts":
+          'package: "@antelopejs/api",\n  version: "11.0.0",\n',
+        ...lock("antelope-lock", "@antelopejs/api@1.0.0"),
+      },
+      {
+        "antelope.test.ts":
+          'package: "@antelopejs/api",\n  version: "11.1.0",\n',
+      },
+      lock("antelope-lock", "@antelopejs/api@11.1.0"),
+    );
+
+    assert.equal(prune.status, 0, prune.stderr);
+    assert.equal(
+      git(dir, "status", "--porcelain", "--untracked-files=all"),
+      "?? antelope-lock/@antelopejs/api@11.1.0/pnpm-lock.yaml",
+    );
+  });
+});
+
 describe("module-locks-renovate.yml locks", () => {
   test("deletes the lock of the version a pin replaced, in the folder of the new lock only", () => {
     const stack = (api: string): string =>
@@ -56,27 +96,6 @@ describe("module-locks-renovate.yml locks", () => {
         "D  packages/m/antelope-lock/@antelopejs/api@1.0.0/pnpm-lock.yaml",
         "?? packages/m/antelope-lock/@antelopejs/api@1.1.0/pnpm-lock.yaml",
       ].join("\n"),
-    );
-  });
-
-  test("keeps a lock whose version the diff only mentions inside a longer version", () => {
-    const { dir, prune } = bump(
-      {
-        "antelope.test.ts":
-          'package: "@antelopejs/api",\n  version: "11.0.0",\n',
-        ...lock("antelope-lock", "@antelopejs/api@1.0.0"),
-      },
-      {
-        "antelope.test.ts":
-          'package: "@antelopejs/api",\n  version: "11.1.0",\n',
-      },
-      lock("antelope-lock", "@antelopejs/api@11.1.0"),
-    );
-
-    assert.equal(prune.status, 0, prune.stderr);
-    assert.equal(
-      git(dir, "status", "--porcelain", "--untracked-files=all"),
-      "?? antelope-lock/@antelopejs/api@11.1.0/pnpm-lock.yaml",
     );
   });
 

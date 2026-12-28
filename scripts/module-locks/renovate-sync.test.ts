@@ -115,18 +115,24 @@ describe("ci-renovate-sync.yml", () => {
   });
 });
 
-describe("ci-renovate-sync.yml format script", () => {
-  const formatRepository = (format: string, source: string): string => {
-    const dir = syncRepository(undefined, "AGENTS.md");
-    write(dir, {
-      "package.json": `${JSON.stringify({ name: "app", scripts: { format } })}\n`,
-      "src/index.ts": source,
-    });
-    git(dir, "add", "-A");
-    git(dir, "commit", "-qm", "format script");
-    return dir;
-  };
+/** A repository whose `format` script is `format`, with `source` as src/index.ts and `nested` as the format script of frontend-vue. */
+const formatRepository = (
+  format: string,
+  source: string,
+  nested = "oxfmt",
+): string => {
+  const dir = syncRepository(undefined, "AGENTS.md");
+  write(dir, {
+    "package.json": `${JSON.stringify({ name: "app", scripts: { format } })}\n`,
+    "src/index.ts": source,
+    "frontend-vue/package.json": `${JSON.stringify({ name: "vue", scripts: { format: nested } })}\n`,
+  });
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "format script");
+  return dir;
+};
 
+describe("ci-renovate-sync.yml format script", () => {
   test("commits the reformat of an oxfmt bump, so the pull request lands with the files it formats", () => {
     const dir = formatRepository(
       "printf 'export const a = [1, 2];\\n' > src/index.ts",
@@ -232,5 +238,41 @@ describe("ci-renovate-sync.yml format script", () => {
       /::error::The format script changes more than a formatter rewrites/,
     );
     assert.equal(sync.outputs.changed, undefined);
+  });
+});
+
+describe("ci-renovate-sync.yml format script that runs a linter", () => {
+  test("pushes nothing when it runs a lint fix through the format script of another folder", () => {
+    for (const nested of [
+      "pnpm --dir frontend-vue format",
+      "pnpm -C frontend-vue run format",
+      "cd frontend-vue && pnpm format",
+    ])
+      for (const [script, pushed] of [
+        ["prettier --write .", true],
+        ["eslint --fix", false],
+      ] as const) {
+        const dir = formatRepository(
+          `printf 'export const a = 1;\\n' > src/index.ts; ${nested}`,
+          "export let a = 1;\n",
+          script,
+        );
+
+        const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
+
+        assert.equal(sync.status === 0, pushed, `${nested}: ${script}`);
+      }
+  });
+
+  test("commits a lint fix that changes only whitespace and line breaks", () => {
+    const dir = formatRepository(
+      "oxlint --fix; printf 'export let a = [1];\\n' > src/index.ts",
+      "export let a = [\n  1\n];\n",
+    );
+
+    const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
+
+    assert.equal(sync.status, 0, sync.stdout);
+    assert.equal(sync.outputs.changed, "true");
   });
 });
