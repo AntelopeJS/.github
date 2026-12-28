@@ -163,7 +163,7 @@ describe("plan the tasks of a cycle", () => {
   });
 });
 
-describe("plan merge commits and sibling manifests", () => {
+describe("plan merge commits", () => {
   test("a pull request merged into main with a merge commit releases at the level of the merge commit's title", () => {
     const name = "main-merged";
     const path = repository(name, (path) => {
@@ -197,6 +197,9 @@ describe("plan merge commits and sibling manifests", () => {
       /^1\. @antelopejs\/main-merged 1\.0\.0 -> 1\.0\.1 \(patch\) /m,
     );
   });
+});
+
+describe("plan sibling manifests", () => {
   test("a sibling whose package.json at the stable tag is no JSON or holds no semver version blocks no plan", () => {
     for (const [name, broken] of [
       ["unparsed", "{ not json\n"],
@@ -230,6 +233,37 @@ describe("plan merge commits and sibling manifests", () => {
         output(),
       );
     }
+  });
+
+  test("a sibling whose package.json at the stable tag git cannot read stops the plan", () => {
+    const workspace = repository("workspace-unread-sibling", (path) => {
+      commit(path, "feat: first", {
+        "package.json": { name: "workspace-unread-sibling", private: true },
+        "packages/a/package.json": manifest("unread-a", "0.1.0"),
+        "packages/a/.release-it.json": { git: { tagName: "a-v${version}" } },
+        "packages/b/package.json": manifest("unread-b", "0.1.0", {
+          dependencies: { "@antelopejs/unread-a": "workspace:^" },
+        }),
+        "packages/b/.release-it.json": { git: { tagName: "b-v${version}" } },
+      });
+      git(path, "tag", "b-v0.1.0");
+      commit(path, "feat(a): add paging", {
+        "packages/a/package.json": manifest("unread-a", "0.2.0"),
+      });
+      git(path, "tag", "a-v0.2.0");
+    });
+    const { system, output, errors } = fakeSystem();
+    const offline: typeof system = {
+      ...system,
+      run: (command, args) =>
+        args.includes("refs/tags/b-v0.1.0:packages/a/package.json")
+          ? { status: 128, stdout: "", stderr: "fatal: could not fetch\n" }
+          : system.run(command, args),
+    };
+    assert.equal(main(["plan", workspace], system), 0, errors());
+    assert.match(output(), /unread-b 0\.1\.0 -> 0\.1\.1 \(patch\)/);
+    assert.equal(main(["plan", workspace], offline), 1);
+    assert.match(errors(), /fatal: could not fetch/);
   });
 
   test("a sibling whose package.json at the stable tag names no version blocks no plan", () => {
