@@ -1,3 +1,4 @@
+import type { Json } from "../json.ts";
 import { day } from "./nightly.ts";
 
 export const run = (
@@ -79,9 +80,9 @@ export const routes = {
   "/repos/AntelopeJS/dms/check-runs/30/annotations?per_page=50": [],
 };
 
-/** A fetch that answers from `routes` and records each path it served. */
-export function routeFetcher() {
-  const routeTable = new Map(Object.entries(routes));
+/** A fetch that answers from `answers`, then from `routes`, and records each path it served. */
+export function routeFetcher(answers: Record<string, Json> = {}) {
+  const routeTable = new Map(Object.entries({ ...routes, ...answers }));
   const seen: string[] = [];
   const fetcher = async (input: string | URL | Request): Promise<Response> => {
     const path = String(input).replace("https://api.github.com", "");

@@ -264,6 +264,19 @@ test("the report counts shares, splits wall-clock by event and tier, and details
   assert.match(formatTable(result), /^dms +5 +20% +20%/m);
 });
 
+test("a repository's share is 0 when no sampled job of the window ran", () => {
+  const idle = {
+    to: at(0),
+    days: 14,
+    runs: [run({ jobs: [job("a", 0, 10, "skipped")] })],
+  };
+  const { org } = report({ ci: idle, org: idle });
+  assert.deepEqual(
+    org.byRepo.map(({ share }) => share),
+    [0],
+  );
+});
+
 test("the API parsers keep runs and jobs and find the Tier job that ran", () => {
   assert.deepEqual(
     parseRun({

@@ -9,6 +9,7 @@ import {
   repo,
 } from "./helpers/nightly.ts";
 import {
+  failedLatest,
   formatNightlyMarkdown,
   nightlyReport,
   rangeKey,
@@ -299,6 +300,22 @@ test("the verdict of a caller is a gate too, inline or through ci-verdict.yml", 
       failures.map((failure) => failure.job),
       ["e2e (1)"],
     );
+  }
+});
+
+test("a latest nightly that was cancelled or never started is red, not passed", () => {
+  for (const conclusion of ["cancelled", "startup_failure"]) {
+    const result = nightlyReport(
+      dataset(
+        repo([nightly(16, "a"), { ...nightly(17, "b"), conclusion, jobs: [] }]),
+      ),
+    );
+    assert.deepEqual(
+      failedLatest(result).map((red) => red.repo),
+      ["dms"],
+      conclusion,
+    );
+    assert.equal(result.repos[0].failedNightlies, 1, conclusion);
   }
 });
 

@@ -14,6 +14,7 @@ export interface NightlyJob {
   id: number;
   name: string;
   attempt: number;
+  /** `timed_out` for a job past its `timeout-minutes`. */
   conclusion: string | null;
   /** Whether a runner took the job: a job a billing block or a lost runner stopped lists no step. */
   started: boolean;
@@ -28,7 +29,7 @@ export interface Nightly {
   startedAt: string;
   conclusion: string | null;
   url: string;
-  /** The jobs of every attempt, read for the nightlies that did not succeed. */
+  /** The jobs of every attempt, read for the nightlies that did not succeed at their first attempt. */
   jobs?: NightlyJob[];
 }
 
@@ -110,6 +111,11 @@ export interface NightlyReport {
 const dayMs = 86_400_000;
 const failed = (conclusion: string | null): boolean =>
   conclusion === "failure" || conclusion === "timed_out";
+/** Whether a nightly did not pass: one that was cancelled or never started proves nothing about the branch. */
+const failedNightly = ({ conclusion }: Nightly): boolean =>
+  failed(conclusion) ||
+  conclusion === "cancelled" ||
+  conclusion === "startup_failure";
 const setupSteps = new Set([
   "Set up job",
   "Set up runner",
@@ -309,9 +315,7 @@ export function nightlyReport(dataset: NightlyDataset): NightlyReport {
       return {
         repo: repo.repo,
         nightlies: inWindow.length,
-        failedNightlies: inWindow.filter((nightly) =>
-          failed(nightly.conclusion),
-        ).length,
+        failedNightlies: inWindow.filter(failedNightly).length,
         counts: count(own),
         latest:
           latest === undefined
@@ -345,7 +349,7 @@ export function nightlyReport(dataset: NightlyDataset): NightlyReport {
 /** The repositories whose latest nightly of the window failed, in the order of the report. */
 export function failedLatest(result: NightlyReport): RepoNightlyReport[] {
   return result.repos.filter(
-    (repo) => repo.latest !== null && failed(repo.latest.nightly.conclusion),
+    (repo) => repo.latest !== null && failedNightly(repo.latest.nightly),
   );
 }
 
@@ -396,7 +400,11 @@ export function formatNightlyMarkdown(result: NightlyReport): string {
     `| ${header.join(" | ")} |`,
     `|${header.map(() => " --- ").join("|")}|`,
     ...repos
-      .filter((repo) => repo.failedNightlies > 0)
+      .filter(
+        (repo) =>
+          repo.failedNightlies > 0 ||
+          Object.values(repo.counts).some((value) => value > 0),
+      )
       .map((repo) =>
         row(repo.repo, repo.nightlies, repo.failedNightlies, repo.counts),
       ),
