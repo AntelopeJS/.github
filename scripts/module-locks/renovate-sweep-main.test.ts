@@ -88,6 +88,17 @@ describe("renovate-sweep-main.ts", () => {
     ]);
   });
 
+  test("says that a pull request it has rebased conflicts with its base", () => {
+    const conflicting = node({
+      repo: "AntelopeJS/interface-stripe",
+      mergeable: "CONFLICTING",
+    });
+    assert.equal(
+      sweep(page(conflicting)).stdout,
+      "- AntelopeJS/interface-stripe#49: ask Renovate to rebase (in conflict, behind main)\n",
+    );
+  });
+
   test("retries an answer that is not JSON, then reports its first line", () => {
     const run = sweep("<!DOCTYPE html>\n<html><body>Unicorn!</body></html>\n");
     assert.equal(
