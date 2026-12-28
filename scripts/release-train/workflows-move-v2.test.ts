@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import {
@@ -122,6 +122,28 @@ const dispatch = (repo: Fixture, commit: string, runs = checkRuns()) =>
     COMMIT: commit,
     FAKE_CHECK_RUNS: runs,
   });
+
+test("a push that touches a script an action runs at v2, or a file that script imports, moves v2", () => {
+  const paths = [
+    ...move
+      .slice(0, move.indexOf("workflow_dispatch:"))
+      .matchAll(/^ {6}- (\S+)$/gm),
+  ].map(([, glob = ""]) => glob);
+  const read = new Set([
+    "scripts/ci-gates/bin.mjs",
+    "scripts/interface-consumers/interface-consumers.ts",
+  ]);
+  for (const file of read) {
+    assert.ok(
+      paths.some((glob) => posix.matchesGlob(file, glob)),
+      `${file} is in the paths of move-v2.yml`,
+    );
+    const source = readText(new URL(`../../${file}`, import.meta.url));
+    for (const [, imported = ""] of source.matchAll(/ from "(\.[^"]+)"/g))
+      read.add(posix.join(posix.dirname(file), imported));
+  }
+  assert.ok(read.has("scripts/ci-metrics/json.ts"));
+});
 
 describe("move-v2.yml", () => {
   test("a push whose checks run succeeded moves v2 to that commit and says so in the summary", () => {
