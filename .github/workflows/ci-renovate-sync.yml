@@ -140,9 +140,10 @@ jobs:
             const seen = new Set();
             const text = (folder, name) => {
               const file = path.join(folder, "package.json");
+              const id = file + " " + name;
               const script = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).scripts?.[name] : undefined;
-              if (seen.has(`${file} ${name}`) || typeof script !== "string") return "";
-              seen.add(`${file} ${name}`);
+              if (seen.has(id) || typeof script !== "string") return "";
+              seen.add(id);
               const calls = script.matchAll(/(?:\bcd (\S+) && )?\b(?:pnpm|npm|yarn)(?: (?:--dir|-C)[ =](\S+))?(?: run)? ([\w:.-]+)/g);
               return [script, ...[...calls].map(([, cd, dir, called]) => text(path.join(folder, cd ?? dir ?? "."), called))].join("\n");
             };
