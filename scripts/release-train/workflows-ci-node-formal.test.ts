@@ -157,25 +157,28 @@ describe("ci-node.yml formal checks, skills and gate", () => {
         COMMANDS: lines,
         GITHUB_STEP_SUMMARY: summary,
       });
-      return [result.status, readText(summary)];
+      return [
+        result.status,
+        readText(summary).replace(/ in \d+ s$/m, " in N s"),
+      ];
     };
-    assert.deepEqual(run("true"), [0, "`formal-a`: exit 0 in 0 s\n"]);
+    assert.deepEqual(run("true"), [0, "`formal-a`: exit 0 in N s\n"]);
     assert.deepEqual(run("echo BROKEN OneChargePerPeriod\nexit 1"), [
       1,
-      "`formal-a`: exit 1 in 0 s\n",
+      "`formal-a`: exit 1 in N s\n",
     ]);
-    assert.deepEqual(run("false\ntrue"), [1, "`formal-a`: exit 1 in 0 s\n"]);
+    assert.deepEqual(run("false\ntrue"), [1, "`formal-a`: exit 1 in N s\n"]);
   });
-  test("checks needs every Formal leg, so a failing formal check blocks the merge", () => {
+  test("checks needs every Formal leg and a node job that ran, so a failing formal check or a skipped node job blocks the merge", () => {
     const fail =
       /^ {8}if: (.*)$/m.exec(
         stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
       )?.[1] ?? "";
-    const fails = (result: string): boolean => {
+    const fails = (result: string, node = "success"): boolean => {
       const results = {
         eligibility: "skipped",
         shards: "skipped",
-        node: "success",
+        node,
         stress: "skipped",
         formal: result,
         "e2e-suite": "skipped",
@@ -205,6 +208,7 @@ describe("ci-node.yml formal checks, skills and gate", () => {
       "a check that hung past its timeout",
     );
     assert.equal(fails("success"), false);
+    assert.equal(fails("success", "skipped"), true, "no test ran");
     assert.equal(
       fails("skipped"),
       false,

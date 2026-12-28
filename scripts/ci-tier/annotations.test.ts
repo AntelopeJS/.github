@@ -261,6 +261,13 @@ describe("the flaky test annotations", () => {
   test("jest: only the failure bullets of a FAIL block name tests", () => {
     const log = [
       "FAIL test/a.test.js",
+      "  ● Console",
+      "",
+      "    console.log",
+      "      a line the test printed",
+      "",
+      "  ● Console transport › writes a line",
+      "",
       "  ● list › fails",
       "",
       "    Error: list:",
@@ -269,7 +276,10 @@ describe("the flaky test annotations", () => {
       "  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?",
       "",
     ].join("\n");
-    expectAnnotations(log, ["test/a.test.js > list > fails"]);
+    expectAnnotations(log, [
+      "test/a.test.js > Console transport > writes a line",
+      "test/a.test.js > list > fails",
+    ]);
   });
 
   test("a parser that throws falls back to one annotation naming the command", () => {
