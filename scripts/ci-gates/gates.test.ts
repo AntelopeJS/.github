@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -11,6 +10,7 @@ import {
 } from "./gates.mjs";
 import {
   ciCaller,
+  env,
   fakes,
   git,
   read,
@@ -18,17 +18,6 @@ import {
   root,
   write,
 } from "./helpers/repo.ts";
-
-const env = (
-  cache: string,
-  extra: Record<string, string> = {},
-): NodeJS.ProcessEnv => ({
-  ...process.env,
-  ANTELOPEJS_CI_INPUTS: "",
-  ANTELOPEJS_DIFF_BASE: "",
-  ANTELOPEJS_CI_CACHE: cache,
-  ...extra,
-});
 
 describe("the inputs", () => {
   test("come from the with: of the workflow job that calls ci-node.yml", async () => {
@@ -184,100 +173,6 @@ describe("a run", () => {
   });
 });
 
-describe("the skills gate", () => {
-  const nothingRuns = (...skills: string[]) =>
-    [
-      "✖ skills exited 1",
-      ...skills.map(
-        (skill) =>
-          `.agents/skills/${skill}: nothing runs it. Add it to the formal-checks input of ci-node.yml, or, for a test of the normal suite with no check.mjs, name that test file in its SKILL.md.`,
-      ),
-      "antelopejs-ci: skills failed.",
-      "",
-    ].join("\n");
-
-  test("fails each formal-* skill that nothing runs", async () => {
-    const { cwd } = repo("formal-unrun", {
-      ".github/workflows/ci.yml": [
-        ciCaller('formal-checks: \'[{"skill": "formal-lease-renewal"}]\''),
-        "  other:",
-        "    steps:",
-        "      # node .agents/skills/formal-commented/check.mjs",
-        "      - run: echo # formal-commented",
-        "on.paths: [.agents/skills/formal-filtered/**]",
-        "",
-      ].join("\n"),
-      ".agents/skills/formal-lease/check.mjs": "",
-      ".agents/skills/formal-lease/SKILL.md": "Replays `test/lease.test.ts`.\n",
-      ".agents/skills/formal-commented/check.mjs": "",
-      ".agents/skills/formal-filtered/check.mjs": "",
-      ".agents/skills/formal-gone/SKILL.md":
-        "Run `test/gone.test.ts` or `dist/test/lease.test.js`.\n",
-      ".agents/skills/formal-own/SKILL.md": "Run `own.test.mjs`.\n",
-      ".agents/skills/formal-own/own.test.mjs": "",
-      "test/lease.test.ts": "",
-      "docs/checks.md": "node .agents/skills/formal-lease/check.mjs\n",
-    });
-    assert.deepEqual(
-      await run(["skills"], cwd, env(join(root, "formal-unrun-cache"))),
-      {
-        code: 1,
-        output: nothingRuns(
-          "formal-commented",
-          "formal-filtered",
-          "formal-gone",
-          "formal-lease",
-          "formal-own",
-        ),
-      },
-    );
-  });
-
-  test("passes a formal-* skill that formal-checks, a hand-written job, a runner or a named test runs", async () => {
-    const { cwd } = repo("formal-run", {
-      ".github/workflows/ci.yml": [
-        ciCaller('formal-checks: \'[{"skill": "formal-input"}]\''),
-        "  job:",
-        "    steps:",
-        "      - run: node .agents/skills/formal-job/check.mjs",
-        "  matrix:",
-        "    strategy:",
-        "      matrix:",
-        "        check: [formal-matrix]",
-        "",
-      ].join("\n"),
-      ".agents/skills/formal-input/check.mjs": "",
-      ".agents/skills/formal-job/check.mjs": "",
-      ".agents/skills/formal-matrix/check.mjs": "",
-      ".agents/skills/formal-runner/check.mjs": "",
-      "checks/formal.ts":
-        'export const command = [".agents/skills/formal-runner/check.mjs"];\n',
-      ".agents/skills/formal-test/SKILL.md":
-        "From `packages/a`, run `node --test tests/paging.test.cjs`.\n",
-      "packages/a/tests/paging.test.cjs": "",
-    });
-    assert.deepEqual(
-      await run(["skills"], cwd, env(join(root, "formal-run-cache"))),
-      { code: 0, output: "" },
-    );
-  });
-});
-
-describe("the skills gate on a deleted workflow", () => {
-  test("reads the workflows left in the checkout when one is deleted and not staged", async () => {
-    const { cwd } = repo("deleted-workflow", {
-      ".agents/skills/formal-a/SKILL.md": "# A\n",
-      ".github/workflows/ci.yml": "jobs: { formal: { name: formal-a } }\n",
-      ".github/workflows/old.yml": "jobs: {}\n",
-    });
-    rmSync(join(cwd, ".github/workflows/old.yml"));
-    assert.deepEqual(
-      await run(["skills"], cwd, env(join(root, "deleted-workflow-cache"))),
-      { code: 0, output: "" },
-    );
-  });
-});
-
 describe("the docs gate", () => {
   test("runs the pinned docs action's check on the caller's docs-files and TypeScript project", async () => {
     const { cwd } = repo("docs", {
@@ -359,8 +254,9 @@ describe("the skills gate commands", () => {
     name: string,
     cwd: string,
     extra: Record<string, string> = {},
+    npx = 1,
   ) => {
-    const bin = fakes(name, { npx: 1 });
+    const bin = fakes(name, { npx });
     return run(
       ["skills"],
       cwd,
@@ -380,19 +276,22 @@ describe("the skills gate commands", () => {
     );
   });
 
-  test("fail the gate when a manifest does not parse or the diff base does not resolve", async () => {
+  test("fail the gate by themselves when a manifest does not parse or the diff base does not resolve", async () => {
     const malformed = repo(
       "malformed",
       { ...publishing, "fixtures/package.json": "{" },
       skill,
     );
-    assert.equal((await skillsGate("malformed", malformed.cwd)).code, 1);
+    assert.equal((await skillsGate("malformed", malformed.cwd, {}, 0)).code, 1);
     const unknown = repo("unknown-base", publishing, skill);
     assert.equal(
       (
-        await skillsGate("unknown-base", unknown.cwd, {
-          ANTELOPEJS_DIFF_BASE: "no-such-commit",
-        })
+        await skillsGate(
+          "unknown-base",
+          unknown.cwd,
+          { ANTELOPEJS_DIFF_BASE: "no-such-commit" },
+          0,
+        )
       ).code,
       1,
     );
