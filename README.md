@@ -1432,7 +1432,8 @@ run opens, updates and closes nothing and says so in a notice, since both pull
 requests edit `pnpm-lock.yaml`, `README.md` and `antelope.config.ts` and would
 conflict. A pull request whose checks fail stays open. When nothing changed, it closes
 that pull request and deletes `antelopejs/module-locks`, or deletes the branch
-alone when a person closed its pull request unmerged; a repository that calls
+alone when a person closed its pull request unmerged. It keeps both, with a
+notice, when the last commit of the branch is someone else's. A repository that calls
 [bot branch cleanup](#bot-branch-cleanup) deletes it at the close itself. On a `pull_request` event it only refreshes and writes the
 summary, as a dry run.
 
@@ -1883,7 +1884,8 @@ request open on template-dms-adonis while they differ:
    lists the raised ranges, or updates its body, and turns on its auto-merge,
    so it enters the merge queue once green. When the last commit of the branch is
    someone else's, it pushes and updates nothing and says so in a notice. When `demo/` on `main` already
-   matches, it closes that pull request.
+   matches, it closes that pull request, unless that last commit is someone
+   else's.
 
 The workflow lives here rather than in either template because `ajs project
 init` copies every workflow of a template into each project made from it,

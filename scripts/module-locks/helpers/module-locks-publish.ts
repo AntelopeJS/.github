@@ -18,6 +18,7 @@ export function publish(env: {
   open?: string;
   repo?: object;
   refs?: string;
+  tip?: string;
 }): string[] {
   const temp = mkdtempSync(join(root, "publish-"));
   write(join(temp, "module-locks"), { "body.md": "body\n" });
@@ -34,10 +35,20 @@ export function publish(env: {
     GH_OPEN: env.open ?? "[]",
     GH_GRAPHQL: JSON.stringify({ data: { repository: env.repo ?? QUEUED } }),
     GH_REFS: env.refs ?? "[]",
+    GH_TIP: env.tip ?? "",
   });
   assert.equal(step.status, 0, step.stderr);
   return existsSync(log) ? readText(log).trimEnd().split("\n") : [];
 }
+/** The last commit of a branch, as the commits endpoint answers it, once a person amended the bot's commit. */
+export const AMENDED = JSON.stringify({
+  commit: {
+    author: {
+      email: "41898282+github-actions[bot]@users.noreply.github.com",
+    },
+    committer: { email: "person@example.com" },
+  },
+});
 export const merges = (calls: string[]): string[] =>
   calls.filter((call) => call.startsWith("gh pr merge"));
 export const deletes = (calls: string[]): string[] =>

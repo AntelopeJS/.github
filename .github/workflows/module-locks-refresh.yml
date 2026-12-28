@@ -462,9 +462,19 @@ jobs:
         run: |
           number=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE" --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
           if [ "$STATE" = current ]; then
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/${BRANCH}" --jq "map(select(.ref == \"refs/heads/${BRANCH}\")) | length")" = 0 ]; then
+              exit 0
+            fi
+            bot="41898282+github-actions[bot]@users.noreply.github.com"
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/commits/heads/${BRANCH}" --jq '"\(.commit.author.email) \(.commit.committer.email)"')" != "$bot $bot" ]; then
+              message="Deleted nothing: no module lock changed, but the last commit of ${BRANCH} is someone else's. Merge its pull request, or close it and delete the branch."
+              echo "::notice::${message}"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             if [ -n "$number" ]; then
               gh pr close -R "$GITHUB_REPOSITORY" "$number" --delete-branch --comment "No module lock on \`${BASE}\` changed since this pull request opened, or \`${BASE}\` already has these locks." > /dev/null
-            elif [ "$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/${BRANCH}" --jq "map(select(.ref == \"refs/heads/${BRANCH}\")) | length")" != 0 ]; then
+            else
               gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${BRANCH}" > /dev/null
             fi
             exit 0

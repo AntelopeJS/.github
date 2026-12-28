@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { root, runStep } from "./helpers/workflow.ts";
 import { BASE, BRANCH, refresh } from "./helpers/module-locks.ts";
 import {
+  AMENDED,
   OPEN,
   QUEUED,
   deletes,
@@ -102,7 +103,8 @@ describe("module-locks-refresh.yml opens the pull request and turns on its auto-
 
 describe("module-locks-refresh.yml closes the pull request or deletes its branch", () => {
   test("closes the pull request when nothing changed, and turns on no auto-merge", () => {
-    const calls = publish({ open: OPEN, state: "current" });
+    const refs = JSON.stringify([{ ref: `refs/heads/${BRANCH}` }]);
+    const calls = publish({ open: OPEN, state: "current", refs });
     assert.ok(
       calls.some((call) =>
         call.startsWith("gh pr close -R AntelopeJS/api 5 --delete-branch"),
@@ -116,6 +118,18 @@ describe("module-locks-refresh.yml closes the pull request or deletes its branch
     assert.deepEqual(deletes(publish({ state: "current", refs })), [
       `gh api -X DELETE repos/AntelopeJS/api/git/refs/heads/${BRANCH}`,
     ]);
+  });
+
+  test("keeps the pull request and the branch once someone else wrote the last commit, although nothing changed", () => {
+    const refs = JSON.stringify([{ ref: `refs/heads/${BRANCH}` }]);
+    for (const open of [OPEN, "[]"]) {
+      const calls = publish({ open, state: "current", refs, tip: AMENDED });
+      assert.deepEqual(
+        calls.filter((call) => /^gh (pr close|api -X)/.test(call)),
+        [],
+        open,
+      );
+    }
   });
 
   test("leaves the branches alone when no branch of its own is left, even one whose name starts with it", () => {

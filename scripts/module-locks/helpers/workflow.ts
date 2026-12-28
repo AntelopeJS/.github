@@ -45,6 +45,7 @@ case "$1 $2" in
   "api graphql") response=$GH_GRAPHQL ;;
   "api -X") exit "\${GH_DELETE_STATUS:-0}" ;;
   "api repos/"*"/git/matching-refs/"*) response=\${GH_REFS:-[]} ;;
+  "api repos/"*"/commits/heads/"*) response=\${GH_TIP:-'{"commit":{"author":{"email":"41898282+github-actions[bot]@users.noreply.github.com"},"committer":{"email":"41898282+github-actions[bot]@users.noreply.github.com"}}}'} ;;
   "api repos/"*"/rules/branches/"*) response=\${GH_RULES:-[]} ;;
   "api repos/"*"/branches/"*) response=\${GH_BRANCH:-'{"protected":false}'} ;;
   "api repos/"*"/pulls?"*) response=\${GH_PULLS:-[]} ;;

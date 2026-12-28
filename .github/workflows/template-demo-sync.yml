@@ -244,6 +244,13 @@ jobs:
           number=$(gh pr list -R "$TARGET" --head "$BRANCH" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
           if [ "$STATE" = current ]; then
             if [ -n "$number" ]; then
+              bot="41898282+github-actions[bot]@users.noreply.github.com"
+              if [ "$(gh api "repos/${TARGET}/commits/heads/${BRANCH}" --jq '"\(.commit.author.email) \(.commit.committer.email)"')" != "$bot $bot" ]; then
+                message="Closed nothing: \`demo/\` already matches, but the last commit of ${BRANCH} is someone else's. Merge its pull request, or close it and delete the branch."
+                echo "::notice::${message}"
+                echo "$message" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
               gh pr close -R "$TARGET" "$number" --delete-branch --comment "\`demo/\` on \`main\` already matches ${SOURCE}@${SOURCE_SHA:0:7}." > /dev/null
             fi
             exit 0
