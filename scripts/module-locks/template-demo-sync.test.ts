@@ -10,6 +10,7 @@ import {
   formatMovedRanges,
   rangesOf,
 } from "./demo-sync-ranges.ts";
+import { AMENDED } from "./helpers/module-locks-publish.ts";
 import { readText } from "./helpers/read.ts";
 import {
   git,
@@ -253,6 +254,7 @@ describe("the pull request", () => {
     state?: string;
     open?: string;
     repo?: object;
+    tip?: string;
   }): string[] => {
     const temp = mkdtempSync(join(root, "demo-publish-"));
     write(join(temp, "demo-sync"), { "body.md": "body\n" });
@@ -270,6 +272,7 @@ describe("the pull request", () => {
       STATE: env.state ?? "changed",
       GH_OPEN: env.open ?? "[]",
       GH_GRAPHQL: JSON.stringify({ data: { repository: env.repo ?? QUEUED } }),
+      GH_TIP: env.tip ?? "",
     });
     assert.equal(step.status, 0, step.stderr);
     return existsSync(log) ? readText(log).trimEnd().split("\n") : [];
@@ -315,6 +318,14 @@ describe("the pull request", () => {
           call.startsWith("gh pr create") || call.startsWith("gh pr merge"),
       ),
       calls.join("\n"),
+    );
+  });
+
+  test("keeps the open one once someone else wrote its last commit, although demo/ on main matches", () => {
+    const calls = publish({ open: OPEN, state: "current", tip: AMENDED });
+    assert.deepEqual(
+      calls.filter((call) => call.startsWith("gh pr close")),
+      [],
     );
   });
 
