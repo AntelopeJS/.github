@@ -1058,6 +1058,13 @@ jobs:
             process.exit(1)
           }
           NODE
+          if [ "$1" = latest ]; then
+            tip=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+            if [ "$tip" != "$(git rev-parse HEAD)" ]; then
+              echo "$GITHUB_REF_NAME moved to $tip during the run, so the push of the release commit would fail. Nothing was published. Run the release train again." >&2
+              exit 1
+            fi
+          fi
           npm publish "$tarball" --tag "$1"
           SCRIPT
 
