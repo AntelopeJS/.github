@@ -32,6 +32,12 @@ const BOT_AUTHORS: ReadonlySet<string> = new Set([
   "41898282+github-actions[bot]@users.noreply.github.com",
 ]);
 
+/** Who commits a bot's commit: the bot, or GitHub for one Renovate makes through its API. A person who amends it commits it anew. */
+const BOT_COMMITTERS: ReadonlySet<string> = new Set([
+  ...BOT_AUTHORS,
+  "noreply@github.com",
+]);
+
 /** What Renovate writes in the body once someone else pushed to its branch. */
 const FOREIGN_COMMIT_NOTES = [
   "does not recognize the last commit author",
@@ -215,7 +221,10 @@ function parseHead(commits: Json | undefined): Head | null {
   };
 }
 
-/** Whether a bot of `BOT_AUTHORS` wrote each commit; one GitHub did not answer counts as someone else's. */
+const emailOf = (person: Json | undefined): string =>
+  isObject(person) && isText(person.email) ? person.email : "";
+
+/** Whether a bot of `BOT_AUTHORS` wrote each commit and nobody amended it; one GitHub did not answer counts as someone else's. */
 function onlyBots(commits: Json | undefined): boolean {
   return (
     isObject(commits) &&
@@ -224,9 +233,8 @@ function onlyBots(commits: Json | undefined): boolean {
       (node) =>
         isObject(node) &&
         isObject(node.commit) &&
-        isObject(node.commit.author) &&
-        isText(node.commit.author.email) &&
-        BOT_AUTHORS.has(node.commit.author.email),
+        BOT_AUTHORS.has(emailOf(node.commit.author)) &&
+        BOT_COMMITTERS.has(emailOf(node.commit.committer)),
     )
   );
 }
@@ -284,28 +292,28 @@ export function isEjected(pull: RenovatePull): boolean {
   return pull.headRemovals >= REMOVAL_LIMIT && !isHeld(pull.repo, pull.baseRef);
 }
 
-/** The move for a green pull request whose head the queue never removed: queue it. */
+/** The move for a green pull request without conflict whose head the queue never removed: queue it. */
 function greenMove(pull: RenovatePull): Move {
   const disarmed =
     pull.disarm !== "other" &&
     !pull.autoMergeArmed &&
     (pull.disarm !== "never" || pull.automerge);
-  return pull.queuedBase && disarmed && !pull.conflicting ? "rearm" : "none";
+  return pull.queuedBase && disarmed ? "rearm" : "none";
 }
 
 /**
  * The move for a pull request at `now`, in milliseconds since the epoch. `behind` tells whether its head lacks
- * commits of its base; the sweep calls it only for a red or ejected pull request of bot commits, not a major, whose
- * rebase checkbox is unticked and whose head is a day old.
+ * commits of its base; the sweep calls it only for a red, conflicting or ejected pull request of bot commits, not a
+ * major, whose rebase checkbox is unticked and whose head is a day old.
  *
  * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
  * when Renovate's body says it automerges, when nothing ever armed it, as long as the queue never removed its head.
  * A head the queue removed is never queued again: Renovate's automerge check queued dms#1374's head 24 times. A red
- * one, or a green one whose head the queue removed, gets Renovate's rebase checkbox ticked once its base moved since
- * its head was built, so Renovate rebuilds it on the newer base, lockfile included, and its checks run again. On the
- * same base the tick rebuilt the same tree, so the queue took and removed AntelopeJS/api#203 each hour. The rebase
- * builds a new head, so the next request waits a day. A major gets no rebase: its checks stay red until someone
- * migrates it, so a rebase only spends a CI run.
+ * one, or a green one that conflicts with its base or whose head the queue removed, gets Renovate's rebase checkbox
+ * ticked once its base moved since its head was built, so Renovate rebuilds it on the newer base, lockfile included,
+ * and its checks run again. On the same base the tick rebuilt the same tree, so the queue took and removed
+ * AntelopeJS/api#203 each hour. The rebase builds a new head, so the next request waits a day. A major gets no
+ * rebase: its checks stay red until someone migrates it, so a rebase only spends a CI run.
  */
 export function moveOf(
   pull: RenovatePull,
@@ -315,11 +323,12 @@ export function moveOf(
   if (pull.draft || pull.inQueue || isHeld(pull.repo, pull.baseRef))
     return "none";
   const ejected = isEjected(pull);
-  if (pull.checks === "green" && !ejected) return greenMove(pull);
+  if (pull.checks === "green" && !ejected && !pull.conflicting)
+    return greenMove(pull);
   const dayOld =
     pull.headBuiltAt !== null && now - pull.headBuiltAt >= REBASE_INTERVAL;
   if (
-    (pull.checks === "red" || (pull.checks === "green" && ejected)) &&
+    pull.checks !== "pending" &&
     !pull.major &&
     pull.botOnly &&
     pull.rebaseBox === "unticked" &&

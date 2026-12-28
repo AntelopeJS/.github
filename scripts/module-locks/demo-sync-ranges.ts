@@ -26,13 +26,15 @@ const sections = [
   "optionalDependencies",
 ] as const;
 
-/** The `major.minor.patch` a range starts at, or `null` for a range that names no version, such as `workspace:^`. */
+/** The `major.minor.patch` a range starts at, 0 for a part it leaves out, or `null` for a range that names no version, such as `workspace:^`. */
 export function floorOf(range: string): [number, number, number] | null {
   if (/^(workspace:|npm:|file:|link:|git|https?:|\$)/.test(range)) return null;
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(range);
+  const match = /^(?:[\^~=]|>=?)?\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(
+    range,
+  );
   return match === null
     ? null
-    : [Number(match[1]), Number(match[2]), Number(match[3])];
+    : [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)];
 }
 
 function above(

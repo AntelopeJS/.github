@@ -75,7 +75,9 @@ describe("renovate-sweep rebase requests", () => {
       "rebase",
     );
   });
+});
 
+describe("renovate-sweep rebase requests and what they would drop", () => {
   test("never asks for a rebase that would drop someone's commit on the Renovate branch", () => {
     assert.equal(
       moveOf(
@@ -109,6 +111,35 @@ describe("renovate-sweep rebase requests", () => {
       moveOf(pull({ rollup: "FAILURE", author: sync, authors }), behind, NOW);
     assert.equal(moveWith(RENOVATE, "dev@example.com", sync), "none");
     assert.equal(moveWith(RENOVATE, sync, sync), "rebase");
+  });
+
+  test("never asks for a rebase that would drop what someone amended into a bot's commit", () => {
+    const amended = { rollup: "FAILURE", committer: "dev@example.com" };
+    assert.equal(moveOf(pull(amended), behind, NOW), "none");
+  });
+
+  test("asks Renovate to rebase a green pull request that conflicts with its base before the queue took it", () => {
+    const sync = "41898282+github-actions[bot]@users.noreply.github.com";
+    const conflicting = {
+      mergeable: "CONFLICTING",
+      autoMerge: true,
+      last: { type: "AutoMergeEnabledEvent", by: "renovate" },
+      author: sync,
+      authors: [RENOVATE, sync],
+    };
+    assert.equal(moveOf(pull(conflicting), behind, NOW), "rebase");
+    assert.equal(
+      moveOf(pull(conflicting), behind, Date.parse(HEAD_AT) + HOUR),
+      "none",
+    );
+    assert.equal(
+      moveOf(
+        pull({ ...conflicting, authors: [RENOVATE, "dev@example.com", sync] }),
+        behind,
+        NOW,
+      ),
+      "none",
+    );
   });
 
   test("reads the base only for a red or ejected pull request with an unticked rebase checkbox", () => {

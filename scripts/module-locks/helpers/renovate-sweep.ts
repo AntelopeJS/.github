@@ -28,6 +28,8 @@ export interface Node {
   author?: string;
   /** The author of each commit, oldest first, the head's alone unless set. */
   authors?: string[];
+  /** Who committed each commit, unless set the author, or GitHub for a commit of Renovate. */
+  committer?: string;
   /** When the head was committed, `HEAD_AT` unless set. */
   builtAt?: string;
   removals?: string[];
@@ -75,7 +77,14 @@ export const QUEUE_FAILURE = 75 * 1000;
 
 const authorsOf = (scene: Node): Json => ({
   nodes: (scene.authors ?? [scene.author ?? RENOVATE]).map((email) => ({
-    commit: { author: { email } },
+    commit: {
+      author: { email },
+      committer: {
+        email:
+          scene.committer ??
+          (email === RENOVATE ? "noreply@github.com" : email),
+      },
+    },
   })),
 });
 
