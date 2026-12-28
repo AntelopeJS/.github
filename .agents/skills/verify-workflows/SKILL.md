@@ -34,8 +34,8 @@ export PATH="$tools/shellcheck-v0.11.0:$PATH"
 | A TypeScript file under `scripts/`, or `scripts/ci-gates/*.mjs` | `pnpm exec oxlint <files>`, `pnpm exec oxfmt --check <files>`, then `pnpm run typecheck` |
 | A test or source of `release-train` | `RELEASE_IT="$t/release-it/bin/release-it.js" node --test --test-concurrency=4 scripts/release-train/<file>.test.ts` |
 | A test or source of `module-locks` | `LOG_LEVEL=warn RENOVATE_MODULES="$t" node --test --test-concurrency=4 scripts/module-locks/<file>.test.ts` |
-| A test or source of `ci-tier` | `PNPM="$t/.bin/pnpm" node --test --test-concurrency=4 scripts/ci-tier/<file>.test.ts` |
-| A test or source of `ci-gates`, `ci-metrics`, `ci-verdict` or `interface-consumers` | `node --test --test-concurrency=4 scripts/<dir>/<file>.test.ts` |
+| A test or source of `ci-tier` or `interface-consumers` | `PNPM="$t/.bin/pnpm" node --test --test-concurrency=4 scripts/<dir>/<file>.test.ts` |
+| A test or source of `ci-gates`, `ci-metrics` or `ci-verdict` | `node --test --test-concurrency=4 scripts/<dir>/<file>.test.ts` |
 | A workflow under `.github/workflows/` | Lint: `"$tools/actionlint" <files>`, adding `-ignore SC2016` only for `ci-node.yml` and `ci-tier-checks.yml`, as `ci-tier-checks.yml` does. Test: `RELEASE_IT="$t/release-it/bin/release-it.js" node --test --test-concurrency=4 'scripts/release-train/workflows*.test.ts' scripts/release-train/caller.test.ts`, which read every workflow (runners, gates, publish steps, app tokens and their permissions). Then run each test that names the file, `grep -l '<file>.yml' scripts/*/*.test.ts`, with its folder's row: `ci-node.yml` alone is read by tests in `ci-tier`, `ci-verdict`, `module-locks` and `release-train`. |
 | `scripts/release-train/frozen-caller.yml` | `RELEASE_IT="$t/release-it/bin/release-it.js" node --test --test-concurrency=4 scripts/release-train/caller.test.ts` |
 | `renovate.json5` | `LOG_LEVEL=warn "$t/.bin/renovate-config-validator" --strict --no-global renovate.json5`, then the `module-locks` row with `'scripts/module-locks/renovate-preset*.test.ts'` |

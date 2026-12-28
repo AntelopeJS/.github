@@ -108,6 +108,26 @@ repository("consumer", {
   "pnpm-workspace.yaml":
     'overrides:\n  "@fixture/interface-catalog": 1.0.0\n  "@fixture/host>@fixture/interface": "$@fixture/interface"\n',
 });
+/** The `pnpm.overrides` of two consumers. pnpm 10 reads no override of `pnpm-workspace.yaml` beside them, whatever package they name. */
+const manifestOverrides = {
+  "manifest-same": { "@fixture/interface": `file:${current.tarball}` },
+  "manifest-other": { "@fixture/unrelated": "1.0.0" },
+};
+for (const [name, overrides] of Object.entries(manifestOverrides))
+  repository(name, {
+    "package.json": JSON.stringify({
+      ...JSON.parse(consumerManifest(name)),
+      pnpm: { overrides },
+    }),
+    "build.js": 'import { greet } from "@fixture/interface";\ngreet();\n',
+  });
+repository("build-only", {
+  "package.json": JSON.stringify({
+    ...JSON.parse(consumerManifest("build-only")),
+    scripts: { build: "node build.js" },
+  }),
+  "build.js": 'import { greet } from "@fixture/interface";\ngreet();\n',
+});
 repository("red", {
   "package.json": consumerManifest("red"),
   "build.js":
@@ -133,6 +153,10 @@ const runScript = (...args: string[]) =>
     env,
     encoding: "utf8",
   });
+
+/** The pnpm 10 that consumers still pin. */
+const pnpm10 = process.env.PNPM ?? "";
+assert.ok(fs.existsSync(pnpm10), "PNPM names the pnpm 10 the tests run");
 
 test("discover lists the repositories whose manifests depend on the interface, and skips the interface's own without cloning it", () => {
   const result = runScript(
@@ -182,6 +206,48 @@ test("check fails when the packed interface drops an export the consumer imports
     "consumer",
   );
   assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /does not provide an export named 'greet'/);
+});
+
+test("check fails on a dropped export under pnpm 10 when the consumer's package.json holds overrides of its own", () => {
+  for (const name of Object.keys(manifestOverrides)) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        "check",
+        broken.directory,
+        broken.tarball,
+        path.join(root, "check-pnpm-10"),
+        name,
+      ],
+      {
+        cwd: root,
+        env: {
+          ...env,
+          PATH: `${path.dirname(pnpm10)}${path.delimiter}${process.env.PATH ?? ""}`,
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.notEqual(result.status, 0, name);
+    assert.match(
+      result.stderr,
+      /does not provide an export named 'greet'/,
+      name,
+    );
+  }
+});
+
+test("check fails on a dropped export when the consumer has a build script and no typecheck script", () => {
+  const result = runScript(
+    "check",
+    broken.directory,
+    broken.tarball,
+    path.join(root, "check-build-only"),
+    "build-only",
+  );
+  assert.notEqual(result.status, 0, result.stdout);
   assert.match(result.stderr, /does not provide an export named 'greet'/);
 });
 
