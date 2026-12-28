@@ -1946,7 +1946,7 @@ as it is, not the change.
 
 ## pnpm workspaces
 
-Before configuring the pnpm cache, both workflows resolve the lockfile that
+Both workflows first resolve the lockfile that
 governs the package: `<package-directory>/pnpm-lock.yaml` when that file
 exists, otherwise the nearest `pnpm-lock.yaml` found while walking up to the
 repository root. The release fails with an explicit message when no lockfile is
@@ -1978,4 +1978,5 @@ next to each lockfile, does not stop that walk. When no workspace lists the
 package, they install from the nearest directory that holds a
 `pnpm-workspace.yaml`, or from the package directory when there is none. pnpm validates the root lockfile and installs every workspace
 project, so the released package and the workspace dependencies it links
-through `workspace:*` are installed together. No `--filter` is required.
+through `workspace:*` are installed together. No `--filter` is required. They restore
+the pnpm store saved for the lockfile of that directory, the one `ci-node.yml` saves.
