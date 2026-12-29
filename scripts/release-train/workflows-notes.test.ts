@@ -272,6 +272,31 @@ describe("release-npm.yml release notes, tooling cycles", () => {
     ].join("\n");
     assert.ok(notes.includes(sections), notes);
   });
+
+  test("Write release notes lists a commit to an outside file packedFrom names, and none to a file beside it", () => {
+    const repo = join(root, `release-packed-from`);
+    mkdirSync(repo);
+    git(repo, "init", "--quiet", "--initial-branch=main");
+    commitFiles(repo, "feat: first", {
+      "packages/skills/package.json": `${JSON.stringify({ packedFrom: ["../../scripts/sync.mjs"] })}\n`,
+    });
+    git(repo, "tag", "v0.13.2");
+    commitFiles(repo, "fix(sync): copy the skills (#225)", {
+      "scripts/sync.mjs": "\n",
+    });
+    commitFiles(repo, "fix(resolve): read every export (#226)", {
+      "scripts/resolve.mjs": "\n",
+    });
+    const result = writeNotes(join(repo, "packages/skills"), "0.13.3");
+    assert.equal(result.status, 0, result.stderr);
+    const notes = readText(join(root, "release-notes.md"));
+    assert.deepEqual(
+      notes.split("\n").filter((line) => line.includes("/pull/")),
+      [
+        "- **sync:** Copy the skills ([#225](https://github.com/AntelopeJS/x/pull/225))",
+      ],
+    );
+  });
 });
 
 describe("release-npm.yml release notes, reverted commits", () => {
