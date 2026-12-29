@@ -20,7 +20,7 @@
   {
     "name": "Todo App Typescript",
     "init": "project",
-    "start": "pnpm exec ajs project modules install --yes && pnpm dev",
+    "start": "pnpm exec ajs project modules install --yes && docker compose up -d --wait && pnpm dev",
     "ready": "Constructed modules"
   },
   {
@@ -32,7 +32,7 @@
   {
     "name": "DMS Demo",
     "init": "project",
-    "start": "pnpm dev",
+    "start": "docker compose up -d --wait && pnpm dev",
     "ready": "No owner exists yet"
   },
   {
