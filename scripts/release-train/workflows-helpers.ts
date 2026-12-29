@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { after } from "node:test";
 import { compileFunction } from "node:vm";
 import { write } from "../ci-gates/helpers/git.ts";
-import { keyValues, step } from "../ci-tier/helpers/workflow.ts";
+import { step } from "../ci-tier/helpers/workflow.ts";
 import { readText } from "./helpers/read.ts";
 import {
   isObject,
@@ -227,8 +227,6 @@ export function runs(
     }) === true
   );
 }
-
-export { keyValues as outputsOf };
 
 /** Writes executable shell stubs under a directory of `root` and returns that directory. */
 export function stubs(

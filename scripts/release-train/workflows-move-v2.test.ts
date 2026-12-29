@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { describe, test } from "node:test";
+import { keyValues as outputsOf } from "../ci-tier/helpers/workflow.ts";
 import { readText } from "./helpers/read.ts";
 import {
   commitFiles,
   git,
   hermeticGit,
-  outputsOf,
   root,
   runStep,
   stubs,

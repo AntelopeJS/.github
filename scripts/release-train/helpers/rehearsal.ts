@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { isObject, type Json, type JsonObject } from "../../ci-metrics/json.ts";
+import { keyValues as outputsOf } from "../../ci-tier/helpers/workflow.ts";
 import {
   commitFiles,
   fakeNpm,
   git,
   hermeticGit,
-  outputsOf,
   root,
   runs,
   runStep,
