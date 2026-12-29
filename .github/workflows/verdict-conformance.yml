@@ -49,7 +49,7 @@ jobs:
       - name: Install the YAML parser
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: List the repositories whose merge queue does not wait on the verdict alone
+      - name: List the repositories whose merge queue does not wait on what their verdict gates
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ORG: ${{ github.repository_owner }}
@@ -58,12 +58,12 @@ jobs:
           node scripts/ci-verdict/main.ts "$ORG" > "$RUNNER_TEMP/conformance.md" || status=$?
           if [ -s "$RUNNER_TEMP/conformance.md" ]; then
             {
-              echo "## Repositories whose merge queue does not wait on the verdict alone"
+              echo "## Repositories whose merge queue does not wait on what their verdict gates"
               echo
               cat "$RUNNER_TEMP/conformance.md"
             } >> "$GITHUB_STEP_SUMMARY"
             cat "$RUNNER_TEMP/conformance.md"
-            echo "::error::$(grep -c '^- ' "$RUNNER_TEMP/conformance.md") repositories do not wait on their verdict alone; the job summary lists them."
+            echo "::error::$(grep -c '^- ' "$RUNNER_TEMP/conformance.md") repositories have a merge queue that does not wait on what their verdict gates; the job summary lists them."
           fi
           exit "$status"
 

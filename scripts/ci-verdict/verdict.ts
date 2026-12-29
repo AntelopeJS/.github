@@ -135,11 +135,29 @@ export function verdictOf(jobs: readonly Job[]): Verdict {
   };
 }
 
-/** What keeps the merge queue of a repository from waiting on its verdict alone. */
+/**
+ * The checks of the jobs that the `verdict` job needs. The caller's file does not name the checks of a reusable workflow,
+ * so only a call of ci-node.yml counts.
+ */
+function gatedChecks(jobs: readonly Job[]): string[] {
+  const needs = jobs.find(({ id }) => id === "verdict")?.needs ?? [];
+  return jobs
+    .filter(({ id }) => needs.includes(id))
+    .flatMap(({ check, uses }) => {
+      if (uses === undefined) return [check];
+      return SHARED_CI.test(uses)
+        ? [`${check} / ${SHARED_CI_VERDICT_JOB}`]
+        : [];
+    });
+}
+
+/** What keeps the merge queue of a repository from waiting on its verdict, or on nothing but the checks it gates. */
 export function problemsOf(repository: Repository): string[] {
-  const { check, problems } = verdictOf(jobsOf(repository.workflow));
+  const jobs = jobsOf(repository.workflow);
+  const { check, problems } = verdictOf(jobs);
+  const gated = new Set([check, ...gatedChecks(jobs)]);
   const others = repository.required
-    .filter(({ context }) => context !== check)
+    .filter(({ context }) => !gated.has(context))
     .map(
       ({ context, ruleset }) => `${ruleset} requires ${context}, not ${check}`,
     );
