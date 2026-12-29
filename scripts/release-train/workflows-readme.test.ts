@@ -178,6 +178,50 @@ describe("release-npm.yml README config ranges", () => {
 });
 
 describe("release-npm.yml README ranges script", () => {
+  test("a 0.x example written with a caret keeps it, as antelopejs-check-docs-version requires, and one written with a tilde keeps its tilde", () => {
+    const workspace = join(root, "readme-caret");
+    mkdirSync(workspace);
+    git(workspace, "init", "--quiet");
+    commitFiles(workspace, "feat: first", {
+      "package.json": JSON.stringify({
+        name: "@antelopejs/dms-media",
+        version: "0.16.0",
+      }),
+      "pnpm-workspace.yaml": 'packages:\n  - "tilde"\n',
+      "README.md": source("@antelopejs/dms-media", "^0.15.0"),
+      "tilde/package.json": JSON.stringify({
+        name: "@antelopejs/dms-tilde",
+        version: "0.16.0",
+      }),
+      "tilde/README.md": source("@antelopejs/dms-tilde", "~0.15.0"),
+    });
+    assert.equal(
+      runStep(text, "Write the README ranges script", workspace).status,
+      0,
+    );
+    const written = spawnSync(
+      "node",
+      [join(root, "readme-ranges.cjs"), workspace],
+      { encoding: "utf8" },
+    );
+    assert.equal(written.status, 0, written.stderr);
+    const lint = spawnSync(
+      "node",
+      [
+        join(
+          import.meta.dirname,
+          "../../node_modules/@antelopejs/tooling-configs/dist/bin/check-docs-version.mjs",
+        ),
+      ],
+      { cwd: workspace, encoding: "utf8" },
+    );
+    assert.equal(lint.status, 0, lint.stderr);
+    assert.match(
+      readText(join(workspace, "tilde/README.md")),
+      /version: "~0\.16\.0"/,
+    );
+  });
+
   test("the README ranges script reads the listing whether pnpm prints one array or one per workspace project", () => {
     const bin = join(root, "readme-pnpm", "bin");
     mkdirSync(bin, { recursive: true });
