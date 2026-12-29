@@ -840,10 +840,12 @@ jobs:
               const name = field(object[0], 'package')?.[1]
               const range = field(object[0], 'version')
               if (!name?.startsWith('@antelopejs/') || range === null || validRange(range[1]) === null) continue
-              const release = new RegExp(`^${VERSION}`).exec(latest(name))
-              if (release === null || capped(range[1].trim(), [release[1], release[2], release[3]].map(Number))) continue
+              const release = new RegExp(`^${VERSION}`).exec(latest(name))?.slice(1, 4).map(Number)
+              if (release === undefined || capped(range[1].trim(), release)) continue
               const end = object.index + range.index + range[0].length - 1
-              written = `${written.slice(0, end - range[1].length)}~${release.slice(1, 4).join('.')}${written.slice(end)}`
+              const caret = `^${release.join('.')}`
+              const moved = range[1].trim().startsWith('^') && capped(caret, release) ? caret : `~${release.join('.')}`
+              written = `${written.slice(0, end - range[1].length)}${moved}${written.slice(end)}`
             }
             if (written !== text) fs.writeFileSync(file, written)
           }

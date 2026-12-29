@@ -461,9 +461,12 @@ A stable run then does the following.
    `version` range the `readme:version` step of `antelopejs-checks` refuses,
    to the tilde on the newest version: the one in that package's
    `package.json` for a package of the workspace, the `latest` dist-tag for
-   any other. A package whose `latest` npm cannot read keeps its range, with
-   a warning. Then it stages every changed tracked file of the repository,
-   so `readme:version` passes on the release commit.
+   any other. A caret range on a `0.x` version from `0.1.0` admits the same
+   releases as the tilde, so an example written with a caret keeps it there,
+   and `antelopejs-check-docs-version`, which accepts only a caret, passes too.
+   A package whose `latest` npm cannot read keeps its range, with a warning.
+   Then it stages every changed tracked file of the repository, so
+   `readme:version` passes on the release commit.
    In place of
    release-it's own
    `npm publish`, a `before:npm:release` hook packs the package with
