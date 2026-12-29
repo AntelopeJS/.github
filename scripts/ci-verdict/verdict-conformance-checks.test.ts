@@ -123,3 +123,47 @@ describe("a repository's conformance, by the jobs it names", () => {
     }
   });
 });
+
+describe("a repository's conformance, by the checks its rulesets require", () => {
+  test("a required check of a job the verdict needs conforms, and one that no such job reports is named", () => {
+    const build = "  hub-build:\n    runs-on: ubuntu-latest\n";
+    const problemsRequiring = (needs: string, ...contexts: string[]) =>
+      problemsOf({
+        name: "x",
+        workflow: workflow(CALL, RENOVATE, build, sharedVerdictJob(needs)),
+        required: required(...contexts),
+      });
+    const all = "[ci, renovate-sync, hub-build]";
+    assert.deepEqual(
+      problemsRequiring(all, "ci / checks", "hub-build", "verdict / verdict"),
+      [],
+    );
+    assert.deepEqual(problemsRequiring(all, "ci / checks"), [
+      "no ruleset requires verdict / verdict",
+    ]);
+    assert.deepEqual(
+      problemsRequiring(
+        all,
+        "ci",
+        "ci / verdict",
+        "renovate-sync",
+        "verdict / verdict",
+      ),
+      ["ci", "ci / verdict", "renovate-sync"].map(
+        (context) =>
+          `the ruleset "R" (1) requires ${context}, not verdict / verdict`,
+      ),
+    );
+    assert.deepEqual(
+      problemsRequiring(
+        "[ci, renovate-sync]",
+        "hub-build",
+        "verdict / verdict",
+      ),
+      [
+        "its verdict job does not need hub-build",
+        `the ruleset "R" (1) requires hub-build, not verdict / verdict`,
+      ],
+    );
+  });
+});

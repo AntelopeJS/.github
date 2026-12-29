@@ -1145,8 +1145,9 @@ require. A job of the caller's own `ci.yml`, beside the `ci-node.yml` call, is
 one more result the queue would merge past. Such a caller adds a job named
 `verdict` that needs every job of the file, runs with `if: ${{ !cancelled() }}`,
 and calls the reusable `ci-verdict.yml`, which fails when any of them failed or
-was cancelled. The job reports the check `verdict / verdict`, and the rulesets
-require that check alone. A caller whose `ci.yml` is the `ci-node.yml` call
+was cancelled. The job reports the check `verdict / verdict`, which the rulesets
+require. They may also require the check of a job the verdict needs, such as
+`ci / checks`. A caller whose `ci.yml` is the `ci-node.yml` call
 alone needs no job of its own: its rulesets require `ci / checks`. The
 [verdict conformance](#verdict-conformance) workflow lists every repository that
 does neither.
@@ -1939,7 +1940,7 @@ script. It runs `scripts/ci-verdict/main.ts`, which reads every unarchived
 repository of the organization that has a `.github/workflows/ci.yml` with the
 release app's token, and fails, listing each repository and its problems in the
 job summary, when the merge queue of its default branch does not wait on
-[its verdict](#the-verdict-of-a-caller) alone:
+[its verdict](#the-verdict-of-a-caller), or waits on a check outside it:
 
 - `ci.yml` is not one `ci-node.yml` call and has no `verdict` job;
 - its `verdict` job does not need a job of the file, or runs with anything but
@@ -1948,9 +1949,13 @@ job summary, when the merge queue of its default branch does not wait on
 - its `verdict` job calls `ci-verdict.yml` and forwards anything but
   `needs: ${{ toJSON(needs) }}`: the workflow then reads no result of the jobs
   it gates;
-- a ruleset of the default branch requires a check other than the verdict, or
-  none requires the verdict. The verdict is `verdict / verdict` for a job that
-  calls `ci-verdict.yml`, and `verdict` for an inline job.
+- none of the default branch's rulesets requires the verdict, or one requires a
+  check that is neither the verdict nor the check of a job the verdict needs.
+  The verdict is `verdict / verdict` for a job that calls `ci-verdict.yml`, and
+  `verdict` for an inline job. The organization's rulesets also require
+  `ci / checks`, which conforms because the verdict needs the `ci` job. A needed
+  job that calls any other reusable workflow has no check of its own here, so a
+  ruleset that requires one is listed.
 
 On a pull request, a `preview` job runs the script with the run's
 `GITHUB_TOKEN` in place of the app's token, so its list covers only the public
