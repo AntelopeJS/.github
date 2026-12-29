@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { exec, type System } from "./system.ts";
+import { exec, type RunResult, type System } from "./system.ts";
 
 /** A package named on the command line: a GitHub repository or a local checkout, and a directory in it. */
 export type Target =
@@ -33,29 +33,59 @@ export interface Place {
   nested: readonly string[];
   /** The directories of the other listed packages of the same checkout. */
   siblings: readonly string[];
-  merged: readonly MergedPull[] | null;
+  merged: readonly MergedPull[];
 }
 
-export const remotePattern = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+const remotePattern = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
+/** Runs git in a repository and returns its raw process result. */
+export function runGit(
+  system: System,
+  repository: string,
+  args: readonly string[],
+): RunResult {
+  return system.run("git", ["-C", repository, ...args]);
+}
+
+/** Runs git in a repository and returns its standard output, throwing on failure. */
+export function git(
+  system: System,
+  repository: string,
+  args: readonly string[],
+): string {
+  return exec(system, "git", ["-C", repository, ...args]);
+}
+
+/** The text of a tracked file at a revision, or null when the revision lacks that path. */
+export function readFileAt(
+  system: System,
+  repository: string,
+  revision: string,
+  file: string,
+): string | null {
+  const listed = git(system, repository, [
+    "ls-tree",
+    "--name-only",
+    revision,
+    "--",
+    file,
+  ]).trim();
+  return listed === ""
+    ? null
+    : git(system, repository, ["show", `${revision}:${file}`]);
+}
 
 /** Clones or fetches the repository of a target, or reads a local checkout as it is. */
 export function openCheckout(target: Target, system: System): Checkout {
   if (target.kind === "path") {
-    const inside = exec(system, "git", [
-      "-C",
-      target.path,
-      "rev-parse",
-      "--show-prefix",
-    ])
+    const inside = git(system, target.path, ["rev-parse", "--show-prefix"])
       .trim()
       .replace(/\/$/, "");
     if (inside !== "")
       throw new Error(
         `${target.path} is the folder ${inside} of a git checkout. Name it as <path to the checkout>:${inside}.`,
       );
-    const url = exec(system, "git", [
-      "-C",
-      target.path,
+    const url = git(system, target.path, [
       "remote",
       "get-url",
       "origin",
@@ -69,9 +99,7 @@ export function openCheckout(target: Target, system: System): Checkout {
   }
   const repository = join(system.cacheDirectory, ...target.slug.split("/"));
   if (existsSync(join(repository, ".git"))) {
-    exec(system, "git", [
-      "-C",
-      repository,
+    git(system, repository, [
       "fetch",
       "--quiet",
       "--tags",
@@ -80,14 +108,7 @@ export function openCheckout(target: Target, system: System): Checkout {
       "--prune-tags",
       "origin",
     ]);
-    exec(system, "git", [
-      "-C",
-      repository,
-      "remote",
-      "set-head",
-      "origin",
-      "--auto",
-    ]);
+    git(system, repository, ["remote", "set-head", "origin", "--auto"]);
   } else {
     mkdirSync(dirname(repository), { recursive: true });
     const url = `https://github.com/${target.slug}.git`;
@@ -108,14 +129,8 @@ export function hasRef(
   ref: string,
 ): boolean {
   return (
-    system.run("git", [
-      "-C",
-      repository,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      ref,
-    ]).status === 0
+    runGit(system, repository, ["rev-parse", "--verify", "--quiet", ref])
+      .status === 0
   );
 }
 
@@ -124,9 +139,7 @@ export function resolveRevision(
   system: System,
   { repository }: Checkout,
 ): Revision {
-  const result = system.run("git", [
-    "-C",
-    repository,
+  const result = runGit(system, repository, [
     "symbolic-ref",
     "--short",
     "refs/remotes/origin/HEAD",
@@ -148,9 +161,7 @@ export function isAncestor(
   descendant: string,
 ): boolean {
   return (
-    system.run("git", [
-      "-C",
-      repository,
+    runGit(system, repository, [
       "merge-base",
       "--is-ancestor",
       ancestor,

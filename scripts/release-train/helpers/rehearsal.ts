@@ -1,57 +1,24 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { isJsonObject } from "../json.ts";
-import type { Json, JsonObject } from "../json.ts";
+import { isObject, type Json, type JsonObject } from "../../ci-metrics/json.ts";
 import {
   commitFiles,
-  evaluate,
   fakeNpm,
   git,
   hermeticGit,
+  outputsOf,
   root,
+  runs,
   runStep,
-  stepOf,
   text,
 } from "../workflows-helpers.ts";
-import type { Evaluated, StepResult } from "../workflows-helpers.ts";
+import type { StepResult } from "../workflows-helpers.ts";
 import { ghOnly, recordingNpm } from "../workflows-release-it.ts";
 
-export const outputOf = (outputs: string, name: string): string =>
-  new RegExp(`^${name}=(.*)$`, "m").exec(outputs)?.[1] ?? "";
-export const condition = (step: string): string =>
-  /^ {8}if: (.*)$/m.exec(stepOf(text, step))?.[1] ?? "";
 export const objectOf = (value: Json | undefined): JsonObject => {
-  assert.ok(isJsonObject(value), JSON.stringify(value));
+  assert.ok(isObject(value), JSON.stringify(value));
   return value;
 };
-
-export interface Outputs {
-  app?: string;
-  message?: string;
-  version?: string;
-}
-
-export function runs(
-  step: string,
-  mode: string,
-  outputs: Outputs = {},
-): Evaluated {
-  const { app = "", message = "", version = "1.0.0" } = outputs;
-  const steps = {
-    mode: { outputs: { mode } },
-    version: { outputs: { version } },
-    credentials: { outputs: { app } },
-    ranges: { outputs: { message } },
-  };
-  return evaluate(condition(step), {
-    steps,
-    inputs: {
-      registry: "public",
-      "install-core": false,
-      "rehearsal-commands": "pnpm run checks",
-    },
-  });
-}
 
 export const jobSteps = [
   "Configure release identity",
@@ -123,13 +90,13 @@ export function rehearse(runner: string, commands: string): Rehearsal {
     RELEASE_VERSION: "",
     RELEASE_COMMIT: "",
   };
-  const mode = outputOf(
-    runStep(text, "Resolve release mode", runner, {
-      ...env,
-      ...pullRequestEvent,
-    }).outputs,
-    "mode",
-  );
+  const mode =
+    outputsOf(
+      runStep(text, "Resolve release mode", runner, {
+        ...env,
+        ...pullRequestEvent,
+      }).outputs,
+    ).mode ?? "";
   const resolved = runStep(text, "Resolve release version", runner, {
     ...env,
     PATH: `${fakeNpm}:${env.PATH}`,
@@ -138,12 +105,10 @@ export function rehearse(runner: string, commands: string): Rehearsal {
     PULL_REQUEST: "12",
     FAKE_LATEST: "0.4.2",
   });
-  const version = outputOf(resolved.outputs, "version");
+  const version = outputsOf(resolved.outputs).version ?? "";
   const ran: string[] = [];
   for (const step of jobSteps) {
-    if (!text.includes(`\n      - name: ${step}\n`))
-      return { mode, version, ran, failed: `${step} is missing`, log };
-    if (runs(step, mode, { version }) !== true) continue;
+    if (!runs(step, mode, { version })) continue;
     ran.push(step);
     const result = runStep(text, step, runner, {
       ...env,

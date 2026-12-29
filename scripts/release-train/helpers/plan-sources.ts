@@ -56,6 +56,14 @@ export function source(
   };
 }
 
+export function workspaceOf(repo: string) {
+  return (...args: Parameters<typeof source>): PackageSource => ({
+    ...source(...args),
+    slug: `AntelopeJS/${repo}`,
+    directory: `packages/${args[0]}`,
+  });
+}
+
 export function plan(
   sources: PackageSource[],
   exclude: string[] = [],

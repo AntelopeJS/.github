@@ -6,14 +6,11 @@ import {
   requireVersion,
 } from "./version.ts";
 
-/** A `package.json` field whose ranges on other `@antelopejs` packages a consumer must provide. */
-export type RequirementField = "engines" | "peerDependencies";
-
 /** The fields a {@link Requirement} comes from. */
-export const requirementFields: readonly RequirementField[] = [
-  "engines",
-  "peerDependencies",
-];
+export const requirementFields = ["engines", "peerDependencies"] as const;
+
+/** A `package.json` field whose ranges on other `@antelopejs` packages a consumer must provide. */
+type RequirementField = (typeof requirementFields)[number];
 
 /** A range a package.json of a package declares on another `@antelopejs` package, which its consumer must provide. */
 export interface Requirement {

@@ -3,17 +3,17 @@ import { describe, test } from "node:test";
 import {
   commit,
   commits,
-  fakeSystem,
   git,
   interfaceDatabase,
   manifest,
   mongodb,
+  planOf,
   pulls,
   repository,
   short,
+  squashMerge,
   tip,
 } from "./fixtures.ts";
-import { main } from "./train.ts";
 import { type Stack, cycle } from "./helpers/revert-cycle.ts";
 
 describe("plan reverted pull requests", () => {
@@ -65,10 +65,8 @@ describe("plan reverted pull requests", () => {
     ];
     for (const [name, reverts, listed, notes, stack] of runs) {
       const reverted = cycle(name, reverts, listed, stack);
-      const { system, output } = fakeSystem();
-      assert.equal(main(["plan", reverted], system), 0);
       assert.equal(
-        output(),
+        planOf(reverted),
         [
           "Release plan from main, 1 package: 1 to release",
           "",
@@ -112,11 +110,10 @@ describe("plan squash titles and task pull requests after a revert", () => {
         commit(path, "fix(io): retry the reads (#1100)", {
           "src/io.ts": "export {};\n",
         });
-        git(path, "merge", "--quiet", "--squash", "builder");
-        const squash = commit(
+        const squash = squashMerge(
           path,
+          "builder",
           `feat!: rework the builder (#1114)\n\n- fix(builder): close the cursor (#1094)\n- refactor(builder)!: remove the sample rows (#1093)\n- refactor(builder): restore the sample rows (#1098)`,
-          {},
         );
         pulls[`AntelopeJS/${name}`] = [
           {
@@ -128,9 +125,8 @@ describe("plan squash titles and task pull requests after a revert", () => {
         ];
       });
     const level = (repo: string): string => {
-      const { system, output } = fakeSystem();
-      assert.equal(main(["plan", repo], system), 0);
-      return /\((minor|patch)\)/.exec(output())?.[1] ?? output();
+      const output = planOf(repo);
+      return /\((minor|patch)\)/.exec(output)?.[1] ?? output;
     };
     assert.equal(level(squashed("squashed-reverted", null)), "patch");
     assert.equal(
@@ -159,16 +155,16 @@ describe("plan squash titles and task pull requests after a revert", () => {
       );
       git(path, "checkout", "--quiet", "-b", "task");
       const head = commit(path, "wip", { "src/api.ts": "export {};\n" });
-      git(path, "checkout", "--quiet", "main");
-      git(path, "merge", "--quiet", "--squash", "task");
-      const squash = commit(path, "feat(api)!: rename read to fetch (#3)", {});
+      const squash = squashMerge(
+        path,
+        "task",
+        "feat(api)!: rename read to fetch (#3)",
+      );
       pulls["AntelopeJS/titled-after-revert"] = [
         { number: 3, mergeCommit: { oid: squash }, headRefOid: head },
       ];
     });
-    const { system, output } = fakeSystem();
-    assert.equal(main(["plan", titled], system), 0);
-    assert.match(output(), /0\.5\.1 -> 0\.6\.0 \(minor\)/);
+    assert.match(planOf(titled), /0\.5\.1 -> 0\.6\.0 \(minor\)/);
   });
 });
 
@@ -189,17 +185,13 @@ describe("plan task levels and pins", () => {
         });
         const a = commit(path, "fix: real", { "src/real.ts": "export {};\n" });
         if (stacked) {
-          git(path, "checkout", "--quiet", "main");
-          git(path, "merge", "--quiet", "--squash", "a");
-          const squashA = commit(path, "fix: a (#1)", {});
+          const squashA = squashMerge(path, "a", "fix: a (#1)");
           git(path, "checkout", "--quiet", "-b", "b", a);
           const b = commit(path, "wip", { "src/api.ts": "export {};\n" });
-          git(path, "checkout", "--quiet", "main");
-          git(path, "merge", "--quiet", "--squash", "b");
-          const squashB = commit(
+          const squashB = squashMerge(
             path,
+            "b",
             "feat(api)!: rename read to fetch (#2)",
-            {},
           );
           pulls[`AntelopeJS/${name}`] = [
             { number: 2, mergeCommit: { oid: squashB }, headRefOid: b },
@@ -207,12 +199,10 @@ describe("plan task levels and pins", () => {
           ];
         } else {
           const head = commit(path, "wip", { "src/api.ts": "export {};\n" });
-          git(path, "checkout", "--quiet", "main");
-          git(path, "merge", "--quiet", "--squash", "a");
-          const squash = commit(
+          const squash = squashMerge(
             path,
+            "a",
             "feat(api)!: rename read to fetch (#3)",
-            {},
           );
           pulls[`AntelopeJS/${name}`] = [
             { number: 3, mergeCommit: { oid: squash }, headRefOid: head },
@@ -223,9 +213,11 @@ describe("plan task levels and pins", () => {
       ["titled-own-pair", false],
       ["titled-stacked-pair", true],
     ] as const) {
-      const { system, output } = fakeSystem();
-      assert.equal(main(["plan", titled(name, stacked)], system), 0);
-      assert.match(output(), /0\.5\.1 -> 0\.6\.0 \(minor\)/, name);
+      assert.match(
+        planOf(titled(name, stacked)),
+        /0\.5\.1 -> 0\.6\.0 \(minor\)/,
+        name,
+      );
     }
   });
   test("moves a pin only when the main of its dependency holds the preview's commit, itself or through a merged pull request's head", () => {
@@ -246,13 +238,8 @@ describe("plan task levels and pins", () => {
         }),
       });
     });
-    const { system, output } = fakeSystem();
-    assert.equal(
-      main(["plan", interfaceDatabase, mongodb, pinning], system),
-      0,
-    );
     assert.deepEqual(
-      output()
+      planOf(interfaceDatabase, mongodb, pinning)
         .split("\n")
         .filter((line) => line.startsWith("     depends on")),
       [

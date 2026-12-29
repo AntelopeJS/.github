@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { parse } from "yaml";
 import { listDirectory } from "./helpers/read.ts";
-import { isJsonObject, isString, readJson } from "./json.ts";
-import type { JsonObject } from "./json.ts";
+import {
+  isObject,
+  isText,
+  parseJson,
+  type JsonObject,
+} from "../ci-metrics/json.ts";
 import { evaluate, workflowText } from "./workflows-helpers.ts";
 
 const blacksmith = {
@@ -54,15 +58,15 @@ const workflows = listDirectory(
 ).filter((file) => /\.ya?ml$/.test(file));
 
 const jobs: Job[] = workflows.flatMap((file) => {
-  const workflow = readJson(JSON.stringify(parse(workflowText(file))));
+  const workflow = parseJson(JSON.stringify(parse(workflowText(file))));
   assert.ok(
-    isJsonObject(workflow) && isJsonObject(workflow.jobs),
+    isObject(workflow) && isObject(workflow.jobs),
     `${file} has no jobs`,
   );
   return Object.entries(workflow.jobs).flatMap(([job, body]): Job[] => {
-    if (!isJsonObject(body) || body["runs-on"] === undefined) return [];
+    if (!isObject(body) || body["runs-on"] === undefined) return [];
     const runsOn = body["runs-on"];
-    assert.ok(isString(runsOn), `${file} ${job}: runs-on is not one label`);
+    assert.ok(isText(runsOn), `${file} ${job}: runs-on is not one label`);
     const needs = body.needs;
     const readsEligibility =
       file === "ci-node.yml" &&
@@ -100,7 +104,7 @@ function resolve(vars: JsonObject, owner = "AntelopeJS"): Resolution[] {
           };
           const label = evaluate(job.runsOn, scope);
           assert.ok(
-            isString(label) && label !== "",
+            isText(label) && label !== "",
             `${job.file} ${job.job}: runs-on resolves to ${JSON.stringify(label)}`,
           );
           return { job, visibility, api, os, label };
@@ -127,9 +131,7 @@ const visibilityRead = (
   resolution: Resolution,
 ): (typeof visibilities)[number] =>
   resolution.visibility ??
-  (resolution.job.readsEligibility && !isRelease(resolution)
-    ? resolution.api
-    : undefined);
+  (resolution.job.readsEligibility ? resolution.api : undefined);
 
 const unset: JsonObject[] = [
   {},
@@ -268,46 +270,40 @@ describe("runners, variables and locale", () => {
     ];
     const expected = { LANG: "C.UTF-8", TERM: "xterm-256color" };
     for (const [file, job] of jobs) {
-      const workflow = readJson(JSON.stringify(parse(workflowText(file))));
+      const workflow = parseJson(JSON.stringify(parse(workflowText(file))));
       assert.ok(
-        isJsonObject(workflow) &&
-          isJsonObject(workflow.jobs) &&
-          isJsonObject(workflow.jobs[job]),
+        isObject(workflow) &&
+          isObject(workflow.jobs) &&
+          isObject(workflow.jobs[job]),
         `${file} has no job ${job}`,
       );
       const env = workflow.jobs[job].env;
       if (file === "ci-node.yml" && job === "node") {
         assert.ok(
-          !isJsonObject(env) || (!("LANG" in env) && !("TERM" in env)),
+          !isObject(env) || (!("LANG" in env) && !("TERM" in env)),
           "the node job env must not set LANG or TERM, which would blank them on Windows",
         );
         const steps = workflow.jobs[job].steps;
         assert.ok(Array.isArray(steps));
         const step = steps.find(
           (candidate) =>
-            isJsonObject(candidate) &&
-            isString(candidate.run) &&
+            isObject(candidate) &&
+            isText(candidate.run) &&
             candidate.run.includes("GITHUB_ENV") &&
             candidate.run.includes("TERM="),
         );
         assert.ok(
-          isJsonObject(step) && step.if === "runner.os == 'Linux'",
+          isObject(step) && step.if === "runner.os == 'Linux'",
           "the node job exports LANG and TERM to GITHUB_ENV on Linux only",
         );
-        const run = isString(step.run) ? step.run : "";
+        const run = isText(step.run) ? step.run : "";
         for (const [name, value] of Object.entries(expected))
           assert.ok(run.includes(`${name}=${value}`), `${name} on Linux`);
         continue;
       }
-      assert.ok(isJsonObject(env), `${file} ${job} has no env`);
+      assert.ok(isObject(env), `${file} ${job} has no env`);
       for (const [name, value] of Object.entries(expected)) {
-        const raw: unknown = env[name];
-        assert.ok(isString(raw), `${file} ${job} sets no ${name}`);
-        const at = (os: string): ReturnType<typeof evaluate> =>
-          raw.startsWith("${{")
-            ? evaluate(raw, { vars: {}, matrix: { os } })
-            : raw;
-        assert.equal(at("ubuntu-latest"), value, `${file} ${job} ${name}`);
+        assert.equal(env[name], value, `${file} ${job} ${name}`);
       }
     }
   });

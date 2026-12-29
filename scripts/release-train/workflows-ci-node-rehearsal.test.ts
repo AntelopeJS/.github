@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { parseJson } from "./json.ts";
+import { parseJson } from "../ci-metrics/json.ts";
 import {
   commitFiles,
   evaluate,

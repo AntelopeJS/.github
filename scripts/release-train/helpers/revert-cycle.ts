@@ -48,27 +48,13 @@ export const cycle = (
       squash("remove", "refactor(builder)!: remove the sample rows (#1093)");
     const squashFix = () =>
       squash("fix", "fix(builder): close the cursor (#1094)");
+    const removalFirst = (fixBase: string) => {
+      const removal = { head: removalTask("main"), squash: squashRemoval() };
+      return { removal, fix: { head: fixTask(fixBase), squash: squashFix() } };
+    };
     const { removal, fix } = {
-      none: () => {
-        const removal = {
-          head: removalTask("main"),
-          squash: squashRemoval(),
-        };
-        return {
-          removal,
-          fix: { head: fixTask("main"), squash: squashFix() },
-        };
-      },
-      "fix-on-removal": () => {
-        const removal = {
-          head: removalTask("main"),
-          squash: squashRemoval(),
-        };
-        return {
-          removal,
-          fix: { head: fixTask("remove"), squash: squashFix() },
-        };
-      },
+      none: () => removalFirst("main"),
+      "fix-on-removal": () => removalFirst("remove"),
       "removal-on-fix": () => {
         const fix = { head: fixTask("main"), squash: squashFix() };
         return {

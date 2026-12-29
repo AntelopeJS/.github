@@ -2,15 +2,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import type { JsonObject } from "./json.ts";
-import {
-  evaluate,
-  interpolate,
-  root,
-  runStep,
-  stepOf,
-} from "./workflows-helpers.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
+import { evaluate, interpolate, root, runStep } from "./workflows-helpers.ts";
 import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
+import { gateFails } from "./helpers/ci-node-gate.ts";
 import {
   fakes,
   monday,
@@ -154,38 +149,20 @@ describe("ci-node.yml cancelled runs", () => {
     }
 
     const gate = /^ {4}if: (.*)$/m.exec(jobText("gate"))?.[1] ?? "";
-    const fail =
-      /^ {8}if: (.*)$/m.exec(
-        stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
-      )?.[1] ?? "";
     const checks = (
       event: string,
       runCancelled: boolean,
       node: string,
     ): string => {
-      const results = {
-        eligibility: "skipped",
-        shards: "skipped",
-        node,
-        stress: "skipped",
-        formal: "skipped",
-        "e2e-suite": "skipped",
-        e2e: "skipped",
-        "e2e-report": "skipped",
-      };
-      const status = (expression: string): string =>
-        expression
-          .replace(/\bcancelled\(\)/g, String(runCancelled))
-          .replaceAll("needs.*.result", JSON.stringify(Object.values(results)));
-      const needs = Object.fromEntries(
-        Object.entries(results).map(([job, result]) => [
-          job,
-          { result, outputs: { tier: "fast" } },
-        ]),
-      );
-      if (evaluate(status(gate), { github: { event_name: event } }) !== true)
+      if (
+        evaluate(gate.replace(/\bcancelled\(\)/g, String(runCancelled)), {
+          github: { event_name: event },
+        }) !== true
+      )
         return "cancelled";
-      return evaluate(status(fail), { needs }) === true ? "failure" : "success";
+      return gateFails({ results: { node }, tier: "fast" })
+        ? "failure"
+        : "success";
     };
     assert.equal(
       checks("pull_request", true, "cancelled"),

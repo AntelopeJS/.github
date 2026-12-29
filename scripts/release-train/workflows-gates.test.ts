@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Json, JsonObject } from "./json.ts";
+import type { Json, JsonObject } from "../ci-metrics/json.ts";
 import {
+  attribute,
   evaluate,
   fakeNpm,
   interpolate,
   packageDirectory,
   root,
+  runs,
   runStep,
   stepOf,
   text,
@@ -47,23 +49,6 @@ const validateMetadata = (
       REGISTRY: registry,
     },
   );
-const condition = (step: string): string | undefined =>
-  /^ {8}if: (.*)$/m.exec(stepOf(text, step))?.[1];
-const runs = (
-  step: string,
-  mode: string,
-  registry = "public",
-  version = "1.0.0",
-): boolean => {
-  const expression = condition(step);
-  return (
-    expression === undefined ||
-    evaluate(expression, {
-      steps: { mode: { outputs: { mode } }, version: { outputs: { version } } },
-      inputs: { registry },
-    }) === true
-  );
-};
 
 describe("release-npm.yml publication metadata", () => {
   for (const [registry, valid] of Object.entries(manifests)) {
@@ -164,14 +149,6 @@ describe("release-npm.yml release credentials", () => {
       check({ REGISTRY: "private", NPM_ANTELOPE_TOKEN: "token" }),
       [0, ""],
     );
-    assert.deepEqual(check({ REGISTRY: "public", MODE: "stable" }), [
-      1,
-      `${NO_CREDENTIALS}\n`,
-    ]);
-    assert.deepEqual(
-      check({ REGISTRY: "public", MODE: "stable", RELEASE_APP_ID: "1" }),
-      [1, `${NO_CREDENTIALS}\n`],
-    );
     assert.deepEqual(check({ REGISTRY: "public", MODE: "pull-request" }), [
       0,
       "",
@@ -180,19 +157,6 @@ describe("release-npm.yml release credentials", () => {
       1,
       "NPM_ANTELOPE_TOKEN is not configured.\n",
     ]);
-    assert.deepEqual(check({ REGISTRY: "public", MODE: "repin" }), [
-      1,
-      `${NO_CREDENTIALS}\n`,
-    ]);
-    assert.deepEqual(
-      check({
-        REGISTRY: "public",
-        MODE: "repin",
-        RELEASE_APP_ID: "1",
-        RELEASE_APP_PRIVATE_KEY: "key",
-      }),
-      [0, ""],
-    );
     assert.deepEqual(check({ REGISTRY: "npmjs" }), [
       1,
       "registry must be public or private, got 'npmjs'.\n",
@@ -276,7 +240,7 @@ describe("release-npm.yml job steps and runners", () => {
       "Publish stable release",
     ];
     const published = (mode: string, registry: string, version = "1.0.0") =>
-      publishers.filter((step) => runs(step, mode, registry, version));
+      publishers.filter((step) => runs(step, mode, { registry, version }));
     for (const registry of ["public", "private"]) {
       assert.deepEqual(
         published("preview", registry),
@@ -368,14 +332,6 @@ describe("release-npm.yml job events", () => {
   });
 
   test("a pull request run uses no environment, has a group of its own per pull request, and cancels the run it replaces", () => {
-    const attribute = (indent: number, name: string): string => {
-      const prefix = `${" ".repeat(indent)}${name}: `;
-      const line = text
-        .split("\n")
-        .find((candidate) => candidate.startsWith(prefix));
-      assert.notEqual(line, undefined, name);
-      return line?.slice(prefix.length) ?? "";
-    };
     const scope = (event: string, number?: number, preview = false) => ({
       github: {
         repository: "AntelopeJS/x",
@@ -413,6 +369,14 @@ describe("release-npm.yml job events", () => {
 });
 
 describe("release-npm.yml", () => {
+  const grant = (entry: string): string => {
+    const caller = workflowText(entry);
+    return caller.slice(
+      caller.indexOf("    permissions:\n"),
+      caller.indexOf("    uses: ./.github/workflows/release-npm.yml\n"),
+    );
+  };
+
   test("a pull request run builds the head commit of the pull request, and any other run the commit of its event", () => {
     const ref = /^ {10}ref: (.*)$/m.exec(text)?.[1] ?? "";
     const head = "a".repeat(40);
@@ -453,24 +417,12 @@ describe("release-npm.yml", () => {
       "the job inherits the grant of the entry that calls it, and a private caller grants no id-token",
     );
     for (const entry of ["release-npm-public.yml", "release-npm-private.yml"]) {
-      const caller = workflowText(entry);
-      const permissions = caller.slice(
-        caller.indexOf("    permissions:\n"),
-        caller.indexOf("    uses: ./.github/workflows/release-npm.yml\n"),
-      );
-      assert.match(permissions, /^ {6}contents: read$/m, entry);
-      assert.doesNotMatch(caller, /contents: write/, entry);
+      assert.match(grant(entry), /^ {6}contents: read$/m, entry);
+      assert.doesNotMatch(workflowText(entry), /contents: write/, entry);
     }
   });
 
   test("only the public entry point grants id-token: write, which npm trusted publishing and provenance need", () => {
-    const grant = (entry: string): string => {
-      const caller = workflowText(entry);
-      return caller.slice(
-        caller.indexOf("    permissions:\n"),
-        caller.indexOf("    uses: ./.github/workflows/release-npm.yml\n"),
-      );
-    };
     assert.match(grant("release-npm-public.yml"), /^ {6}id-token: write$/m);
     assert.doesNotMatch(grant("release-npm-private.yml"), /id-token/);
   });

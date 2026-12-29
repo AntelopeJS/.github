@@ -1,67 +1,45 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
+import { parse } from "yaml";
+import {
+  isObject,
+  isText,
+  parseJson,
+  type Json,
+  type JsonObject,
+} from "../ci-metrics/json.ts";
 import { dispatches, dms, fakeSystem, interfaceDatabase } from "./fixtures.ts";
 import { main } from "./train.ts";
-import { readText, listDirectory } from "./helpers/read.ts";
+import { listDirectory, readText } from "./helpers/read.ts";
+import {
+  evaluate,
+  interpolate,
+  root,
+  runStep,
+  stepOf,
+  text as release,
+  workflowText,
+} from "./workflows-helpers.ts";
 
-const read = (path: string): string => readText(new URL(path, import.meta.url));
-const caller = read("./frozen-caller.yml");
-const release = read("../../.github/workflows/release-npm.yml");
-const scratch = mkdtempSync(join(tmpdir(), "release-caller-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const caller = readText(new URL("./frozen-caller.yml", import.meta.url));
 
-function block(text: string, path: readonly string[]): string[] {
-  let lines = text.split("\n");
+function section(text: string, path: readonly string[]): JsonObject {
+  let node: Json | undefined = parseJson(JSON.stringify(parse(text)));
   for (const key of path) {
-    const start = lines.findIndex(
-      (line) =>
-        line.trimStart() === `${key}:` ||
-        line.trimStart().startsWith(`${key}: `),
-    );
-    assert.notEqual(start, -1, `no ${path.join(".")}`);
-    const indent =
-      (lines[start] ?? "").length - (lines[start] ?? "").trimStart().length;
-    const end = lines.findIndex(
-      (line, index) =>
-        index > start &&
-        line.trim() !== "" &&
-        line.length - line.trimStart().length <= indent,
-    );
-    lines = lines.slice(start + 1, end === -1 ? undefined : end);
+    assert.ok(isObject(node), `no ${path.join(".")}`);
+    node = node[key];
   }
-  return lines;
+  assert.ok(isObject(node), `no ${path.join(".")}`);
+  return node;
 }
 
-function entries(text: string, path: readonly string[]): Map<string, string[]> {
-  const lines = block(text, path).filter((line) => line.trim() !== "");
-  const indent = Math.min(
-    ...lines.map((line) => line.length - line.trimStart().length),
-  );
-  const found = new Map<string, string[]>();
-  let current = "";
-  for (const line of lines) {
-    if (line.length - line.trimStart().length === indent) {
-      current = line.trim().replace(/:.*$/, "");
-      found.set(
-        current,
-        line.trim().includes(": ")
-          ? [line.trim().slice(current.length + 2)]
-          : [],
-      );
-    } else found.get(current)?.push(line.trim());
-  }
-  return found;
-}
-
-const declared = [...entries(caller, ["workflow_dispatch", "inputs"]).keys()];
+const declared = Object.keys(
+  section(caller, ["on", "workflow_dispatch", "inputs"]),
+);
 
 function wrapperOf(registry: string) {
   const file = `release-npm-${registry}.yml`;
-  const entry = read(`../../.github/workflows/${file}`);
+  const entry = workflowText(file);
   const job =
     registry === "public"
       ? caller
@@ -85,78 +63,77 @@ function registerWrapperTests(registry: string): void {
         `uses: AntelopeJS/\\.github/\\.github/workflows/${file.replace(".", "\\.")}@v2\\n`,
       ),
     );
-    const accepted = entries(entry, ["workflow_call", "inputs"]);
-    const passed = [...entries(job, ["jobs", "release", "with"]).keys()];
+    const accepted = section(entry, ["on", "workflow_call", "inputs"]);
+    const passed = Object.keys(section(job, ["jobs", "release", "with"]));
     assert.deepEqual(
-      passed.filter((name) => !accepted.has(name)),
+      passed.filter((name) => !Object.hasOwn(accepted, name)),
       [],
     );
-    const required = [...accepted]
-      .filter(([, lines]) => lines.includes("required: true"))
+    const required = Object.entries(accepted)
+      .filter(([, spec]) => isObject(spec) && spec.required === true)
       .map(([name]) => name);
     assert.deepEqual(
       required.filter((name) => !passed.includes(name)),
       [],
     );
-    const declaredSecrets = entries(entry, ["workflow_call", "secrets"]);
+    const declaredSecrets = section(entry, ["on", "workflow_call", "secrets"]);
     assert.deepEqual(
-      [...declaredSecrets].filter(([, lines]) =>
-        lines.includes("required: true"),
+      Object.entries(declaredSecrets).filter(
+        ([, spec]) => isObject(spec) && spec.required === true,
       ),
       [],
     );
-    const passedSecrets = entries(job, ["jobs", "release", "secrets"]);
+    const passedSecrets = section(job, ["jobs", "release", "secrets"]);
     assert.deepEqual(
-      [...passedSecrets.keys()].sort(),
-      [...declaredSecrets.keys()].sort(),
+      Object.keys(passedSecrets).sort(),
+      Object.keys(declaredSecrets).sort(),
       `the caller forwards every secret ${file} declares`,
     );
-    for (const [name, value] of passedSecrets)
-      assert.deepEqual(value, [`\${{ secrets.${name} }}`]);
-    const granted = entries(job, ["permissions"]);
-    for (const [scope, [level = ""]] of entries(entry, [
-      "jobs",
-      "release",
-      "permissions",
-    ])) {
-      const grant = granted.get(scope)?.[0];
+    for (const [name, value] of Object.entries(passedSecrets))
+      assert.equal(value, `\${{ secrets.${name} }}`);
+    const granted = section(job, ["permissions"]);
+    for (const [scope, level] of Object.entries(
+      section(entry, ["jobs", "release", "permissions"]),
+    )) {
+      const grant = granted[scope];
       assert.ok(
         level === "read"
           ? grant === "read" || grant === "write"
           : grant === level,
-        `${file} asks ${scope}: ${level}, the caller grants ${grant}`,
+        `${file} asks ${scope}: ${JSON.stringify(level)}, the caller grants ${JSON.stringify(grant)}`,
       );
     }
   });
 
   test(`${file} forwards every input but integration-branch and every secret to release-npm.yml, and names its registry`, () => {
-    const forwarded = entries(entry, ["jobs", "release", "with"]);
+    const forwarded = section(entry, ["jobs", "release", "with"]);
     assert.deepEqual(
-      [...forwarded.keys()].sort(),
-      [...entries(release, ["workflow_call", "inputs"]).keys()].sort(),
+      Object.keys(forwarded).sort(),
+      Object.keys(section(release, ["on", "workflow_call", "inputs"])).sort(),
     );
-    assert.deepEqual(forwarded.get("registry"), [registry]);
-    const declaredInputs = entries(entry, ["workflow_call", "inputs"]);
+    assert.equal(forwarded.registry, registry);
+    const declaredInputs = section(entry, ["on", "workflow_call", "inputs"]);
     assert.deepEqual(
-      [...declaredInputs.keys()].filter((name) => !forwarded.has(name)),
+      Object.keys(declaredInputs).filter(
+        (name) => !Object.hasOwn(forwarded, name),
+      ),
       ["integration-branch"],
     );
+    const integration = declaredInputs["integration-branch"];
     assert.equal(
-      declaredInputs
-        .get("integration-branch")
-        ?.some((line) => line.startsWith("default:")),
+      isObject(integration) && integration.default !== undefined,
       false,
     );
-    for (const name of declaredInputs.keys())
-      if (forwarded.has(name))
-        assert.deepEqual(forwarded.get(name), [`\${{ inputs.${name} }}`]);
-    const secrets = entries(entry, ["jobs", "release", "secrets"]);
+    for (const name of Object.keys(declaredInputs))
+      if (Object.hasOwn(forwarded, name))
+        assert.equal(forwarded[name], `\${{ inputs.${name} }}`);
+    const secrets = section(entry, ["jobs", "release", "secrets"]);
     assert.deepEqual(
-      [...secrets.keys()],
-      [...entries(entry, ["workflow_call", "secrets"]).keys()],
+      Object.keys(secrets),
+      Object.keys(section(entry, ["on", "workflow_call", "secrets"])),
     );
-    for (const [name, value] of secrets)
-      assert.deepEqual(value, [`\${{ secrets.${name} }}`]);
+    for (const [name, value] of Object.entries(secrets))
+      assert.equal(value, `\${{ secrets.${name} }}`);
   });
 }
 
@@ -164,93 +141,70 @@ function registerDispatchTests(registry: string): void {
   const { file, entry, job } = wrapperOf(registry);
 
   test(`${file} resolves the caller's preview and stable dispatches without any other input`, () => {
-    const step = (() => {
-      const lines = release.split("\n");
-      const start = lines.indexOf("      - name: Resolve release mode");
-      const run = lines.indexOf("        run: |", start);
-      const body: string[] = [];
-      for (const line of lines.slice(run + 1)) {
-        if (line !== "" && !line.startsWith("          ")) break;
-        body.push(line.slice(10));
-      }
-      return body.join("\n");
-    })();
-    writeFileSync(join(scratch, "mode.sh"), step);
-    const accepted = entries(entry, ["workflow_call", "inputs"]);
-    const wired = entries(job, ["jobs", "release", "with"]);
-    const forwarded = entries(entry, ["jobs", "release", "with"]);
-    const stepEnv = entries(
-      release.slice(release.indexOf("      - name: Resolve release mode")),
+    const accepted = section(entry, ["on", "workflow_call", "inputs"]);
+    const wired = section(job, ["jobs", "release", "with"]);
+    const forwarded = section(entry, ["jobs", "release", "with"]);
+    const stepEnv = section(
+      `env:\n${stepOf(release, "Resolve release mode").split("\n        env:\n")[1]?.split("\n        run:")[0] ?? ""}`,
       ["env"],
     );
     const resolve = (
       event: string,
       ref: string,
-      dispatched: Record<string, string>,
+      dispatched: Record<string, string | boolean>,
       pullRequest = "",
     ) => {
-      const input = (name: string): string => {
-        const [, passed, isTrue] =
-          /^\$\{\{ inputs\.([\w-]+)( == true)? \}\}$/.exec(
-            wired.get(name)?.[0] ?? "",
-          ) ?? [];
-        const value =
-          passed === undefined
-            ? undefined
-            : (new Map(Object.entries(dispatched)).get(passed) ?? "");
-        if (value !== undefined)
-          return isTrue === undefined ? value : String(value === "true");
-        const fallback =
-          accepted
-            .get(name)
-            ?.find((line) => line.startsWith("default: "))
-            ?.slice(9) ?? "";
-        return fallback.replace(/^"(.*)"$/, "$1");
+      const callerInputs = {
+        ...Object.fromEntries(declared.map((name) => [name, ""])),
+        ...dispatched,
       };
-      const expression = (value: string): string => {
-        if (value === "${{ github.event.repository.default_branch }}")
-          return "main";
-        if (value === "${{ github.event.pull_request.number }}")
-          return pullRequest;
-        const name = /^\$\{\{ inputs\.([\w-]+) \}\}$/.exec(value)?.[1];
-        assert.ok(name !== undefined, `the test cannot evaluate ${value}`);
-        const passed = /^\$\{\{ inputs\.([\w-]+) \}\}$/.exec(
-          forwarded.get(name)?.[0] ?? "",
-        )?.[1];
-        assert.ok(passed !== undefined, `${file} does not forward ${name}`);
-        return input(passed);
+      const wrapperInputs: Record<string, Json | undefined> = {};
+      for (const [name, spec] of Object.entries(accepted)) {
+        const wire = wired[name];
+        if (isText(wire)) {
+          wrapperInputs[name] = evaluate(wire, { inputs: callerInputs });
+        } else {
+          wrapperInputs[name] =
+            isObject(spec) && spec.default !== undefined ? spec.default : "";
+        }
+      }
+      const releaseInputs = Object.fromEntries(
+        Object.entries(forwarded).map(([name, value]) => [
+          name,
+          isText(value) && value.startsWith("${{")
+            ? evaluate(value, { inputs: wrapperInputs })
+            : value,
+        ]),
+      );
+      const github = {
+        event: {
+          repository: { default_branch: "main" },
+          pull_request: { number: pullRequest },
+        },
       };
       const env = Object.fromEntries(
-        [...stepEnv].map(([name, [value = ""]]) => [name, expression(value)]),
+        Object.entries(stepEnv).map(([name, value]) => {
+          assert.ok(isText(value));
+          return [name, interpolate(value, { github, inputs: releaseInputs })];
+        }),
       );
-      const output = join(scratch, `output-${event}`);
-      writeFileSync(output, "");
-      const result = spawnSync(
-        "bash",
-        ["--noprofile", "--norc", "-eo", "pipefail", join(scratch, "mode.sh")],
-        {
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            GITHUB_OUTPUT: output,
-            GITHUB_EVENT_NAME: event,
-            GITHUB_REF: ref,
-            ...env,
-          },
-        },
-      );
-      return [result.status, readText(output), result.stderr];
+      const result = runStep(release, "Resolve release mode", root, {
+        GITHUB_EVENT_NAME: event,
+        GITHUB_REF: ref,
+        ...env,
+      });
+      return [result.status, result.outputs, result.stderr];
     };
-    assert.doesNotMatch(
-      caller,
-      /^ {2}push:$/m,
+    assert.equal(
+      Object.hasOwn(section(caller, ["on"]), "push"),
+      false,
       "the frozen caller publishes nothing on a push",
     );
     const dispatched = {
       "release-version": "0.5.0",
       "release-commit": "a".repeat(40),
       "dependency-ranges": "{}",
-      preview: "false",
+      preview: false,
     };
     assert.deepEqual(Object.keys(dispatched), declared);
     assert.deepEqual(
@@ -258,7 +212,7 @@ function registerDispatchTests(registry: string): void {
       [0, "mode=stable\n", ""],
     );
     assert.deepEqual(
-      resolve("workflow_dispatch", "refs/heads/main", { preview: "true" }),
+      resolve("workflow_dispatch", "refs/heads/main", { preview: true }),
       [0, "mode=preview\ntag=next\n", ""],
     );
     assert.deepEqual(resolve("workflow_dispatch", "refs/heads/main", {}), [
@@ -296,32 +250,31 @@ describe("the frozen caller", () => {
   });
 
   test("release-npm.yml takes a registry beside inputs that default as the wrappers' do, so a caller passes only what it needs", () => {
-    const accepted = entries(release, ["workflow_call", "inputs"]);
+    const accepted = section(release, ["on", "workflow_call", "inputs"]);
     assert.deepEqual(
-      [...accepted]
-        .filter(([, lines]) => lines.includes("required: true"))
+      Object.entries(accepted)
+        .filter(([, spec]) => isObject(spec) && spec.required === true)
         .map(([name]) => name),
       ["registry"],
     );
-    assert.equal(accepted.has("integration-branch"), false);
-    const inputDefaults = (lines: string[] | undefined) =>
-      lines?.filter(
-        (line) => line.startsWith("default: ") || line.startsWith("type: "),
-      );
+    assert.equal(Object.hasOwn(accepted, "integration-branch"), false);
+    const inputDefaults = (spec: Json | undefined) =>
+      isObject(spec) ? { default: spec.default, type: spec.type } : undefined;
     for (const file of ["release-npm-public.yml", "release-npm-private.yml"]) {
-      const wrapper = entries(read(`../../.github/workflows/${file}`), [
+      const wrapper = section(workflowText(file), [
+        "on",
         "workflow_call",
         "inputs",
       ]);
-      for (const name of accepted.keys()) {
+      for (const name of Object.keys(accepted)) {
         if (
           name === "registry" ||
           (name === "install-core" && file.includes("private"))
         )
           continue;
         assert.deepEqual(
-          inputDefaults(accepted.get(name)),
-          inputDefaults(wrapper.get(name)),
+          inputDefaults(accepted[name]),
+          inputDefaults(wrapper[name]),
           `${file} ${name}`,
         );
       }
@@ -329,9 +282,9 @@ describe("the frozen caller", () => {
     const direct = caller
       .replace("release-npm-public.yml", "release-npm.yml")
       .replace("    with:\n", "    with:\n      registry: public\n");
-    const passed = [...entries(direct, ["jobs", "release", "with"]).keys()];
+    const passed = Object.keys(section(direct, ["jobs", "release", "with"]));
     assert.deepEqual(
-      passed.filter((name) => !accepted.has(name)),
+      passed.filter((name) => !Object.hasOwn(accepted, name)),
       [],
     );
   });
@@ -342,86 +295,75 @@ describe("the frozen caller", () => {
   }
 });
 
-test("no workflow declares or reads RELEASE_GITHUB_TOKEN, and each workflow that writes to the repository mints an app token", () => {
-  const directory = new URL("../../.github/workflows/", import.meta.url);
-  const workflows = listDirectory(directory).filter((name) =>
-    name.endsWith(".yml"),
-  );
+test("no workflow reads RELEASE_GITHUB_TOKEN, and each token-minting workflow pins the action and asks only the permissions its job uses", () => {
+  const workflows = listDirectory(
+    new URL("../../.github/workflows/", import.meta.url),
+  ).filter((name) => name.endsWith(".yml"));
   assert.deepEqual(
     workflows.filter((name) =>
-      read(`../../.github/workflows/${name}`).includes("RELEASE_GITHUB_TOKEN"),
+      workflowText(name).includes("RELEASE_GITHUB_TOKEN"),
     ),
     [],
   );
+  const expectedPermissions = {
+    "ci-renovate-sync.yml": ["permission-contents: write"],
+    "module-locks-refresh.yml": [
+      "permission-contents: write",
+      "permission-pull-requests: write",
+      "permission-workflows: write",
+    ],
+    "module-locks-renovate.yml": ["permission-contents: write"],
+    "move-v2.yml": [
+      "permission-contents: write",
+      "permission-workflows: write",
+    ],
+    "next-sync.yml": [
+      "permission-contents: write",
+      "permission-workflows: write",
+    ],
+    "release-npm.yml": [
+      "permission-contents: write",
+      "permission-pull-requests: read",
+    ],
+    "renovate-sweep.yml": [
+      "permission-checks: read",
+      "permission-contents: write",
+      "permission-pull-requests: write",
+      "permission-statuses: read",
+    ],
+    "template-demo-sync.yml": [
+      "permission-contents: write",
+      "permission-pull-requests: write",
+    ],
+    "verdict-conformance.yml": ["permission-contents: read"],
+  };
   const minting = workflows.filter((name) =>
-    /uses: actions\/create-github-app-token@[0-9a-f]{40} /.test(
-      read(`../../.github/workflows/${name}`),
-    ),
+    workflowText(name).includes("uses: actions/create-github-app-token@"),
   );
-  assert.deepEqual(minting, [
-    "ci-renovate-sync.yml",
-    "module-locks-refresh.yml",
-    "module-locks-renovate.yml",
-    "move-v2.yml",
-    "next-sync.yml",
-    "release-npm.yml",
-    "renovate-sweep.yml",
-    "template-demo-sync.yml",
-    "verdict-conformance.yml",
-  ]);
-});
-
-test("each release app token asks only the permissions its job uses", () => {
-  const asked = (name: string): string[] => {
-    const text = read(`../../.github/workflows/${name}`);
+  assert.deepEqual(minting, Object.keys(expectedPermissions));
+  for (const [name, expected] of Object.entries(expectedPermissions)) {
+    const text = workflowText(name);
     const steps = text
       .split(/\n {6}- /)
       .filter((step) => /uses: actions\/create-github-app-token@/.test(step));
     assert.equal(steps.length, 1, name);
-    return [
-      ...(steps[0] ?? "").matchAll(/^ {10}(permission-[\w-]+: \S.*)$/gm),
-    ].map(([, line]) => line ?? "");
-  };
-  assert.deepEqual(asked("release-npm.yml"), [
-    "permission-contents: write",
-    "permission-pull-requests: read",
-  ]);
-  assert.deepEqual(asked("next-sync.yml"), [
-    "permission-contents: write",
-    "permission-workflows: write",
-  ]);
-  assert.deepEqual(asked("module-locks-renovate.yml"), [
-    "permission-contents: write",
-  ]);
-  assert.deepEqual(asked("module-locks-refresh.yml"), [
-    "permission-contents: write",
-    "permission-pull-requests: write",
-    "permission-workflows: write",
-  ]);
-  assert.deepEqual(asked("move-v2.yml"), [
-    "permission-contents: write",
-    "permission-workflows: write",
-  ]);
-  assert.deepEqual(asked("template-demo-sync.yml"), [
-    "permission-contents: write",
-    "permission-pull-requests: write",
-  ]);
-  assert.deepEqual(asked("renovate-sweep.yml"), [
-    "permission-checks: read",
-    "permission-contents: write",
-    "permission-pull-requests: write",
-    "permission-statuses: read",
-  ]);
-  assert.deepEqual(asked("verdict-conformance.yml"), [
-    "permission-contents: read",
-  ]);
-  assert.deepEqual(asked("ci-renovate-sync.yml"), [
-    "permission-contents: write",
-  ]);
+    assert.match(
+      steps[0] ?? "",
+      /uses: actions\/create-github-app-token@[0-9a-f]{40} /,
+      `${name} pins actions/create-github-app-token to a commit SHA`,
+    );
+    assert.deepEqual(
+      [...(steps[0] ?? "").matchAll(/^ {10}(permission-[\w-]+: \S.*)$/gm)].map(
+        ([, line]) => line ?? "",
+      ),
+      expected,
+      name,
+    );
+  }
 });
 
 describe("ci-renovate-sync.yml keeps the release app away from repository code", () => {
-  const text = read("../../.github/workflows/ci-renovate-sync.yml");
+  const text = workflowText("ci-renovate-sync.yml");
   const start = text.indexOf("\n  push:\n");
   const next = text.slice(start + 1).search(/\n {2}[\w-]+:\n/);
   const push =

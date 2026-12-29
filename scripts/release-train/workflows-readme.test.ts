@@ -1,44 +1,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  realpathSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import {
   commitFiles,
   git,
-  hermeticGit,
-  fakeNpm,
   root,
   runStep,
+  stubs,
   text,
 } from "./workflows-helpers.ts";
+import { realNpm, releaseStable } from "./workflows-release-it.ts";
 
-const releaseIt = process.env.RELEASE_IT ?? "";
-assert.ok(
-  existsSync(releaseIt),
-  "RELEASE_IT names the bin/release-it.js of release-it 19, which the stable run tests drive",
-);
-
-const realNpm = realpathSync(
-  spawnSync("sh", ["-c", "command -v npm"], { encoding: "utf8" }).stdout.trim(),
-);
-const registryNpm = join(root, "readme-npm", "bin");
-mkdirSync(registryNpm, { recursive: true });
-symlinkSync(
-  join(dirname(realNpm), "..", "node_modules"),
-  join(registryNpm, "..", "node_modules"),
-);
-writeFileSync(
-  join(registryNpm, "npm"),
-  [
+const registryNpm = stubs("readme-npm/bin", {
+  npm: [
     "#!/bin/sh",
     'if [ "$1" = publish ]; then exit 0; fi',
     'if [ "$1" = view ] && [ "$3" = dist-tags.latest ]; then',
@@ -50,13 +27,12 @@ writeFileSync(
     "  esac",
     "fi",
     `exec '${realNpm}' "$@"`,
-    "",
-  ].join("\n"),
+  ],
+});
+symlinkSync(
+  join(dirname(realNpm), "..", "node_modules"),
+  join(registryNpm, "..", "node_modules"),
 );
-chmodSync(join(registryNpm, "npm"), 0o755);
-const ghOnly = join(root, "readme-gh");
-mkdirSync(ghOnly);
-symlinkSync(join(fakeNpm, "gh"), join(ghOnly, "gh"));
 
 const source = (name: string, version: string, quote = '"'): string =>
   `      source: {\n        type: ${quote}package${quote},\n        package: ${quote}${name}${quote},\n        version: ${quote}${version}${quote},\n      },\n`;
@@ -113,42 +89,15 @@ describe("release-npm.yml README config ranges", () => {
     git(seed, "push", "--quiet", "origin", "main", "--tags");
     const runner = join(root, "release-readme-runner");
     git(root, "clone", "--quiet", bare, runner);
-    mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
-    symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
     const views = join(root, "release-readme-views.log");
     writeFileSync(views, "");
-    const env = {
-      ...hermeticGit,
-      PATH: `${registryNpm}:${ghOnly}:${process.env.PATH ?? ""}`,
-      NPM_VIEW_LOG: views,
-      RELEASE_VERSION: "1.9.0",
-    };
-    let hooks = "";
-    for (const [step, extra] of [
-      ["Configure release identity", {}],
-      ["Write the publish script", {}],
-      ["Write the README ranges script", {}],
-      [
-        "Write release notes",
-        {
-          FAKE_PULLS: "[]",
-          GITHUB_REPOSITORY: "AntelopeJS/mongodb",
-          DEFAULT_BRANCH: "main",
-        },
-      ],
-      [
-        "Publish stable release",
-        { GITHUB_TOKEN: "token", GITHUB_REF_NAME: "main" },
-      ],
-    ] as const) {
-      const result = runStep(text, step, runner, { ...env, ...extra });
-      assert.equal(
-        result.status,
-        0,
-        `${step}\n${result.stdout}${result.stderr}`,
-      );
-      hooks = result.stderr;
-    }
+    const { stderr: hooks } = releaseStable({
+      runner,
+      version: "1.9.0",
+      repository: "AntelopeJS/mongodb",
+      npmBin: registryNpm,
+      env: { NPM_VIEW_LOG: views },
+    });
     const released = {
       ...readme(
         {
@@ -223,23 +172,14 @@ describe("release-npm.yml README ranges script", () => {
   });
 
   test("the README ranges script reads the listing whether pnpm prints one array or one per workspace project", () => {
-    const bin = join(root, "readme-pnpm", "bin");
-    mkdirSync(bin, { recursive: true });
     const workspace = join(root, "readme-pnpm", "workspace");
     mkdirSync(join(workspace, "frontend-vue"), { recursive: true });
     const project = (name: string, path: string) =>
       `[\n  {\n    "name": "${name}",\n    "version": "0.10.1",\n    "path": "${path}"\n  }\n]\n`;
     const listing = join(root, "readme-pnpm", "listing.txt");
-    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\ncat '${listing}'\n`);
-    chmodSync(join(bin, "pnpm"), 0o755);
-    writeFileSync(
-      join(workspace, "README.md"),
-      `\`\`\`ts\nconst x = {\n${source("@antelopejs/dms-api", "~0.9.0")}};\n\`\`\`\n`,
-    );
-    writeFileSync(
-      join(workspace, "frontend-vue", "README.md"),
-      `\`\`\`ts\nconst x = {\n${source("@antelopejs/dms-api", "~0.9.0")}};\n\`\`\`\n`,
-    );
+    const bin = stubs("readme-pnpm/bin", {
+      pnpm: `#!/bin/sh\ncat '${listing}'\n`,
+    });
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
     assert.equal(
       runStep(text, "Write the README ranges script", workspace, env).status,

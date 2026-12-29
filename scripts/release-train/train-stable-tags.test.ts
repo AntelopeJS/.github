@@ -6,6 +6,7 @@ import {
   fakeSystem,
   git,
   manifest,
+  planOf,
   repository,
   short,
   tip,
@@ -44,14 +45,8 @@ describe("plan workspace roots", () => {
         "packages/interface-x/index.ts": "export {};\n",
       });
     });
-    const planned = fakeSystem();
     assert.equal(
-      main(["plan", workspace], planned.system),
-      0,
-      planned.errors(),
-    );
-    assert.equal(
-      planned.output(),
+      planOf(workspace),
       [
         "Release plan from main, 2 packages: 2 to release",
         "",
@@ -95,14 +90,8 @@ describe("plan workspace roots", () => {
         "packages/skills/index.ts": "export {};\n",
       });
     });
-    const planned = fakeSystem();
     assert.equal(
-      main(["plan", workspace], planned.system),
-      0,
-      planned.errors(),
-    );
-    assert.equal(
-      planned.output(),
+      planOf(workspace),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -174,14 +163,8 @@ describe("plan stable tags", () => {
         "src/socket.ts": "export {};\n",
       });
     });
-    const planned = fakeSystem();
     assert.equal(
-      main(["plan", accidental], planned.system),
-      0,
-      planned.errors(),
-    );
-    assert.equal(
-      planned.output(),
+      planOf(accidental),
       [
         "Release plan from main, 1 package: 1 to release",
         "",

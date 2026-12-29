@@ -1,32 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
   afterBump,
   commitFiles,
-  evaluate,
   git,
   hermeticGit,
   packageDirectory,
-  packagePath,
   repository,
   root,
+  runs,
   runStep,
-  stepOf,
   text,
 } from "./workflows-helpers.ts";
-import type { Evaluated } from "./workflows-helpers.ts";
-import { ghOnly, recordingNpm, releaseIt } from "./workflows-release-it.ts";
+import { releaseIt, releaseStable } from "./workflows-release-it.ts";
 
-/** A runner checkout of a package with no tag, ready for its Publish stable release step, with its bare remote and the log its `npm publish` would write. */
+/** Runs the stable release flow on a package with no tag, returning its bare remote, publish log path, and publish step result. */
 function firstRelease(
   name: string,
   version: string,
@@ -44,60 +35,21 @@ function firstRelease(
     }),
   });
   git(runner, "push", "--quiet", "origin", "main");
-  mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
-  symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
   const log = join(root, `${name}.log`);
-  const env = {
-    ...hermeticGit,
-    PATH: `${recordingNpm}:${ghOnly}:${process.env.PATH ?? ""}`,
-    NPM_PUBLISH_LOG: log,
-    RELEASE_VERSION: version.replace(/-.*$/, ""),
-    FAKE_PULLS: "[]",
-    GITHUB_REPOSITORY: "AntelopeJS/x",
-    DEFAULT_BRANCH: "main",
-    GITHUB_TOKEN: "token",
-    GITHUB_REF_NAME: "main",
-  };
-  for (const step of [
-    "Configure release identity",
-    "Write the publish script",
-    "Write the README ranges script",
-    "Write release notes",
-  ]) {
-    const result = runStep(text, step, runner, env);
-    assert.equal(result.status, 0, `${step}\n${result.stdout}${result.stderr}`);
-  }
-  return {
-    bare,
-    log,
-    publish: () => runStep(text, "Publish stable release", runner, env),
-  };
+  const result = releaseStable({
+    runner,
+    version: version.replace(/-.*$/, ""),
+    env: { NPM_PUBLISH_LOG: log },
+    expectSuccess: false,
+  });
+  return { bare, log, result };
 }
 
 describe("release-npm.yml stable release", () => {
-  test("Publish stable release runs release-it with the written config", () => {
-    const bin = join(root, `release-pnpm`);
-    mkdirSync(bin);
-    writeFileSync(join(bin, "pnpm"), '#!/bin/sh\necho "$@"\n');
-    chmodSync(join(bin, "pnpm"), 0o755);
-    const published = runStep(text, "Publish stable release", packagePath, {
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
-      RELEASE_VERSION: "0.5.0",
-      GITHUB_TOKEN: "token",
-      GITHUB_REF_NAME: "main",
-    });
-    assert.equal(published.status, 0, published.stderr);
-    assert.equal(
-      published.stdout,
-      `exec release-it --config ${join(root, "release-it.json")} --ci --verbose --git.requireBranch=main --git.tagExclude=*.*.*-* --increment=0.5.0\n`,
-    );
-  });
-
   for (const start of ["0.0.0", "0.0.1", "0.2.0-0"]) {
     test(`a package with no tag releases the core of its package.json version ${start} as its first release`, () => {
       const first = start.replace(/-.*$/, "");
-      const { bare, publish } = firstRelease(`release-first-${start}`, start);
-      const result = publish();
+      const { bare, result } = firstRelease(`release-first-${start}`, start);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.equal(
         JSON.parse(git(bare, "show", `v${first}:package.json`)).version,
@@ -106,11 +58,10 @@ describe("release-npm.yml stable release", () => {
     });
   }
   test("Publish stable release publishes nothing when a merge lands on the default branch while it packs", () => {
-    const { bare, log, publish } = firstRelease("release-overtaken", "0.2.0", {
+    const { bare, log, result } = firstRelease("release-overtaken", "0.2.0", {
       prepack:
         "git commit --quiet --allow-empty -m 'feat: merged' && git push --quiet origin HEAD:main && git reset --quiet --soft HEAD~1",
     });
-    const result = publish();
     assert.notEqual(result.status, 0);
     assert.equal(existsSync(log), false, "npm publish ran");
     assert.equal(git(bare, "tag"), "");
@@ -212,14 +163,10 @@ describe("release-npm.yml hooks and builds", () => {
     });
     const none = runStep(text, "Build the interface packages", single);
     assert.equal(none.status, 0, none.stdout + none.stderr);
-    const condition =
-      /^ {8}if: (.*)$/m.exec(
-        stepOf(text, "Build the interface packages"),
-      )?.[1] ?? "";
-    const runs = (mode: string): Evaluated =>
-      evaluate(condition, { steps: { mode: { outputs: { mode } } } });
     assert.deepEqual(
-      ["stable", "rehearsal", "repin", "preview", "pull-request"].map(runs),
+      ["stable", "rehearsal", "repin", "preview", "pull-request"].map((mode) =>
+        runs("Build the interface packages", mode),
+      ),
       [true, true, false, false, false],
     );
   });

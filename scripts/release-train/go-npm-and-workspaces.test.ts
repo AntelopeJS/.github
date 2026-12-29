@@ -10,9 +10,9 @@ import {
   manifest,
   mongodb,
   repository,
+  parseObject,
   tip,
 } from "./fixtures.ts";
-import { parseObject } from "./json.ts";
 import { main } from "./train.ts";
 import { readText } from "./helpers/read.ts";
 
@@ -63,25 +63,29 @@ describe("go waits for npm", () => {
   });
 });
 
+function nestedWorkspace(repo: string, prefix: string): string {
+  return repository(repo, (path) => {
+    commit(path, "feat: first", {
+      "package.json": manifest(`${prefix}-root`, "1.0.0", {
+        dependencies: { [`@antelopejs/${prefix}-inner`]: "workspace:^" },
+      }),
+      "packages/inner/package.json": manifest(`${prefix}-inner`, "0.2.0"),
+      "packages/inner/.release-it.json": {
+        git: { tagName: "inner-v${version}" },
+      },
+    });
+    git(path, "tag", "v1.0.0");
+    git(path, "tag", "inner-v0.2.0");
+    commit(path, "fix(inner): trim the input", {
+      "packages/inner/index.ts": "export {};\n",
+    });
+    commit(path, "fix: log the start", { "index.ts": "export {};\n" });
+  });
+}
+
 describe("go workspaces", () => {
   test("releases every listed package of a repository, each from the head the release before it left", () => {
-    const workspace = repository("go-workspace", (path) => {
-      commit(path, "feat: first", {
-        "package.json": manifest("go-root", "1.0.0", {
-          dependencies: { "@antelopejs/go-inner": "workspace:^" },
-        }),
-        "packages/inner/package.json": manifest("go-inner", "0.2.0"),
-        "packages/inner/.release-it.json": {
-          git: { tagName: "inner-v${version}" },
-        },
-      });
-      git(path, "tag", "v1.0.0");
-      git(path, "tag", "inner-v0.2.0");
-      commit(path, "fix(inner): trim the input", {
-        "packages/inner/index.ts": "export {};\n",
-      });
-      commit(path, "fix: log the start", { "index.ts": "export {};\n" });
-    });
+    const workspace = nestedWorkspace("go-workspace", "go");
     const stale = fakeSystem();
     assert.equal(
       main(["go", workspace, `${workspace}:packages/inner`], stale.system),
@@ -345,23 +349,7 @@ describe("go re-plans", () => {
   });
 
   test("a re-plan that fails still says what was published and what was not", () => {
-    const workspace = repository("go-replan", (path) => {
-      commit(path, "feat: first", {
-        "package.json": manifest("replan-root", "1.0.0", {
-          dependencies: { "@antelopejs/replan-inner": "workspace:^" },
-        }),
-        "packages/inner/package.json": manifest("replan-inner", "0.2.0"),
-        "packages/inner/.release-it.json": {
-          git: { tagName: "inner-v${version}" },
-        },
-      });
-      git(path, "tag", "v1.0.0");
-      git(path, "tag", "inner-v0.2.0");
-      commit(path, "fix(inner): trim the input", {
-        "packages/inner/index.ts": "export {};\n",
-      });
-      commit(path, "fix: log the start", { "index.ts": "export {};\n" });
-    });
+    const workspace = nestedWorkspace("go-replan", "replan");
     const fakes = {
       pullsDown: false,
       dispatched: () => {

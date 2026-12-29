@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { parseObject } from "./json.ts";
+import { resolveVersion } from "./helpers/release-npm.ts";
 import {
-  fakeNpm,
-  hermeticGit,
+  parseObject,
   repository,
   root,
   runStep,
+  stubs,
   text,
 } from "./workflows-helpers.ts";
 import { publishPreview } from "./helpers/publish-preview.ts";
+
+stubs("pkg-pr-new/node_modules/.bin", {
+  "pkg-pr-new": '#!/bin/sh\nprintf \'%s\\n\' "$PWD" "$@" > "$PKG_PR_NEW_LOG"\n',
+});
 
 describe("release-npm.yml pull request previews", () => {
   test("a private pull request preview publishes the pull request version under pr-<number>, recording the head commit as gitHead", () => {
@@ -29,15 +27,12 @@ describe("release-npm.yml pull request previews", () => {
         dependencies: { "@antelopejs/b": "^1.0.0" },
       }),
     });
-    const resolved = runStep(text, "Resolve release version", directory, {
-      PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+    const resolved = resolveVersion(directory, {
       MODE: "pull-request",
       PULL_REQUEST: "12",
       GITHUB_SHA: "f".repeat(40),
       FAKE_LATEST: "0.4.2",
       FAKE_NEXT_HEAD: sha,
-      FAKE_PUBLISHED: "",
-      ...hermeticGit,
     });
     const version = `0.0.0-pr.12.1.g${sha.slice(0, 7)}`;
     assert.equal(resolved.outputs, `version=${version}\n`);
@@ -57,14 +52,10 @@ describe("release-npm.yml pull request previews", () => {
     });
   });
   test("a public pull request preview installs the pinned pkg-pr-new and runs it on the package with the pull request version", () => {
-    const installer = join(root, "pkg-pr-new-installer");
-    mkdirSync(installer);
     const installed = join(root, "pkg-pr-new-install.log");
-    writeFileSync(
-      join(installer, "npm"),
-      `#!/bin/sh\nprintf '%s\\n' "$@" > '${installed}'\n`,
-    );
-    chmodSync(join(installer, "npm"), 0o755);
+    const installer = stubs("pkg-pr-new-installer", {
+      npm: `#!/bin/sh\nprintf '%s\\n' "$@" > '${installed}'\n`,
+    });
     const install = runStep(text, "Install pkg.pr.new", root, {
       PATH: `${installer}:${process.env.PATH ?? ""}`,
     });
@@ -79,13 +70,6 @@ describe("release-npm.yml pull request previews", () => {
       "pkg-pr-new@0.0.94",
     ]);
 
-    const bin = join(root, "pkg-pr-new", "node_modules", ".bin");
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(
-      join(bin, "pkg-pr-new"),
-      '#!/bin/sh\nprintf \'%s\\n\' "$PWD" "$@" > "$PKG_PR_NEW_LOG"\n',
-    );
-    chmodSync(join(bin, "pkg-pr-new"), 0o755);
     const manifest = {
       name: "@antelopejs/x",
       version: "0.4.2",
@@ -116,13 +100,6 @@ describe("release-npm.yml pull request previews", () => {
 
 describe("release-npm.yml pull request previews of a workspace", () => {
   test("a public pull request preview of a workspace publishes every released package of it to pkg.pr.new in one call, from the job of the first released directory, since pkg.pr.new takes one publish per workflow run", () => {
-    const bin = join(root, "pkg-pr-new", "node_modules", ".bin");
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(
-      join(bin, "pkg-pr-new"),
-      '#!/bin/sh\nprintf \'%s\\n\' "$PWD" "$@" > "$PKG_PR_NEW_LOG"\n',
-    );
-    chmodSync(join(bin, "pkg-pr-new"), 0o755);
     const manifest = (
       name: string,
       dependencies: Record<string, string> = {},

@@ -5,6 +5,7 @@ import {
   fakeSystem,
   git,
   manifest,
+  planOf,
   repository,
   short,
   tip,
@@ -51,10 +52,8 @@ const raise =
 
 describe("plan", () => {
   test("releases a 0.x patch that raises the floor a nested package.json declares as a minor, and shows the raise", () => {
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", `${dms}:packages/dms`], system), 0, errors());
     assert.equal(
-      output(),
+      planOf(`${dms}:packages/dms`),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -67,14 +66,8 @@ describe("plan", () => {
   });
 
   test("refuses a 1.x release that raises the nested floor, and releases it when the plan coordinates it", () => {
-    const refused = fakeSystem();
     assert.equal(
-      main(["plan", `${stableDms}:packages/dms`], refused.system),
-      0,
-      refused.errors(),
-    );
-    assert.equal(
-      refused.output(),
+      planOf(`${stableDms}:packages/dms`),
       [
         "Release plan from main, 1 package: 1 refused",
         "",
@@ -83,22 +76,8 @@ describe("plan", () => {
         "",
       ].join("\n"),
     );
-    const coordinated = fakeSystem();
     assert.equal(
-      main(
-        [
-          "plan",
-          "--coordinated",
-          "@antelopejs/dms",
-          `${stableDms}:packages/dms`,
-        ],
-        coordinated.system,
-      ),
-      0,
-      coordinated.errors(),
-    );
-    assert.equal(
-      coordinated.output(),
+      planOf("--coordinated", "@antelopejs/dms", `${stableDms}:packages/dms`),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -120,10 +99,8 @@ describe("plan", () => {
         });
       git(path, "tag", "v1.4.2", "HEAD^");
     });
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", api], system), 0, errors());
     assert.match(
-      output(),
+      planOf(api),
       /^1\. @antelopejs\/peer-floor refused .*\n {5}raises the peerDependencies floor on @antelopejs\/interface-core in package\.json from 0\.3\.0 to 0\.3\.4 /m,
     );
   });

@@ -2,11 +2,12 @@ import { posix } from "node:path";
 import { withoutReverts } from "./commit-levels.ts";
 import type { Manifest, PackageSource } from "./plan-types.ts";
 import { compareCore } from "./version.ts";
-import { exec, type System } from "./system.ts";
+import type { System } from "./system.ts";
 import {
   type Checkout,
   type Place,
   type Revision,
+  git,
   isAncestor,
 } from "./git-checkout.ts";
 import {
@@ -37,9 +38,7 @@ function readStableTag(
   const pattern = tagPattern(tagName);
   let stable: { version: string; tag: string } | null = null;
   const higher: string[] = [];
-  for (const tag of exec(system, "git", [
-    "-C",
-    repository,
+  for (const tag of git(system, repository, [
     "tag",
     "--merged",
     revision,
@@ -75,9 +74,7 @@ export function readSource(
   const { directory, nested, siblings, merged } = place;
   const { repository } = from;
   const where = `${from.slug}:${posix.join(directory, "package.json")}`;
-  const manifestText = exec(system, "git", [
-    "-C",
-    repository,
+  const manifestText = git(system, repository, [
     "show",
     `${revision}:${posix.join(directory, "package.json")}`,
   ]);
@@ -100,15 +97,13 @@ export function readSource(
       tag === null ? [] : packedVersion(system, repository, tag, inner),
     ),
   );
-  const head = exec(system, "git", [
-    "-C",
-    repository,
+  const head = git(system, repository, [
     "rev-parse",
     "--verify",
     `${revision}^{commit}`,
   ]).trim();
   const paths = [directory, ...nested.map((inner) => `:(exclude)${inner}`)];
-  const shipped = (merged ?? [])
+  const shipped = merged
     .filter(
       (pull) =>
         tag !== null &&
@@ -117,9 +112,7 @@ export function readSource(
     )
     .map((pull) => pull.head);
   const log = parseCommits(
-    exec(system, "git", [
-      "-C",
-      repository,
+    git(system, repository, [
       "log",
       logFormat,
       revision,
@@ -136,7 +129,7 @@ export function readSource(
     log.filter((commit) => !kept.includes(commit)).map((commit) => commit.sha),
   );
   const cycle =
-    merged === null || merged.length === 0
+    merged.length === 0
       ? null
       : cycleNotes(
           system,

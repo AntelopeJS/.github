@@ -79,18 +79,12 @@ function parseCommand(argv: readonly string[]): Command {
   const { values, positionals } = parseArgs({
     args: rest,
     options: {
-      ref: { type: "string" },
       exclude: { type: "string", multiple: true },
       coordinated: { type: "string", multiple: true },
     },
     allowPositionals: true,
     strict: true,
   });
-  if (values.ref !== undefined) {
-    throw new Error(
-      `The release train reads only the default branch, so ${action} takes no --ref.`,
-    );
-  }
   if (positionals.length === 0) throw new Error(usage);
   return {
     action,
@@ -367,9 +361,8 @@ export function main(argv: readonly string[], system: System): number {
 function nodeSystem(): System {
   const cacheRoot = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
   return {
-    run: (command, args, options = {}) => {
+    run: (command, args) => {
       const result = spawnSync(command, args, {
-        cwd: options.cwd,
         encoding: "utf8",
         maxBuffer: 1 << 26,
       });

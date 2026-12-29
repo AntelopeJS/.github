@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { readJson } from "./json.ts";
-import type { Json, JsonObject } from "./json.ts";
+import { parseJson, type Json, type JsonObject } from "../ci-metrics/json.ts";
 import {
   evaluate,
   evaluateRules,
+  evaluateStrings,
   interpolate,
+  outputsOf,
   root,
   runStep,
   stepOf,
+  stubs,
   workflowText,
 } from "./workflows-helpers.ts";
-import type { Scope } from "./workflows-helpers.ts";
 
 export const ciNode = workflowText("ci-node.yml");
 
@@ -51,7 +50,7 @@ const listStep = stepOf(ciNode, "List the shards");
 const testsStep = stepOf(ciNode, "Run tests");
 const extraStep = stepOf(ciNode, "Run extra commands");
 
-export const declaredTestShards = readJson(
+export const declaredTestShards = parseJson(
   /^ {6}test-shards:\n(?: {8}.*\n)*? {8}default: (.*)$/m.exec(ciNode)?.[1] ??
     "null",
 );
@@ -59,30 +58,9 @@ export const declaredTestShards = readJson(
 /** The outputs of the node leg's work-picking step when every part has tests to run. */
 export const everyPart = (): Picked => ({ work: "true", tests: "true" });
 
-const bin = join(root, "shard-bin");
-mkdirSync(bin);
-writeFileSync(
-  join(bin, "pnpm"),
-  '#!/bin/sh\necho "shard ${ANTELOPEJS_CI_SHARD-unset}"\n',
-);
-chmodSync(join(bin, "pnpm"), 0o755);
-
-export const outputsOf = (text: string) =>
-  Object.fromEntries(
-    text
-      .split("\n")
-      .filter(Boolean)
-      .map((entry) => {
-        const [key = "", value = ""] = entry.split(/=(.*)/s);
-        return [key, value];
-      }),
-  );
-
-const values = (expression: string, scope: Scope): string[] => {
-  const list = evaluate(expression, scope);
-  assert.ok(Array.isArray(list), `${expression} is not a list`);
-  return list.map(String);
-};
+const bin = stubs("shard-bin", {
+  pnpm: '#!/bin/sh\necho "shard ${ANTELOPEJS_CI_SHARD-unset}"\n',
+});
 
 /** The inputs of a caller, with the declared default for each one it leaves undefined. */
 export const inputsOf = (overrides: Overrides): JsonObject => {
@@ -153,7 +131,7 @@ export const jobs = (
     .reduce<Record<string, string>[]>(
       (partial, key) =>
         partial.flatMap((matrix) =>
-          values(line(key), scope).map((value) => ({
+          evaluateStrings(line(key), scope).map((value) => ({
             ...matrix,
             [key]: value,
           })),

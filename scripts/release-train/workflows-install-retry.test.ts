@@ -1,32 +1,34 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { root, runStep, text, workflowText } from "./workflows-helpers.ts";
+import {
+  root,
+  runStep,
+  stubs,
+  text,
+  workflowText,
+} from "./workflows-helpers.ts";
 
 const NOT_FOUND =
   "ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@antelopejs%2Fdms-frontend: Not Found - 404";
 
 function registry(name: string, failures: number, message: string) {
   const bin = join(root, `registry-${name}`);
-  mkdirSync(bin);
   const calls = join(bin, "calls");
   const counter = join(bin, "count");
-  writeFileSync(counter, "0");
-  writeFileSync(
-    join(bin, "pnpm"),
-    [
+  stubs(`registry-${name}`, {
+    pnpm: [
       "#!/bin/sh",
       `echo "$@" >> '${calls}'`,
       `count=$(( $(cat '${counter}') + 1 ))`,
       `echo $count > '${counter}'`,
       `if [ $count -le ${failures} ]; then echo '${message}' >&2; exit 1; fi`,
       "echo installed",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(join(bin, "pnpm"), 0o755);
+    ],
+  });
+  writeFileSync(counter, "0");
   return { bin, calls };
 }
 
@@ -44,10 +46,7 @@ function install(
   });
   return {
     ...result,
-    calls:
-      result.status === 0 || failures > 0
-        ? readText(calls).trimEnd().split("\n")
-        : [],
+    calls: readText(calls).trimEnd().split("\n"),
   };
 }
 

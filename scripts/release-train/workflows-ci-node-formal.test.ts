@@ -14,6 +14,7 @@ import {
   stepOf,
 } from "./workflows-helpers.ts";
 import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
+import { gateFails } from "./helpers/ci-node-gate.ts";
 
 const formal = jobText("formal");
 const pick =
@@ -165,37 +166,8 @@ describe("ci-node.yml formal checks, skills and gate", () => {
     assert.deepEqual(run("false\ntrue"), [1, "`formal-a`: exit 1 in N s\n"]);
   });
   test("checks needs every Formal leg and a node job that ran, so a failing formal check or a skipped node job blocks the merge", () => {
-    const fail =
-      /^ {8}if: (.*)$/m.exec(
-        stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
-      )?.[1] ?? "";
-    const fails = (result: string, node = "success"): boolean => {
-      const results = {
-        eligibility: "skipped",
-        shards: "skipped",
-        node,
-        stress: "skipped",
-        formal: result,
-        "e2e-suite": "skipped",
-        e2e: "skipped",
-        "e2e-report": "skipped",
-      };
-      const needs = Object.fromEntries(
-        Object.entries(results).map(([job, value]) => [
-          job,
-          { result: value, outputs: { tier: "queue" } },
-        ]),
-      );
-      return (
-        evaluate(
-          fail.replaceAll(
-            "needs.*.result",
-            JSON.stringify(Object.values(results)),
-          ),
-          { needs },
-        ) === true
-      );
-    };
+    const fails = (result: string, node = "success"): boolean =>
+      gateFails({ results: { formal: result, node } });
     assert.equal(fails("failure"), true);
     assert.equal(
       fails("cancelled"),

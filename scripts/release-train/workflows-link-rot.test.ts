@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { isJsonObject, type Json, readJson } from "./json.ts";
+import { isObject, type Json, parseJson } from "../ci-metrics/json.ts";
 import { root, runStep, workflowText } from "./workflows-helpers.ts";
 
 const text = workflowText("link-rot.yml");
@@ -22,8 +22,8 @@ function report(repos: readonly string[], lychee: Json): Json {
     LYCHEE_EXIT_CODE: "2",
   });
   assert.equal(result.status, 0, result.stderr);
-  const built = readJson(readText(join(cwd, "report/link-rot.json")));
-  assert.ok(isJsonObject(built));
+  const built = parseJson(readText(join(cwd, "report/link-rot.json")));
+  assert.ok(isObject(built) && built.repos !== undefined);
   return built.repos;
 }
 

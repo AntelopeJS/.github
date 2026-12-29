@@ -8,7 +8,7 @@ import {
   siblingPins,
   siblingsRepository,
 } from "./helpers/publish-siblings.ts";
-import type { JsonObject } from "./json.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
 import { git, hermeticGit, runStep, text } from "./workflows-helpers.ts";
 import { recordingNpm } from "./workflows-release-it.ts";
 

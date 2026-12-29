@@ -4,27 +4,27 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import {
+  condition,
   evaluate,
-  fakeNpm,
   git,
-  hermeticGit,
+  outputsOf,
   packageDirectory,
   packagePath,
   root,
+  runs,
   runStep,
   text,
 } from "./workflows-helpers.ts";
 import type { Evaluated } from "./workflows-helpers.ts";
 import { releaseIt } from "./workflows-release-it.ts";
+import { mode } from "./helpers/release-npm-mode.ts";
+import { resolveVersion } from "./helpers/release-npm.ts";
 import {
-  condition,
   jobSteps,
   output,
-  outputOf,
   pullRequest,
   rehearse,
   remote,
-  runs,
 } from "./helpers/rehearsal.ts";
 
 describe("a release rehearsal of a pull request", () => {
@@ -51,28 +51,7 @@ describe("a release rehearsal of a pull request", () => {
     assert.equal(git(runner, "tag", "--points-at", "HEAD"), "v0.4.2");
   });
 
-  test("the rehearsal commands see no repo-level git identity, so the tooling-configs git:identity check passes", () => {
-    const manifest = {
-      name: "@antelopejs/x",
-      version: "0.4.2",
-      scripts: { sync: "node sync.mjs" },
-      devDependencies: { "release-it": "19.2.4" },
-    };
-    const { runner } = pullRequest({
-      "package.json": `${JSON.stringify(manifest, null, 2)}\n`,
-      ".release-it.json": JSON.stringify({ git: { tagName: "v${version}" } }),
-    });
-    mkdirSync(join(runner, "node_modules", ".bin"), { recursive: true });
-    symlinkSync(releaseIt, join(runner, "node_modules", ".bin", "release-it"));
-    const rehearsal = rehearse(
-      runner,
-      `git config --local --get-regexp '^user\\.' > "$REHEARSAL_LOG" || echo none > "$REHEARSAL_LOG"`,
-    );
-    assert.equal(rehearsal.failed, undefined, output(rehearsal));
-    assert.equal(readText(`${rehearsal.log}-commands.log`), "none\n");
-  });
-
-  test("a package with release-it is released on the runner alone: it bumps, runs its hooks, commits and tags locally, pushes nothing, and the rehearsal commands then run on the bumped tree", () => {
+  test("a package with release-it is released on the runner alone: it bumps, runs its hooks, commits and tags locally, pushes nothing, and the rehearsal commands then run on the bumped tree with no repo-level git identity", () => {
     const manifest = {
       name: "@antelopejs/x",
       version: "0.4.2",
@@ -93,7 +72,7 @@ describe("a release rehearsal of a pull request", () => {
     const before = remote(bare);
     const rehearsal = rehearse(
       runner,
-      `printf '%s\\n' "$(node -p "require('./package.json').version")" "$(cat synced.txt)" "$(git tag --points-at HEAD)" "$(pwd -P)" > "$REHEARSAL_LOG"`,
+      `printf '%s\\n' "$(node -p "require('./package.json').version")" "$(cat synced.txt)" "$(git tag --points-at HEAD)" "$(pwd -P)" "$(git config --local --get-regexp '^user\\.' || echo none)" > "$REHEARSAL_LOG"`,
     );
     assert.equal(rehearsal.failed, undefined, output(rehearsal));
     assert.deepEqual(
@@ -103,7 +82,8 @@ describe("a release rehearsal of a pull request", () => {
     assert.deepEqual(rehearsal.ran, jobSteps);
     assert.equal(
       readText(`${rehearsal.log}-commands.log`),
-      `0.4.3\n0.4.3\nv0.4.3\n${git(runner, "rev-parse", "--show-toplevel")}\n`,
+      `0.4.3\n0.4.3\nv0.4.3\n${git(runner, "rev-parse", "--show-toplevel")}\nnone\n`,
+      "the bumped tree is visible and has no repo-level git identity (git:identity)",
     );
     assert.equal(
       readText(`${rehearsal.log}-hooks.log`),
@@ -131,43 +111,26 @@ describe("a release rehearsal of a pull request", () => {
 
 describe("release-npm.yml rehearsal mode and version", () => {
   test("Resolve release mode turns a rehearsal on first, whatever the event", () => {
-    const mode = (
-      event: string,
-      ref: string,
-      env: Record<string, string> = {},
-    ) =>
-      runStep(text, "Resolve release mode", root, {
-        GITHUB_EVENT_NAME: event,
-        GITHUB_REF: ref,
-        DEFAULT_BRANCH: "main",
-        RELEASE_VERSION: "",
-        RELEASE_COMMIT: "",
-        PULL_REQUEST: "",
-        PREVIEW: "false",
-        REHEARSAL: "true",
-        ...env,
-      });
-    assert.equal(
-      mode("pull_request", "refs/pull/12/merge", { PULL_REQUEST: "12" })
-        .outputs,
-      "mode=rehearsal\n",
-    );
-    assert.equal(
-      mode("workflow_dispatch", "refs/heads/main", {
-        RELEASE_VERSION: "0.5.0",
-        RELEASE_COMMIT: "a".repeat(40),
-      }).outputs,
-      "mode=rehearsal\n",
-    );
-    assert.equal(
-      mode("workflow_dispatch", "refs/heads/main", { PREVIEW: "true" }).outputs,
-      "mode=rehearsal\n",
-    );
-    assert.equal(mode("push", "refs/heads/main").outputs, "mode=rehearsal\n");
+    for (const [event, ref, inputs] of [
+      ["pull_request", "refs/pull/12/merge", { pullRequest: "12" }],
+      [
+        "workflow_dispatch",
+        "refs/heads/main",
+        { version: "0.5.0", commit: "a".repeat(40) },
+      ],
+      ["workflow_dispatch", "refs/heads/main", { preview: "true" }],
+      ["push", "refs/heads/main", {}],
+    ] as const) {
+      assert.equal(
+        mode(event, ref, { commit: "", ...inputs, rehearsal: "true" }).outputs,
+        "mode=rehearsal\n",
+        event,
+      );
+    }
     assert.equal(
       mode("pull_request", "refs/pull/12/merge", {
-        PULL_REQUEST: "12",
-        REHEARSAL: "false",
+        commit: "",
+        pullRequest: "12",
       }).outputs,
       "mode=pull-request\ntag=pr-12\n",
     );
@@ -175,16 +138,7 @@ describe("release-npm.yml rehearsal mode and version", () => {
 
   test("Resolve release version gives the next patch of the latest version on npm, else the package.json version without its prerelease suffix, and checks nothing else", () => {
     const resolve = (cwd: string, env: Record<string, string>) =>
-      runStep(text, "Resolve release version", cwd, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
-        MODE: "rehearsal",
-        FAKE_LATEST: "",
-        FAKE_PUBLISHED: "",
-        FAKE_STABLE_HEAD: "",
-        RELEASE_VERSION: "",
-        ...hermeticGit,
-        ...env,
-      });
+      resolveVersion(cwd, { MODE: "rehearsal", ...env });
     assert.equal(
       resolve(packagePath, { FAKE_LATEST: "0.4.2" }).outputs,
       "version=0.4.3\n",
@@ -239,7 +193,7 @@ describe("release-npm.yml rehearsal steps", () => {
       "Publish to pkg.pr.new",
     ];
     const credentials = (mode: string): string =>
-      outputOf(
+      outputsOf(
         runStep(text, "Validate release credentials", root, {
           MODE: mode,
           REGISTRY: "public",
@@ -247,8 +201,7 @@ describe("release-npm.yml rehearsal steps", () => {
           RELEASE_APP_PRIVATE_KEY: "key",
           NPM_ANTELOPE_TOKEN: "",
         }).outputs,
-        "app",
-      );
+      ).app ?? "";
     assert.equal(
       credentials("rehearsal"),
       "",
@@ -256,9 +209,7 @@ describe("release-npm.yml rehearsal steps", () => {
     );
     assert.equal(credentials("stable"), "true");
     const ran = (mode: string, steps: string[]) =>
-      steps.filter(
-        (step) => runs(step, mode, { app: credentials(mode) }) === true,
-      );
+      steps.filter((step) => runs(step, mode, { app: credentials(mode) }));
     assert.deepEqual(ran("rehearsal", [...stable, ...others]), stable);
     assert.deepEqual(ran("stable", stable), stable);
     const command = (mode: string, given: string): Evaluated =>

@@ -7,10 +7,11 @@ import {
   fakeSystem,
   git,
   manifest,
+  planOf,
   pulls,
   repository,
   short,
-  tip,
+  squashMerge,
 } from "./fixtures.ts";
 import { readSource } from "./git.ts";
 import { resolveRevision } from "./git-checkout.ts";
@@ -103,13 +104,8 @@ describe("plan partial clones and nested releases", () => {
       });
       git(path, "tag", "automation-v0.11.2");
     });
-    const { system, output } = fakeSystem();
     assert.equal(
-      main(["plan", workspace, `${workspace}:packages/automation`], system),
-      0,
-    );
-    assert.equal(
-      output(),
+      planOf(workspace, `${workspace}:packages/automation`),
       "Release plan from main, nothing to release\n\nUnchanged: @antelopejs/nested-root, @antelopejs/nested-automation\n",
     );
   });
@@ -132,33 +128,22 @@ describe("plan squash commit levels", () => {
         const head = commit(path, "fix(query): batch reads", {
           "src/batch.ts": "export {};\n",
         });
-        git(path, "checkout", "--quiet", "main");
-        git(path, "merge", "--quiet", "--squash", "query");
-        git(
+        const squash = squashMerge(
           path,
-          "commit",
-          "--quiet",
-          "-m",
-          title,
-          "-m",
-          "Batch reads and cursor fixes.",
+          "query",
+          `${title}\n\nBatch reads and cursor fixes.`,
         );
         pulls[`AntelopeJS/${name}`] = [
           {
             number: 122,
-            mergeCommit: { oid: git(path, "rev-parse", "HEAD") },
+            mergeCommit: { oid: squash },
             headRefOid: head,
           },
         ];
       });
-    const plan = (path: string): string => {
-      const { system, output } = fakeSystem();
-      assert.equal(main(["plan", path], system), 0);
-      return output().split("\n").slice(2, 6).join("\n");
-    };
     const untitled = squashed("squash-untitled", "Batch reads (#122)");
     assert.match(
-      plan(untitled),
+      planOf(untitled).split("\n").slice(2, 6).join("\n"),
       /^1\. @antelopejs\/squash-untitled 0\.4\.2 -> 0\.5\.0 \(minor\) /,
     );
   });
@@ -182,18 +167,15 @@ describe("plan pins on an unchanged dependency", () => {
         "package.json": manifest("hotfixed", "0.4.2"),
       });
       git(path, "tag", "v0.4.2");
-      git(path, "merge", "--quiet", "--squash", "cursor");
-      git(
+      const squash = squashMerge(
         path,
-        "commit",
-        "--quiet",
-        "-m",
+        "cursor",
         "chore(cursor): add the cursor (#9)",
       );
       pulls["AntelopeJS/hotfixed"] = [
         {
           number: 9,
-          mergeCommit: { oid: git(path, "rev-parse", "HEAD") },
+          mergeCommit: { oid: squash },
           headRefOid: cursor,
         },
       ];
@@ -209,13 +191,8 @@ describe("plan pins on an unchanged dependency", () => {
       git(path, "tag", "v1.8.6");
       commit(path, "fix: x", { "x.ts": "export {};\n" });
     });
-    const plan = (): string => {
-      const { system, output } = fakeSystem();
-      assert.equal(main(["plan", dependency, dependent], system), 0);
-      return output();
-    };
     assert.match(
-      plan(),
+      planOf(dependency, dependent),
       new RegExp(
         `\n     depends on preview @antelopejs/hotfixed@0\\.4\\.2-next\\.2\\.g${short(cursor)}, whose stable 0\\.4\\.2 does not contain commit ${short(cursor)}\n`,
       ),
@@ -226,7 +203,7 @@ describe("plan pins on an unchanged dependency", () => {
     git(dependency, "tag", "v0.4.3");
     git(dependency, "update-ref", "refs/remotes/origin/main", "HEAD");
     assert.match(
-      plan(),
+      planOf(dependency, dependent),
       new RegExp(
         `\n     @antelopejs/hotfixed 0\\.4\\.2-next\\.2\\.g${short(cursor)} -> >=0\\.4\\.3 <0\\.5\\.0\n`,
       ),
@@ -275,13 +252,10 @@ describe("plan pins on a deleted branch", () => {
       });
       git(path, "tag", "v1.8.6");
     });
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", clone, dependent], system), 0, errors());
     assert.ok(
-      output().includes(
+      planOf(clone, dependent).includes(
         `     @antelopejs/deleted-branch 0.4.3-next.2.g${short(head)} -> >=0.4.3 <0.5.0\n`,
       ),
-      output(),
     );
   });
 });
@@ -303,14 +277,14 @@ describe("plan git version", () => {
     const { system, output, errors } = fakeSystem();
     const oldGit: typeof system = {
       ...system,
-      run: (command, args, options) =>
+      run: (command, args) =>
         command === "git" && args.includes("--no-lazy-fetch")
           ? {
               status: 129,
               stdout: "",
               stderr: "unknown option: --no-lazy-fetch\n",
             }
-          : system.run(command, args, options),
+          : system.run(command, args),
     };
     assert.equal(main(["plan", path], oldGit), 1, output());
     assert.match(errors(), /git 2\.45 or later/);
@@ -342,16 +316,11 @@ describe("plan stale checkouts", () => {
       "feat(query)!: rename ReadCursor.next to ReadCursor.read",
       { "src/cursor.ts": "export {};\n" },
     );
-    git(remote, "checkout", "--quiet", "main");
-    git(remote, "merge", "--quiet", "--squash", "query");
-    git(
+    ids.squash = squashMerge(
       remote,
-      "commit",
-      "--quiet",
-      "-m",
+      "query",
       "feat(query): batch reads and cursor fixes (#122)",
     );
-    ids.squash = tip(remote);
     git(
       clone,
       "fetch",
@@ -367,13 +336,11 @@ describe("plan stale checkouts", () => {
         headRefName: "main",
       },
     ];
-    const elsewhere = fakeSystem();
-    assert.equal(
-      main(["plan", clone], elsewhere.system),
-      0,
+    assert.match(
+      planOf(clone),
+      /0\.4\.2 -> 0\.4\.3 \(patch\)/,
       "a fork's or a reused branch's head that GitHub's branch does not hold keeps the squash commit",
     );
-    assert.match(elsewhere.output(), /0\.4\.2 -> 0\.4\.3 \(patch\)/);
     pulls["AntelopeJS/stale"] = [
       {
         number: 122,
@@ -403,8 +370,6 @@ describe("plan stale checkouts", () => {
       `file://${remote}`,
       "query:refs/remotes/origin/query",
     );
-    const fetched = fakeSystem();
-    assert.equal(main(["plan", clone], fetched.system), 0);
-    assert.match(fetched.output(), /0\.4\.2 -> 0\.5\.0 \(minor\)/);
+    assert.match(planOf(clone), /0\.4\.2 -> 0\.5\.0 \(minor\)/);
   });
 });

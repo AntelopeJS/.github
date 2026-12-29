@@ -1,6 +1,7 @@
 import { fakes, monday, pickStep, sunday } from "./ci-node-eligibility.ts";
+import { gateFails } from "./ci-node-gate.ts";
 import assert from "node:assert/strict";
-import { evaluate, root, runStep, stepOf } from "../workflows-helpers.ts";
+import { evaluate, outputsOf, root, runStep } from "../workflows-helpers.ts";
 import type { Evaluated } from "../workflows-helpers.ts";
 import { ciNode, jobText } from "../workflows-ci-node-legs.ts";
 
@@ -92,10 +93,6 @@ export const workflowPlan = ({
   const gate = /^ {4}if: (.*)$/m.exec(jobText("eligibility"))?.[1] ?? "";
   const matrix = /^ {8}os: (.*)$/m.exec(jobText("node"))?.[1] ?? "";
   const stress = /^ {4}if: (.*)$/m.exec(jobText("stress"))?.[1] ?? "";
-  const fail =
-    /^ {8}if: (.*)$/m.exec(
-      stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
-    )?.[1] ?? "";
   const github = { event_name: event, event: {} };
   const ran = evaluate(gate, { github, inputs }) === true;
   const picked = ran
@@ -107,15 +104,7 @@ export const workflowPlan = ({
       })
     : undefined;
   assert.equal(picked?.status ?? 0, 0, picked?.stderr);
-  const outputs = Object.fromEntries(
-    (picked?.outputs ?? "")
-      .split("\n")
-      .filter((line) => line !== "")
-      .map((line): [string, string] => {
-        const [name = "", value = ""] = line.split("=");
-        return [name, value];
-      }),
-  );
+  const outputs = outputsOf(picked?.outputs ?? "");
   const tier =
     event === "schedule" || (event === "workflow_dispatch" && inputs.nightly)
       ? "nightly"
@@ -127,26 +116,14 @@ export const workflowPlan = ({
   const stressRuns =
     evaluate(stress.replace(/!cancelled\(\)/g, "true"), { needs }) === true;
   const stressResult = stressRuns ? "success" : "skipped";
-  const results = [
-    "skipped",
-    "skipped",
-    "success",
-    stressResult,
-    "skipped",
-    "skipped",
-    "skipped",
-    "skipped",
-  ];
-  const checks =
-    evaluate(fail.replaceAll("needs.*.result", JSON.stringify(results)), {
-      needs: {
-        ...needs,
-        stress: { result: stressResult },
-        "e2e-suite": { result: "skipped", outputs: {} },
-        e2e: { result: "skipped" },
-        "e2e-report": { result: "skipped" },
-      },
-    }) !== true;
+  const checks = !gateFails({
+    results: {
+      eligibility: ran ? "success" : "skipped",
+      stress: stressResult,
+    },
+    tier,
+    eligibilityOutputs: outputs,
+  });
   return {
     os: evaluate(matrix, { github, inputs, needs }),
     stress: stressRuns,

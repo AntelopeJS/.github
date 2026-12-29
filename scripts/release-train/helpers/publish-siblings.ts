@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { commitFiles, repository, root } from "../workflows-helpers.ts";
+import { commitFiles, repository, root, stubs } from "../workflows-helpers.ts";
 import { realNpm, recordingNpm } from "../workflows-release-it.ts";
 
 export const siblingManifest = (
@@ -74,13 +74,9 @@ export function siblingsRepository() {
       .map((row) => row.join("\t"))
       .join("\n") + "\n",
   );
-  const registry = join(root, `release-registry-npm`);
-  mkdirSync(registry);
-  writeFileSync(
-    join(registry, "npm"),
-    `#!/bin/sh\nif [ "$1" = view ] && [ "$2 $3" = "$FAKE_DOWN" ]; then echo "npm error code E500" >&2; exit 1; fi\nif [ "$1" = view ]; then awk -F '\\t' -v key="$2 $3" '$1 == key { print $2; found = 1 } END { exit !found }' "$FAKE_VIEWS" && exit 0; echo "npm error code E404" >&2; exit 1; fi\nexec '${realNpm}' "$@"\n`,
-  );
-  chmodSync(join(registry, "npm"), 0o755);
+  const registry = stubs("release-registry-npm", {
+    npm: `#!/bin/sh\nif [ "$1" = view ] && [ "$2 $3" = "$FAKE_DOWN" ]; then echo "npm error code E500" >&2; exit 1; fi\nif [ "$1" = view ]; then awk -F '\\t' -v key="$2 $3" '$1 == key { print $2; found = 1 } END { exit !found }' "$FAKE_VIEWS" && exit 0; echo "npm error code E404" >&2; exit 1; fi\nexec '${realNpm}' "$@"\n`,
+  });
   const suffix = `next.3.g${sha.slice(0, 7)}`;
   return { directory, sha, views, registry, suffix };
 }
@@ -109,17 +105,13 @@ export function packingNpm(registry: string): string {
     join(stable, "tarballs.tsv"),
     tarballs.map((row) => row.join("\t")).join("\n") + "\n",
   );
-  const packing = join(root, "release-siblings-npm", "bin");
-  mkdirSync(packing, { recursive: true });
+  const packing = stubs("release-siblings-npm/bin", {
+    npm: `#!/bin/sh\nif [ "$1" = pack ] && [ "$3" = --pack-destination ]; then tarball=$(awk -F '\\t' -v key="$2" '$1 == key { print $2 }' "${join(stable, "tarballs.tsv")}"); [ -n "$tarball" ] || { echo "npm error code E404" >&2; exit 1; }; cp "$tarball" "$4"; exit 0; fi\nif [ "$1" = view ]; then exec '${join(registry, "npm")}' "$@"; fi\nexec '${join(recordingNpm, "npm")}' "$@"\n`,
+  });
   symlinkSync(
     join(dirname(realNpm), "..", "node_modules"),
     join(packing, "..", "node_modules"),
   );
-  writeFileSync(
-    join(packing, "npm"),
-    `#!/bin/sh\nif [ "$1" = pack ] && [ "$3" = --pack-destination ]; then tarball=$(awk -F '\\t' -v key="$2" '$1 == key { print $2 }' "${join(stable, "tarballs.tsv")}"); [ -n "$tarball" ] || { echo "npm error code E404" >&2; exit 1; }; cp "$tarball" "$4"; exit 0; fi\nif [ "$1" = view ]; then exec '${join(registry, "npm")}' "$@"; fi\nexec '${join(recordingNpm, "npm")}' "$@"\n`,
-  );
-  chmodSync(join(packing, "npm"), 0o755);
   return packing;
 }
 

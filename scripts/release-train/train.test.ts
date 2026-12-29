@@ -4,16 +4,15 @@ import {
   commit,
   commits,
   dmsDatabase,
-  fakeSystem,
   git,
   interfaceDatabase,
   manifest,
   mongodb,
+  planOf,
   repository,
   short,
   tip,
 } from "./fixtures.ts";
-import { main } from "./train.ts";
 
 describe("plan checkouts", () => {
   for (const [label, file] of [
@@ -45,10 +44,8 @@ describe("plan checkouts", () => {
           [file]: config(pin),
         });
       });
-      const { system, output, errors } = fakeSystem();
-      assert.equal(main(["plan", playground, module], system), 0, errors());
       assert.equal(
-        output(),
+        planOf(playground, module),
         [
           "Release plan from main, 2 packages: 1 to release, 1 to repin",
           "",
@@ -64,21 +61,14 @@ describe("plan checkouts", () => {
 
 describe("plan excluded packages", () => {
   test("an excluded package refuses the packages that pin its preview at runtime", () => {
-    const { system, output } = fakeSystem();
-    const status = main(
-      [
-        "plan",
+    assert.equal(
+      planOf(
         "--exclude",
         "@antelopejs/interface-database",
         interfaceDatabase,
         mongodb,
         dmsDatabase,
-      ],
-      system,
-    );
-    assert.equal(status, 0);
-    assert.equal(
-      output(),
+      ),
       [
         "Release plan from main, 1 package: 1 refused",
         "",

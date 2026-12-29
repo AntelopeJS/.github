@@ -1,12 +1,11 @@
 import type { Commit, Reverted } from "./plan-types.ts";
 import { type Level } from "./version.ts";
 
-export const headerPattern = /^([a-z]+)(?:\(([^()]*)\))?(!)?: (\S.*)$/;
-export const breakingFooterPattern = /^BREAKING[ -]CHANGE:/m;
-export const revertedCommitPattern =
-  /^This reverts commit ([0-9a-f]{7,40})\b/gm;
-export const revertedPullPattern = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)\s*$/gm;
-export const patchTypes = new Set([
+const headerPattern = /^([a-z]+)(?:\(([^()]*)\))?(!)?: (\S.*)$/;
+const breakingFooterPattern = /^BREAKING[ -]CHANGE:/m;
+const revertedCommitPattern = /^This reverts commit ([0-9a-f]{7,40})\b/gm;
+const revertedPullPattern = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)\s*$/gm;
+const patchTypes = new Set([
   "feat",
   "fix",
   "perf",
