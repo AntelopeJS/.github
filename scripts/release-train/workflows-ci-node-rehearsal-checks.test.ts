@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import type { Json, JsonObject } from "./json.ts";
+import type { Json, JsonObject } from "../ci-metrics/json.ts";
 import {
   commitFiles,
   git,
@@ -18,6 +12,7 @@ import {
   interpolate,
   repository,
   root,
+  stubs,
 } from "./workflows-helpers.ts";
 import { jobText } from "./workflows-ci-node-legs.ts";
 
@@ -29,18 +24,13 @@ const block =
     .exec(jobText("rehearsal"))?.[1]
     ?.replace(/^ {8}/gm, "") ?? "";
 
-const bin = join(root, "rehearsal-checks-bin");
-mkdirSync(bin);
-writeFileSync(
-  join(bin, "pnpm"),
-  [
+const bin = stubs("rehearsal-checks-bin", {
+  pnpm: [
     "#!/bin/sh",
     'echo "$*${ANTELOPEJS_CHECKS_SKIP:+, skipping $ANTELOPEJS_CHECKS_SKIP}" >> "$PNPM_LOG"',
     'if [ "$*" = "run checks" ] && [ "$ANTELOPEJS_CHECKS_SKIP" = "$FAILING_SKIP" ]; then exit 1; fi',
-    "",
-  ].join("\n"),
-);
-chmodSync(join(bin, "pnpm"), 0o755);
+  ],
+});
 
 interface Options {
   base?: string;

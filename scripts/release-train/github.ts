@@ -1,12 +1,27 @@
 import {
   isAncestor,
+  runGit,
   type Checkout,
   type MergedPull,
   type Revision,
 } from "./git-checkout.ts";
 import type { Run } from "./plan-types.ts";
-import { isJsonObject, isNumber, isString, parseJson } from "./json.ts";
+import {
+  isNumber,
+  isObject,
+  isText,
+  parseJson,
+  type Json,
+} from "../ci-metrics/json.ts";
 import type { System } from "./system.ts";
+
+function tryParseJson(text: string): Json | null {
+  try {
+    return parseJson(text);
+  } catch {
+    return null;
+  }
+}
 
 const runPollMilliseconds = 15_000;
 const runViewRetries = 8;
@@ -30,10 +45,10 @@ export type RunOutcome =
   | { kind: "unknown"; detail: string; url: string };
 
 function parseRuns(text: string): { id: number; branch: string }[] | null {
-  const value = parseJson(text);
+  const value = tryParseJson(text);
   if (!Array.isArray(value)) return null;
   return value.flatMap((run) =>
-    isJsonObject(run) && isNumber(run.databaseId) && isString(run.headBranch)
+    isObject(run) && isNumber(run.databaseId) && isText(run.headBranch)
       ? [{ id: run.databaseId, branch: run.headBranch }]
       : [],
   );
@@ -77,7 +92,7 @@ function viewRun(
   system: System,
   slug: string,
   id: number,
-): { status: string; conclusion: string; url: string } | null {
+): { status: string; conclusion: string } | null {
   const result = system.run("gh", [
     "run",
     "view",
@@ -85,14 +100,13 @@ function viewRun(
     "--repo",
     slug,
     "--json",
-    "status,conclusion,url",
+    "status,conclusion",
   ]);
-  const value = result.status === 0 ? parseJson(result.stdout) : null;
-  if (!isJsonObject(value) || !isString(value.status)) return null;
+  const value = result.status === 0 ? tryParseJson(result.stdout) : null;
+  if (!isObject(value) || !isText(value.status)) return null;
   return {
     status: value.status,
-    conclusion: isString(value.conclusion) ? value.conclusion : "",
-    url: isString(value.url) ? value.url : "",
+    conclusion: isText(value.conclusion) ? value.conclusion : "",
   };
 }
 
@@ -170,13 +184,8 @@ function awaitRun(system: System, entry: Run, id: number): RunOutcome {
     }
     if (run?.status === "completed") {
       return run.conclusion === "success"
-        ? { kind: "success", url: run.url || url }
-        : failedRun(
-            system,
-            entry,
-            `(${run.conclusion})  ${run.url || url}`,
-            run.url || url,
-          );
+        ? { kind: "success", url }
+        : failedRun(system, entry, `(${run.conclusion})  ${url}`, url);
     }
     system.sleep(runPollMilliseconds);
   }
@@ -237,21 +246,21 @@ export function releaseRun(system: System, entry: Run): RunOutcome {
 }
 
 function parsePulls(text: string): MergedPull[] {
-  const value = parseJson(text);
+  const value = tryParseJson(text);
   if (!Array.isArray(value)) return [];
   return value
     .flatMap((pull) =>
-      isJsonObject(pull) &&
+      isObject(pull) &&
       isNumber(pull.number) &&
-      isString(pull.headRefOid) &&
-      isJsonObject(pull.mergeCommit) &&
-      isString(pull.mergeCommit.oid)
+      isText(pull.headRefOid) &&
+      isObject(pull.mergeCommit) &&
+      isText(pull.mergeCommit.oid)
         ? [
             {
               number: pull.number,
               mergeCommit: pull.mergeCommit.oid,
               head: pull.headRefOid,
-              branch: isString(pull.headRefName) ? pull.headRefName : "",
+              branch: isText(pull.headRefName) ? pull.headRefName : "",
             },
           ]
         : [],
@@ -318,9 +327,7 @@ export function commitSearch(
     revision: Revision,
     sha: string,
   ): boolean => {
-    const resolved = system.run("git", [
-      "-C",
-      repository,
+    const resolved = runGit(system, repository, [
       "rev-parse",
       "--verify",
       "--quiet",

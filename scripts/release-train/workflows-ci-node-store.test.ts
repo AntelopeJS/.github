@@ -3,8 +3,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
+  condition,
   evaluate,
   interpolate,
+  outputsOf,
   root,
   runStep,
   stepOf,
@@ -33,12 +35,9 @@ const leg = (tier: string, event: string, part: string, primary: boolean) => {
     },
   );
   assert.equal(result.status, 0, result.stderr);
-  const output = (name: string): string | undefined =>
-    new RegExp(`^${name}=(.*)$`, "m").exec(result.outputs)?.[1];
-  return { work: output("work"), install: output("install") };
+  const { work, install } = outputsOf(result.outputs);
+  return { work, install };
 };
-const condition = (step: string): string =>
-  /^ {8}if: (.*)$/m.exec(stepOf(ciNode, step))?.[1] ?? "";
 const restore = stepOf(
   ciNode,
   "Restore the pnpm store of this lockfile, else the newest one",
@@ -47,13 +46,10 @@ const save = stepOf(ciNode, "Save the pnpm store from the default branch");
 
 describe("ci-node.yml pnpm store", () => {
   test("a push to the default branch installs on one leg, which seeds the store, and runs no check", () => {
-    assert.deepEqual(
-      [
-        leg("none", "push", "all", true).work,
-        leg("none", "push", "all", true).install,
-      ],
-      ["false", "true"],
-    );
+    assert.deepEqual(leg("none", "push", "all", true), {
+      work: "false",
+      install: "true",
+    });
     assert.equal(leg("none", "push", "checks", true).install, "true");
     assert.equal(
       leg("none", "push", "test", true).install,
@@ -71,18 +67,15 @@ describe("ci-node.yml pnpm store", () => {
       ["nightly", "schedule"],
     ]) {
       assert.deepEqual(
-        [
-          leg(tier, event, "all", false).work,
-          leg(tier, event, "all", false).install,
-        ],
-        ["true", "true"],
+        leg(tier, event, "all", false),
+        { work: "true", install: "true" },
         tier,
       );
     }
   });
 
   test("the seeding leg installs only when the store lacks its lockfile, and a leg with work always installs", () => {
-    const install = condition("Install dependencies");
+    const install = condition("Install dependencies", ciNode);
     const run = (work: string, hit: string): Evaluated =>
       evaluate(install, {
         steps: {
@@ -155,7 +148,7 @@ describe("ci-node.yml pnpm store saves", () => {
       };
       return {
         saves: evaluate(
-          condition("Save the pnpm store from the default branch"),
+          condition("Save the pnpm store from the default branch", ciNode),
           scope,
         ),
         fallback: evaluate(key(restore, "restore-keys"), scope),

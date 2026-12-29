@@ -6,11 +6,7 @@ export interface RunResult {
 }
 
 /** Runs one process to completion. Every process the train starts goes through it. */
-export type Run = (
-  command: string,
-  args: readonly string[],
-  options?: { cwd?: string },
-) => RunResult;
+export type Run = (command: string, args: readonly string[]) => RunResult;
 
 /** Everything the train touches outside its own memory. */
 export interface System {

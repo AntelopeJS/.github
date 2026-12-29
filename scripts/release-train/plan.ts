@@ -25,6 +25,12 @@ import { type Dependency, dependenciesOf, releaseOrder } from "./plan-graph.ts";
 const commitIdentifierPattern = /^g([0-9a-f]{7,40})$/;
 const workspacePrefix = "workspace:";
 
+function previewCommit(spec: string): string | undefined {
+  return commitIdentifierPattern.exec(
+    parseVersion(spec)?.prerelease?.split(".").at(-1) ?? "",
+  )?.[1];
+}
+
 function series(words: readonly string[]): string {
   return words.length < 2
     ? words.join("")
@@ -135,9 +141,7 @@ function resolvePin(
 ): PinOutcome {
   const version = parseVersion(spec);
   if (version === null) return { reason: "which is not an exact version" };
-  const sha = commitIdentifierPattern.exec(
-    version.prerelease?.split(".").at(-1) ?? "",
-  )?.[1];
+  const sha = previewCommit(spec);
   if (sha === undefined) return { reason: "which names no commit" };
   const dependency = context.listed.get(name);
   if (dependency === undefined)
@@ -325,24 +329,19 @@ function awaitedPins(
     if (exclude.has(source.manifest.name)) continue;
     for (const { field, name, spec } of dependenciesOf(source.manifest)) {
       const dependency = listed.get(name);
-      const version = parseVersion(spec);
-      const sha = commitIdentifierPattern.exec(
-        version?.prerelease?.split(".").at(-1) ?? "",
-      )?.[1];
+      const sha = previewCommit(spec);
       if (
         field === "devDependencies" ||
         dependency === undefined ||
         name === source.manifest.name ||
-        version === null ||
         sha === undefined
       )
         continue;
       if (dependency.commits.length === 0 && dependency.notes.length === 0)
         continue;
-      const base = `${version.major}.${version.minor}.${version.patch}`;
       if (
         dependency.stable !== null &&
-        compareCore(base, dependency.stable) <= 0
+        compareCore(spec, dependency.stable) <= 0
       )
         continue;
       awaited.set(name, [

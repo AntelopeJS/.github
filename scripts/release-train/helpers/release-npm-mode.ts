@@ -11,6 +11,7 @@ export const mode = (
     commit = head,
     pullRequest = "",
     preview = "false",
+    rehearsal = "false",
   } = inputs;
   return runStep(text, "Resolve release mode", root, {
     GITHUB_EVENT_NAME: event,
@@ -20,5 +21,6 @@ export const mode = (
     RELEASE_COMMIT: commit,
     PULL_REQUEST: pullRequest,
     PREVIEW: preview,
+    REHEARSAL: rehearsal,
   });
 };

@@ -4,8 +4,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { after } from "node:test";
-import { isString, parseObject, type Json } from "./json.ts";
+import {
+  isObject,
+  isText,
+  parseJson,
+  type Json,
+  type JsonObject,
+} from "../ci-metrics/json.ts";
 import type { RunResult, System } from "./system.ts";
+import { main } from "./train.ts";
 
 const root = mkdtempSync(join(tmpdir(), "release-train-"));
 const identity = [
@@ -39,30 +46,37 @@ export function git(repository: string, ...args: string[]): string {
   return result.stdout.trim();
 }
 
+export function parseObject(text: string): JsonObject {
+  const value = parseJson(text);
+  assert.ok(isObject(value), "not a JSON object");
+  return value;
+}
+
 export function commit(
   repository: string,
   message: string,
   files: Record<string, Json>,
-  author = "Test",
 ): string {
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(dirname(join(repository, file)), { recursive: true });
     writeFileSync(
       join(repository, file),
-      isString(content) ? content : `${JSON.stringify(content, null, 2)}\n`,
+      isText(content) ? content : `${JSON.stringify(content, null, 2)}\n`,
     );
   }
   git(repository, "add", "--all");
-  git(
-    repository,
-    "commit",
-    "--quiet",
-    "--allow-empty",
-    `--author=${author} <test@example.com>`,
-    "-m",
-    message,
-  );
+  git(repository, "commit", "--quiet", "--allow-empty", "-m", message);
   return git(repository, "rev-parse", "HEAD");
+}
+
+export function squashMerge(
+  repository: string,
+  branch: string,
+  message: string,
+): string {
+  git(repository, "checkout", "--quiet", "main");
+  git(repository, "merge", "--quiet", "--squash", branch);
+  return commit(repository, message, {});
 }
 
 export function repository(
@@ -221,14 +235,11 @@ function compare(range: string): RunResult {
 type View = "fail" | "running";
 
 interface Fakes {
-  down?: boolean;
   pullsDown?: boolean;
   compareDown?: boolean;
   views?: Record<string, View[]>;
   npm?: Record<string, string>;
-  /** The dist-tags.latest npm serves for a name no run of the train released. */
-  latest?: Record<string, string>;
-  /** How many polls miss a name@version after its run succeeded: E404 for the version, the version before for dist-tags.latest. */
+  /** How many polls miss a name@version after its run succeeded: the version before for dist-tags.latest. */
   lag?: Record<string, number>;
   dispatched?: (repo: string, fields: Record<string, string>) => void;
   /** `gh workflow run` prints the URL of the run it created, as gh 2.103 does outside a terminal. */
@@ -239,7 +250,6 @@ interface Fakes {
 
 interface FakeState {
   runs: Run[];
-  released: Set<string>;
   latest: Map<string, string>;
   lags: Record<string, number>;
   conclusionOf: Map<string, string>;
@@ -253,36 +263,23 @@ const answer = (stdout: string, status = 0): RunResult => ({
 const flag = (args: readonly string[], name: string): string =>
   args[args.indexOf(name) + 1] ?? "";
 
-const distTag = (
-  { latest, lags }: FakeState,
-  gh: Fakes,
-  name: string,
-): RunResult => {
-  const version = latest.get(name) ?? own(gh.latest, name);
+const distTag = ({ latest, lags }: FakeState, name: string): RunResult => {
+  const version = latest.get(name);
   const spec = `${name}@${version}`;
   const lag = own(lags, spec) ?? 0;
   if (lag > 0) lags[spec] = lag - 1;
   if (version === undefined || lag > 0) return answer("previous\n");
   return answer(`${version}\n`);
 };
-const npmView = (
-  { released, lags }: FakeState,
-  gh: Fakes,
-  spec: string,
-): RunResult => {
-  const version = spec.slice(spec.lastIndexOf("@") + 1);
-  const lag = own(lags, spec) ?? 0;
-  if (released.has(version) && lag > 0) lags[spec] = lag - 1;
-  const held =
-    own(gh.npm, spec) ??
-    (released.has(version) && lag === 0 ? version : undefined);
+const npmView = (gh: Fakes, spec: string): RunResult => {
+  const held = own(gh.npm, spec);
   if (held === undefined)
     return { status: 1, stdout: "", stderr: "npm error code E404" };
   return held === "error" ? answer("", 1) : answer(`${held}\n`);
 };
 
 const viewRun = (
-  { runs, released, latest, conclusionOf }: FakeState,
+  { runs, latest, conclusionOf }: FakeState,
   gh: Fakes,
   repo: string,
   id: string | undefined,
@@ -296,10 +293,7 @@ const viewRun = (
   const status = view === "running" ? "in_progress" : "completed";
   const conclusion =
     status === "completed" ? (conclusionOf.get(repo) ?? "success") : "";
-  if (conclusion === "success") {
-    released.add(run.version);
-    latest.set(run.name, run.version);
-  }
+  if (conclusion === "success") latest.set(run.name, run.version);
   return answer(
     JSON.stringify({
       status,
@@ -316,11 +310,10 @@ export function fakeSystem(
   const calls: string[][] = [];
   const sleeps: number[] = [];
   const runs: Run[] = [];
-  const released = new Set<string>();
   const latest = new Map<string, string>();
   const lags = { ...gh.lag };
   const conclusionOf = new Map(Object.entries(conclusions));
-  const state: FakeState = { runs, released, latest, lags, conclusionOf };
+  const state: FakeState = { runs, latest, lags, conclusionOf };
   let out = "";
   let err = "";
   const dispatch = (repo: string, args: readonly string[]): RunResult => {
@@ -350,7 +343,7 @@ export function fakeSystem(
         `${fields["release-commit"]}:${posix.join(fields["package-directory"] ?? ".", "package.json")}`,
       );
       const { name } = parseObject(shown);
-      assert.ok(isString(name));
+      assert.ok(isText(name));
       dispatched.name = name;
     }
     gh.dispatched?.(repo, fields);
@@ -363,7 +356,7 @@ export function fakeSystem(
     );
   };
   const runGh = (args: readonly string[]): RunResult => {
-    if (gh.down || (gh.pullsDown && args[0] === "pr")) return answer("", 1);
+    if (gh.pullsDown && args[0] === "pr") return answer("", 1);
     if (args[0] === "pr")
       return answer(
         JSON.stringify(
@@ -398,8 +391,8 @@ export function fakeSystem(
       }
       calls.push([...args]);
       if (command === "npm" && args[2] === "dist-tags.latest")
-        return distTag(state, gh, args[1] ?? "");
-      if (command === "npm") return npmView(state, gh, args[1] ?? "");
+        return distTag(state, args[1] ?? "");
+      if (command === "npm") return npmView(gh, args[1] ?? "");
       return runGh(args);
     },
     sleep: (milliseconds) => {
@@ -414,6 +407,12 @@ export function fakeSystem(
     cacheDirectory: join(root, "cache"),
   };
   return { system, calls, sleeps, output: () => out, errors: () => err };
+}
+
+export function planOf(...args: string[]): string {
+  const { system, output, errors } = fakeSystem();
+  assert.equal(main(["plan", ...args], system), 0, errors());
+  return output();
 }
 
 export function dispatches(calls: string[][]): string[][] {

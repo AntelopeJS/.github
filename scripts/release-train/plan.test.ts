@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { type Manifest, type PackageSource } from "./plan-types.ts";
-import { entry, names, plan, source } from "./helpers/plan-sources.ts";
+import { type PackageSource } from "./plan-types.ts";
+import {
+  entry,
+  names,
+  plan,
+  source,
+  workspaceOf,
+} from "./helpers/plan-sources.ts";
+
+const inRepo = workspaceOf("dms-saas");
 
 describe("computePlan workspace specs", () => {
   test("refuses a runtime dependency that does not resolve from the registry, and lets a devDependency one through", () => {
@@ -32,27 +40,17 @@ describe("computePlan workspace specs", () => {
   });
 
   test("lists a package after the workspace siblings it depends on, with the range pnpm packs each spec to", () => {
-    const sibling = {
-      ...source("interface-dms-saas", "0.10.0", ["feat!: rename the plans"]),
-      slug: "AntelopeJS/dms-saas",
-      directory: "packages/interface-dms-saas",
-    };
-    const quiet = {
-      ...source("interface-dms-core", "0.3.1", []),
-      slug: "AntelopeJS/dms-saas",
-      directory: "packages/interface-dms-core",
-    };
-    const saas = {
-      ...source("dms-saas", "0.12.1", ["fix: x"], {
-        dependencies: {
-          "@antelopejs/interface-dms-saas": "workspace:^",
-          "@antelopejs/interface-dms-core": "workspace:~",
-        },
-        peerDependencies: { "@antelopejs/interface-dms-saas": "workspace:*" },
-      }),
-      slug: "AntelopeJS/dms-saas",
-      directory: "packages/dms-saas",
-    };
+    const sibling = inRepo("interface-dms-saas", "0.10.0", [
+      "feat!: rename the plans",
+    ]);
+    const quiet = inRepo("interface-dms-core", "0.3.1", []);
+    const saas = inRepo("dms-saas", "0.12.1", ["fix: x"], {
+      dependencies: {
+        "@antelopejs/interface-dms-saas": "workspace:^",
+        "@antelopejs/interface-dms-core": "workspace:~",
+      },
+      peerDependencies: { "@antelopejs/interface-dms-saas": "workspace:*" },
+    });
     const { entries } = plan([saas, sibling, quiet]);
     assert.deepEqual(names(entries), [
       "interface-dms-saas",
@@ -87,16 +85,6 @@ describe("computePlan workspace specs", () => {
       ],
     });
   });
-});
-const inRepo = (
-  name: string,
-  stable: string,
-  subjects: string[],
-  fields: Partial<Manifest> = {},
-) => ({
-  ...source(name, stable, subjects, fields),
-  slug: "AntelopeJS/dms-saas",
-  directory: `packages/${name}`,
 });
 const dependent = (
   dependencies: Record<string, string>,
@@ -160,15 +148,13 @@ describe("computePlan tooling cycles", () => {
       stableDependencies: Record<string, string>,
     ): string[] | string => {
       const moved = {
-        ...source(
+        ...inRepo(
           "dms-saas",
           "0.12.1",
           ["build: move to 0.8"],
           { dependencies: { "@antelopejs/interface-dms-saas": "workspace:^" } },
           { dependencies: stableDependencies },
         ),
-        slug: "AntelopeJS/dms-saas",
-        directory: "packages/dms-saas",
         stableSiblings: { "@antelopejs/interface-dms-saas": "0.10.0" },
       };
       const found = entry(plan([moved, minor]).entries, "dms-saas");

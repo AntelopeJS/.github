@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import type { JsonObject } from "./json.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
 import { readText } from "./helpers/read.ts";
 import {
-  commitFiles,
   git,
-  hermeticGit,
   packageDirectory,
   root,
   runStep,
+  stubs,
   text,
 } from "./workflows-helpers.ts";
-import { lockfile } from "./helpers/release-npm.ts";
+import { lockfile, repinRun } from "./helpers/release-npm.ts";
 
 describe("release-npm.yml repin of the devDependency ranges", () => {
   test("a repin run refuses a runtime pin or no range", () => {
@@ -72,56 +71,19 @@ describe("release-npm.yml repin of every package.json", () => {
         '{ "devDependencies": { "@antelopejs/frontend": "^0.8.0"\n',
       "packages/automation/test/null/package.json": "null\n",
     };
-    const bare = join(root, "repin-all-origin.git");
-    const seed = join(root, "repin-all-seed");
-    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
-    git(root, "clone", "--quiet", bare, seed);
-    commitFiles(seed, "chore: pin the frontend preview", {
-      ...kept,
-      ...manifests(preview),
-      "pnpm-lock.yaml": `${preview}\n`,
-    });
-    git(seed, "push", "--quiet", "origin", "main");
-    const runner = join(root, "repin-all-runner");
-    git(root, "clone", "--quiet", bare, runner);
-    const env = {
-      ...hermeticGit,
-      RUNNER_TEMP: join(root, "repin-all-temp"),
-      GITHUB_TOKEN: "token",
-    };
-    mkdirSync(env.RUNNER_TEMP);
-    assert.equal(
-      runStep(text, "Configure release identity", runner, env).status,
-      0,
-    );
-    const ranges = runStep(
-      text,
-      "Apply dependency ranges",
-      join(runner, "packages", "automation"),
-      {
-        ...env,
-        MODE: "repin",
-        DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/frontend": range }),
+    const { bare } = repinRun({
+      name: "repin-all",
+      directory: "packages/automation",
+      files: {
+        ...kept,
+        ...manifests(preview),
+        "pnpm-lock.yaml": `${preview}\n`,
       },
-    );
-    assert.equal(ranges.status, 0, ranges.stderr);
-    const message = ranges.outputs.replace(/^message=/, "").trim();
-    writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
-    assert.equal(
-      runStep(text, "Stage stable dependencies", runner, {
-        ...env,
-        LOCKFILE: "pnpm-lock.yaml",
-      }).status,
-      0,
-    );
-    assert.equal(
-      runStep(text, "Push the stable ranges", runner, {
-        ...env,
-        MESSAGE: message,
-        GITHUB_REF_NAME: "main",
-      }).status,
-      0,
-    );
+      ranges: { "@antelopejs/frontend": range },
+      afterRanges: ({ runner }) => {
+        writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
+      },
+    });
     const committed = git(bare, "show", "--format=", "--name-only", "main")
       .split("\n")
       .sort();
@@ -145,53 +107,31 @@ describe("release-npm.yml repin outside the install workspace", () => {
     const manifest = (name: string, spec: string) =>
       `${JSON.stringify({ name, version: "1.0.0", devDependencies: { "@antelopejs/frontend": spec } }, null, 2)}\n`;
     const outer = "packages/automation/playground";
-    const bare = join(root, "repin-outer-origin.git");
-    const seed = join(root, "repin-outer-seed");
-    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
-    git(root, "clone", "--quiet", bare, seed);
-    commitFiles(seed, "chore: pin the frontend preview", {
-      "package.json": manifest("workspace", preview),
-      "pnpm-lock.yaml": `${preview}\n`,
-      [`${outer}/package.json`]: manifest("playground", preview),
-      [`${outer}/pnpm-lock.yaml`]: `${preview}\n`,
-      "packages/other/pnpm-lock.yaml": "other\n",
+    const bin = stubs("repin-outer-bin", {
+      pnpm: `#!/bin/sh\ncd "$2"\necho "$PWD" >> '${join(root, "repin-outer-calls")}'\necho "$*" >> '${join(root, "repin-outer-args")}'\nprintf '${range}\\n' > pnpm-lock.yaml\n`,
     });
-    git(seed, "push", "--quiet", "origin", "main");
-    const runner = join(root, "repin-outer-runner");
-    git(root, "clone", "--quiet", bare, runner);
-    const bin = join(root, "repin-outer-bin");
-    mkdirSync(bin);
-    writeFileSync(
-      join(bin, "pnpm"),
-      `#!/bin/sh\ncd "$2"\necho "$PWD" >> '${join(root, "repin-outer-calls")}'\necho "$*" >> '${join(root, "repin-outer-args")}'\nprintf '${range}\\n' > pnpm-lock.yaml\n`,
-    );
-    chmodSync(join(bin, "pnpm"), 0o755);
-    const env = {
-      ...hermeticGit,
-      RUNNER_TEMP: join(root, "repin-outer-temp"),
-      GITHUB_TOKEN: "token",
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
-    };
-    mkdirSync(env.RUNNER_TEMP);
-    assert.equal(
-      runStep(text, "Configure release identity", runner, env).status,
-      0,
-    );
-    const ranges = runStep(text, "Apply dependency ranges", runner, {
-      ...env,
-      MODE: "repin",
-      DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/frontend": range }),
+    const { bare, runner } = repinRun({
+      name: "repin-outer",
+      files: {
+        "package.json": manifest("workspace", preview),
+        "pnpm-lock.yaml": `${preview}\n`,
+        [`${outer}/package.json`]: manifest("playground", preview),
+        [`${outer}/pnpm-lock.yaml`]: `${preview}\n`,
+        "packages/other/pnpm-lock.yaml": "other\n",
+      },
+      ranges: { "@antelopejs/frontend": range },
+      env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+      afterRanges: ({ runner, env }) => {
+        writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
+        const locked = runStep(
+          text,
+          "Lock each project outside the install workspace whose manifest moved to the stable range",
+          runner,
+          { ...env, INSTALL_DIRECTORY: "." },
+        );
+        assert.equal(locked.status, 0, locked.stderr);
+      },
     });
-    assert.equal(ranges.status, 0, ranges.stderr);
-    const message = ranges.outputs.replace(/^message=/, "").trim();
-    writeFileSync(join(runner, "pnpm-lock.yaml"), `${range}\n`);
-    const locked = runStep(
-      text,
-      "Lock each project outside the install workspace whose manifest moved to the stable range",
-      runner,
-      { ...env, INSTALL_DIRECTORY: "." },
-    );
-    assert.equal(locked.status, 0, locked.stderr);
     assert.deepEqual(
       readText(join(root, "repin-outer-calls")).trim().split("\n"),
       [realpathSync(join(runner, outer))],
@@ -202,21 +142,6 @@ describe("release-npm.yml repin outside the install workspace", () => {
       "the lock step keeps pnpm's errors in the log",
     );
     assert.ok(!flags.includes("--reporter=silent"));
-    assert.equal(
-      runStep(text, "Stage stable dependencies", runner, {
-        ...env,
-        LOCKFILE: "pnpm-lock.yaml",
-      }).status,
-      0,
-    );
-    assert.equal(
-      runStep(text, "Push the stable ranges", runner, {
-        ...env,
-        MESSAGE: message,
-        GITHUB_REF_NAME: "main",
-      }).status,
-      0,
-    );
     assert.equal(
       `${git(bare, "show", `main:${outer}/pnpm-lock.yaml`)}\n`,
       `${range}\n`,
@@ -256,63 +181,28 @@ describe("release-npm.yml repin of the config pins and the lockfile", () => {
       ].join("\n");
     const e2e = (mongodb: string) =>
       `export default {\n  modules: {\n    mongodb: { source: { 'version': '${mongodb}', 'type': 'package', 'package': '@antelopejs/mongodb' } },\n  },\n};\n`;
-    const bare = join(root, "repin-config-origin.git");
-    const seed = join(root, "repin-config-seed");
-    git(root, "init", "--quiet", "--bare", "--initial-branch=main", bare);
-    git(root, "clone", "--quiet", bare, seed);
-    commitFiles(seed, "chore: pin the mongodb preview", {
-      "package.json": manifest("1.8.16-next.266.gc88c5e7"),
-      "pnpm-lock.yaml": lockfile(
-        "1.8.16-next.266.gc88c5e7",
-        "1.8.16-next.266.gc88c5e7",
-        "@antelopejs/mongodb",
-      ),
-      "playground/antelope.config.ts": playground("1.8.16-next.266.gc88c5e7"),
-      "e2e/playground/antelope.config.ts": e2e("1.8.16-next.266.gd45e3b5"),
+    const bin = stubs("repin-config-bin", {
+      pnpm: `#!/bin/sh\n[ "$*" = "install --lockfile-only" ] && cat > pnpm-lock.yaml <<'LOCK'\n${lockfile(range, "1.9.0", "@antelopejs/mongodb")}LOCK\n`,
     });
-    git(seed, "push", "--quiet", "origin", "main");
-    const runner = join(root, "repin-config-runner");
-    git(root, "clone", "--quiet", bare, runner);
-    const bin = join(root, "repin-config-bin");
-    mkdirSync(bin);
-    writeFileSync(
-      join(bin, "pnpm"),
-      `#!/bin/sh\n[ "$*" = "install --lockfile-only" ] && cat > pnpm-lock.yaml <<'LOCK'\n${lockfile(range, "1.9.0", "@antelopejs/mongodb")}LOCK\n`,
-    );
-    chmodSync(join(bin, "pnpm"), 0o755);
-    const env = {
-      ...hermeticGit,
-      RUNNER_TEMP: join(root, "repin-config-temp"),
-      GITHUB_TOKEN: "token",
-      MODE: "repin",
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
-    };
-    mkdirSync(env.RUNNER_TEMP);
-    assert.equal(
-      runStep(text, "Configure release identity", runner, env).status,
-      0,
-    );
-    const ranges = runStep(text, "Apply dependency ranges", runner, {
-      ...env,
-      DEPENDENCY_RANGES: JSON.stringify({ "@antelopejs/mongodb": range }),
+    const { bare } = repinRun({
+      name: "repin-config",
+      files: {
+        "package.json": manifest("1.8.16-next.266.gc88c5e7"),
+        "pnpm-lock.yaml": lockfile(
+          "1.8.16-next.266.gc88c5e7",
+          "1.8.16-next.266.gc88c5e7",
+          "@antelopejs/mongodb",
+        ),
+        "playground/antelope.config.ts": playground("1.8.16-next.266.gc88c5e7"),
+        "e2e/playground/antelope.config.ts": e2e("1.8.16-next.266.gd45e3b5"),
+      },
+      ranges: { "@antelopejs/mongodb": range },
+      env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+      afterRanges: ({ runner, env }) => {
+        const installed = runStep(text, "Install dependencies", runner, env);
+        assert.equal(installed.status, 0, installed.stderr);
+      },
     });
-    assert.equal(ranges.status, 0, ranges.stderr);
-    const message = ranges.outputs.replace(/^message=/, "").trim();
-    const installed = runStep(text, "Install dependencies", runner, env);
-    assert.equal(installed.status, 0, installed.stderr);
-    assert.equal(
-      runStep(text, "Stage stable dependencies", runner, {
-        ...env,
-        LOCKFILE: "pnpm-lock.yaml",
-      }).status,
-      0,
-    );
-    const pushed = runStep(text, "Push the stable ranges", runner, {
-      ...env,
-      MESSAGE: message,
-      GITHUB_REF_NAME: "main",
-    });
-    assert.equal(pushed.status, 0, pushed.stderr);
     assert.equal(
       git(bare, "log", "-1", "--format=%s", "main"),
       "fix(deps): depend on the stable @antelopejs/mongodb",

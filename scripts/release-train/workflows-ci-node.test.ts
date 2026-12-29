@@ -1,4 +1,3 @@
-import { gateNeeds } from "./helpers/ci-node-gate.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
@@ -58,21 +57,25 @@ describe("next-sync.yml", () => {
 describe("ci-node.yml verdict", () => {
   const key = (job: string, name: string): string =>
     new RegExp(`^ {4}${name}: (.*)$`, "m").exec(jobText(job))?.[1] ?? "";
+  const jobIds = [
+    ...ciNode.slice(ciNode.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):$/gm),
+  ].map(([, id]) => id ?? "");
 
-  test("the gate is the job named checks: it needs every other job, runs unless the run was cancelled, and there is no verdict job after it", () => {
-    assert.doesNotMatch(
-      ciNode,
-      /^ {2}verdict:$/m,
-      "a second reporting job is a second queue hop on the pool for a run that is already decided",
-    );
+  test("the gate is the job named checks: it needs every other job and runs unless the run was cancelled", () => {
     assert.equal(
       key("gate", "name"),
       "checks",
       "every ruleset requires ci / checks",
     );
-    assert.match(
-      jobText("gate"),
-      gateNeeds,
+    const needed = (
+      /^ {4}needs:\s*\[([\s\S]*?)\]/m.exec(jobText("gate"))?.[1] ?? ""
+    )
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    assert.deepEqual(
+      needed,
+      jobIds.filter((id) => id !== "gate"),
       "the gate waits for every other job",
     );
     assert.equal(
@@ -92,12 +95,7 @@ describe("ci-node.yml verdict", () => {
   });
 
   test("a job that a run can skip has a constant name, which GitHub shows as is, and only the gate is named checks", () => {
-    const jobs = [
-      ...ciNode
-        .slice(ciNode.indexOf("\njobs:\n"))
-        .matchAll(/^ {2}([\w-]+):$/gm),
-    ].map(([, id]) => id ?? "");
-    assert.deepEqual(jobs, [
+    assert.deepEqual(jobIds, [
       "eligibility",
       "shards",
       "node",
@@ -110,7 +108,7 @@ describe("ci-node.yml verdict", () => {
       "rehearsal",
       "gate",
     ]);
-    for (const job of jobs.filter((id) => id !== "node")) {
+    for (const job of jobIds.filter((id) => id !== "node")) {
       assert.doesNotMatch(
         key(job, "name"),
         /\$\{\{/,

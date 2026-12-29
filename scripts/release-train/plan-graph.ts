@@ -22,7 +22,7 @@ export function dependenciesOf(manifest: Manifest): Dependency[] {
   );
 }
 
-export function edgesOf(
+function edgesOf(
   source: PackageSource,
   targets: ReadonlySet<string>,
   runtimeOnly: boolean,
@@ -47,7 +47,7 @@ export interface Visit {
   low: number;
 }
 
-export function components(
+function components(
   sources: readonly PackageSource[],
   targets: ReadonlySet<string>,
   runtimeOnly: boolean,

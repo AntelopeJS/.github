@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import type { JsonObject } from "./json.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
 import { readText } from "./helpers/read.ts";
 import { nonRegistrySpecs, registrySpecs } from "./registry-specs.ts";
 import {

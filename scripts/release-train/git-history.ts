@@ -1,6 +1,9 @@
 import {
+  git,
   hasRef,
   isAncestor,
+  readFileAt,
+  runGit,
   type Checkout,
   type MergedPull,
 } from "./git-checkout.ts";
@@ -12,10 +15,10 @@ import {
   withoutReverts,
 } from "./commit-levels.ts";
 import { type Commit } from "./plan-types.ts";
-import { isJsonObject, isString, readJson } from "./json.ts";
-import { exec, type System } from "./system.ts";
+import { isObject, isText, parseJson } from "../ci-metrics/json.ts";
+import type { System } from "./system.ts";
 
-export const releaseSubjectPattern =
+const releaseSubjectPattern =
   /^(?:(?:chore\(release\)|release): |fix\(deps\): depend on the stable )/;
 export function readTagName(
   system: System,
@@ -24,22 +27,13 @@ export function readTagName(
   directory: string,
 ): string {
   const file = posix.join(directory, ".release-it.json");
-  const listed = exec(system, "git", [
-    "-C",
-    repository,
-    "ls-tree",
-    "--name-only",
-    revision,
-    "--",
-    file,
-  ]).trim();
+  const text = readFileAt(system, repository, revision, file);
   let tagName = "v${version}";
-  if (listed !== "") {
-    const config = readJson(
-      exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]),
-    );
-    const git = isJsonObject(config) ? config.git : undefined;
-    if (isJsonObject(git) && isString(git.tagName)) tagName = git.tagName;
+  if (text !== null) {
+    const config = parseJson(text);
+    const gitConfig = isObject(config) ? config.git : undefined;
+    if (isObject(gitConfig) && isText(gitConfig.tagName))
+      tagName = gitConfig.tagName;
   }
   const parts = tagName.split("${version}");
   if (parts.length !== 2 || parts.some((part) => part.includes("${"))) {
@@ -85,9 +79,7 @@ export function hasCommit(
   repository: string,
   sha: string,
 ): boolean {
-  const { status, stderr } = system.run("git", [
-    "-C",
-    repository,
+  const { status, stderr } = runGit(system, repository, [
     "--no-lazy-fetch",
     "cat-file",
     "-e",
@@ -101,7 +93,7 @@ export function hasCommit(
   return status === 0;
 }
 
-export function branchHolds(
+function branchHolds(
   system: System,
   slug: string,
   sha: string,
@@ -165,9 +157,7 @@ export function cycleNotes(
   const current = landed.filter((pull) => !released(pull) && present(pull));
   const include = [head, ...current.map((pull) => pull.head)];
   const exclude = [...(tag === null ? [] : [tag]), ...shipped];
-  const log = exec(system, "git", [
-    "-C",
-    repository,
+  const log = git(system, repository, [
     "log",
     "--no-merges",
     logFormat,
@@ -187,9 +177,7 @@ export function cycleNotes(
             isAncestor(system, repository, other.mergeCommit, pull.mergeCommit),
         )
         .map((other) => other.head);
-      return exec(system, "git", [
-        "-C",
-        repository,
+      return git(system, repository, [
         "rev-list",
         pull.head,
         "--not",
@@ -217,9 +205,7 @@ export function cycleNotes(
       .filter((pull) => reverted.size > 0 && !cancelled.has(pull.mergeCommit))
       .map((pull): [string, Commit[]] => [
         pull.mergeCommit,
-        exec(system, "git", [
-          "-C",
-          repository,
+        git(system, repository, [
           "rev-list",
           pull.head,
           "--not",

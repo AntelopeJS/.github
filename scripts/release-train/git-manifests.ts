@@ -1,4 +1,10 @@
-import type { Checkout, Place, Revision } from "./git-checkout.ts";
+import {
+  git,
+  readFileAt,
+  type Checkout,
+  type Place,
+  type Revision,
+} from "./git-checkout.ts";
 import { posix } from "node:path";
 import { requirementFields, type Requirement } from "./floors.ts";
 import {
@@ -7,37 +13,40 @@ import {
   type Manifest,
 } from "./plan-types.ts";
 import { isPreviewSpec, parseVersion } from "./version.ts";
-import { isJsonObject, isString, parseJson, readJson } from "./json.ts";
-import { exec, type System } from "./system.ts";
+import { isObject, isText, parseJson, type Json } from "../ci-metrics/json.ts";
+import type { System } from "./system.ts";
 
-export const configBlockPattern = /\{[^{}]*\}/g;
-export const sourcePackagePattern =
-  /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/;
-export const sourceVersionPattern =
-  /["']?\bversion["']?\s*:\s*(["'`])([^"'`]+)\1/;
+const configBlockPattern = /\{[^{}]*\}/g;
+const sourcePackagePattern = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/;
+const sourceVersionPattern = /["']?\bversion["']?\s*:\s*(["'`])([^"'`]+)\1/;
+
+function tryParseJson(text: string): Json | null {
+  try {
+    return parseJson(text);
+  } catch {
+    return null;
+  }
+}
+
 export function parseManifest(text: string, where: string): Manifest {
-  const value = readJson(text);
-  if (
-    !isJsonObject(value) ||
-    !isString(value.name) ||
-    !isString(value.version)
-  ) {
+  const value = parseJson(text);
+  if (!isObject(value) || !isText(value.name) || !isText(value.version)) {
     throw new Error(`${where} has no name or version.`);
   }
   if (parseVersion(value.version) === null)
     throw new Error(`${where} has an invalid version ${value.version}.`);
   const manifest: Manifest = { name: value.name, version: value.version };
-  if (isJsonObject(value.engines) && isString(value.engines.node))
+  if (isObject(value.engines) && isText(value.engines.node))
     manifest.engines = { node: value.engines.node };
   for (const field of dependencyFields) {
     const specs = value[field];
     if (specs === undefined) continue;
-    if (!isJsonObject(specs) || !Object.values(specs).every(isString)) {
+    if (!isObject(specs) || !Object.values(specs).every(isText)) {
       throw new Error(`${where} has an invalid ${field} field.`);
     }
     manifest[field] = Object.fromEntries(
       Object.entries(specs).flatMap(([name, spec]) =>
-        isString(spec) ? [[name, spec]] : [],
+        isText(spec) ? [[name, spec]] : [],
       ),
     );
   }
@@ -51,22 +60,13 @@ export function readManifest(
   directory: string,
   where: string,
 ): Manifest | null {
-  const file = posix.join(directory, "package.json");
-  const listed = exec(system, "git", [
-    "-C",
+  const text = readFileAt(
+    system,
     repository,
-    "ls-tree",
-    "--name-only",
     revision,
-    "--",
-    file,
-  ]).trim();
-  return listed === ""
-    ? null
-    : parseManifest(
-        exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]),
-        where,
-      );
+    posix.join(directory, "package.json"),
+  );
+  return text === null ? null : parseManifest(text, where);
 }
 
 /**
@@ -80,22 +80,18 @@ export function workspacePackages(
   { name: revision }: Revision,
   directory: string,
 ): string[] | null {
-  const value = readJson(
-    exec(system, "git", [
-      "-C",
-      repository,
+  const value = parseJson(
+    git(system, repository, [
       "show",
       `${revision}:${posix.join(directory, "package.json")}`,
     ]),
   );
   const named =
-    isJsonObject(value) && isString(value.name) && isString(value.version)
+    isObject(value) && isText(value.name) && isText(value.version)
       ? value
       : null;
   if (named !== null && named.private !== true) return null;
-  const files = exec(system, "git", [
-    "-C",
-    repository,
+  const files = git(system, repository, [
     "ls-tree",
     "-r",
     "-z",
@@ -123,44 +119,36 @@ export function packedVersion(
   revision: string,
   directory: string,
 ): [string, string][] {
-  const file = posix.join(directory, "package.json");
-  if (
-    exec(system, "git", [
-      "-C",
-      repository,
-      "ls-tree",
-      "--name-only",
-      revision,
-      "--",
-      file,
-    ]).trim() === ""
-  )
-    return [];
-  const value = parseJson(
-    exec(system, "git", ["-C", repository, "show", `${revision}:${file}`]),
+  const text = readFileAt(
+    system,
+    repository,
+    revision,
+    posix.join(directory, "package.json"),
   );
+  if (text === null) return [];
+  const value = tryParseJson(text);
   if (
-    !isJsonObject(value) ||
-    !isString(value.name) ||
-    !isString(value.version) ||
+    !isObject(value) ||
+    !isText(value.name) ||
+    !isText(value.version) ||
     parseVersion(value.version) === null
   )
     return [];
   return [[value.name, value.version]];
 }
 
-export function requirementsOf(
+function requirementsOf(
   text: string,
   file: string,
   own: string,
 ): Requirement[] {
-  const value = parseJson(text);
-  if (!isJsonObject(value)) return [];
+  const value = tryParseJson(text);
+  if (!isObject(value)) return [];
   return requirementFields.flatMap((field) => {
     const specs = value[field];
-    if (!isJsonObject(specs)) return [];
+    if (!isObject(specs)) return [];
     return Object.entries(specs).flatMap(([name, spec]) =>
-      isString(spec) && name.startsWith("@antelopejs/") && name !== own
+      isText(spec) && name.startsWith("@antelopejs/") && name !== own
         ? [{ file, field, name, spec }]
         : [],
     );
@@ -168,16 +156,14 @@ export function requirementsOf(
 }
 
 /** Each tracked file of a name under the directory at a revision, less those of the `nested` directories, with its text. */
-export function trackedFiles(
+function trackedFiles(
   system: System,
   repository: string,
   revision: string,
   { directory, nested }: Place,
   name: string,
 ): { file: string; text: string }[] {
-  return exec(system, "git", [
-    "-C",
-    repository,
+  return git(system, repository, [
     "ls-tree",
     "-r",
     "-z",
@@ -194,12 +180,7 @@ export function trackedFiles(
     )
     .map((file) => ({
       file: posix.relative(directory, file),
-      text: exec(system, "git", [
-        "-C",
-        repository,
-        "show",
-        `${revision}:${file}`,
-      ]),
+      text: git(system, repository, ["show", `${revision}:${file}`]),
     }));
 }
 

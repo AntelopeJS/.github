@@ -16,10 +16,6 @@ export function location(source: PackageSource): string {
   return `${place}@${source.head.slice(0, 7)}`;
 }
 
-export function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function previewSpecs(manifest: Manifest, name: string): string[] {
   const specs = dependenciesOf(manifest)
     .filter(
@@ -30,7 +26,7 @@ function previewSpecs(manifest: Manifest, name: string): string[] {
   return [...new Set(specs)];
 }
 
-export function rangeLines(entry: Run): string[] {
+function rangeLines(entry: Run): string[] {
   const { manifest, configPins } = entry.source;
   return Object.entries(entry.ranges).flatMap(([name, range]) => {
     const specs = previewSpecs(manifest, name);
@@ -42,7 +38,7 @@ export function rangeLines(entry: Run): string[] {
   });
 }
 
-export function renderEntry(entry: Entry, position: number): string[] {
+function renderEntry(entry: Entry, position: number): string[] {
   const { manifest } = entry.source;
   if (entry.status === "refused") {
     return [
@@ -99,12 +95,7 @@ export function renderPlan(plan: Plan): string {
   const header =
     numbered.length === 0
       ? `Release plan from ${plan.ref}, nothing to release`
-      : `Release plan from ${plan.ref}, ${plural(numbered.length, "package")}: ${counts.join(", ")}`;
-  const names = (status: Entry["status"]): string =>
-    plan.entries
-      .filter((entry) => entry.status === status)
-      .map((entry) => entry.source.manifest.name)
-      .join(", ");
+      : `Release plan from ${plan.ref}, ${numbered.length} package${numbered.length === 1 ? "" : "s"}: ${counts.join(", ")}`;
   const unchanged = plan.entries
     .filter((entry) => entry.status === "unchanged" && entry.reason === null)
     .map((entry) => entry.source.manifest.name)
@@ -114,7 +105,10 @@ export function renderPlan(plan: Plan): string {
       ? [`Unchanged: ${entry.source.manifest.name}, ${entry.reason}`]
       : [],
   );
-  const excluded = names("excluded");
+  const excluded = plan.entries
+    .filter((entry) => entry.status === "excluded")
+    .map((entry) => entry.source.manifest.name)
+    .join(", ");
   return [
     header,
     "",

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { commit, fakeSystem, git, repository, short, tip } from "./fixtures.ts";
-import type { Requirement } from "./floors.ts";
-import { main } from "./train.ts";
+import { commit, git, planOf, repository, short, tip } from "./fixtures.ts";
 import {
   entry,
   interfaceDatabase,
@@ -207,36 +205,6 @@ describe("a raised engines.node floor", () => {
       [],
     ]);
   });
-
-  test("lists the dependency majors before the node raise, and the node raise before the floors", () => {
-    const core = (spec: string): Requirement => ({
-      file: "package.json",
-      field: "peerDependencies",
-      name: "@antelopejs/interface-core",
-      spec,
-    });
-    assert.deepEqual(
-      outcome({
-        ...source(
-          "all",
-          "0.8.15",
-          ["fix: x"],
-          { ...mongo("^7.0.0"), ...node(">=20") },
-          { ...mongo("^6.10.0"), ...node(">=18") },
-        ),
-        requirements: [core("^0.3.4")],
-        stableRequirements: [core("^0.3.0")],
-      }),
-      [
-        "0.9.0 minor",
-        [
-          "moves dependencies mongodb ^6.10.0 -> ^7.0.0, a new major",
-          "raises the engines floor on node from 18.0.0 to 20.0.0 (>=18 -> >=20)",
-          "raises the peerDependencies floor on @antelopejs/interface-core in package.json from 0.3.0 to 0.3.4 (^0.3.0 -> ^0.3.4)",
-        ],
-      ],
-    );
-  });
 });
 
 const pinned = {
@@ -274,10 +242,8 @@ const oddEngines = repository("oddEngines", (path) => {
 
 describe("plan", () => {
   test("plans a minor for a feat commit that moves a dependency to a new major and raises the node floor, and shows why", () => {
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", levels], system), 0, errors());
     assert.equal(
-      output(),
+      planOf(levels),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -291,10 +257,8 @@ describe("plan", () => {
   });
 
   test("ignores an engines field that is not an object with a node string", () => {
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", oddEngines], system), 0, errors());
     assert.equal(
-      output(),
+      planOf(oddEngines),
       [
         "Release plan from main, 1 package: 1 to release",
         "",

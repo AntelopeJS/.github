@@ -1,20 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { type Manifest } from "./plan-types.ts";
-import { entry, plan, source } from "./helpers/plan-sources.ts";
+import { entry, plan, source, workspaceOf } from "./helpers/plan-sources.ts";
 
 describe("computePlan workspace refusals", () => {
   test("refuses a workspace spec on a sibling the plan cannot pack to a version npm holds", () => {
-    const inRepo = (
-      name: string,
-      stable: string | null,
-      subjects: string[],
-      fields: Partial<Manifest> = {},
-    ) => ({
-      ...source(name, stable, subjects, fields),
-      slug: "AntelopeJS/dms-saas",
-      directory: `packages/${name}`,
-    });
+    const inRepo = workspaceOf("dms-saas");
     const unreleased = inRepo("fresh", null, []);
     const excluded = inRepo("left", "0.2.0", ["fix: y"]);
     const refused = inRepo("broken", "0.1.0", ["fix: z"], {
@@ -58,16 +48,7 @@ describe("computePlan workspace refusals", () => {
   });
 
   test("refuses a runtime spec on a workspace sibling that is not workspace:, and names workspace:^", () => {
-    const inRepo = (
-      name: string,
-      stable: string,
-      subjects: string[],
-      fields: Partial<Manifest> = {},
-    ) => ({
-      ...source(name, stable, subjects, fields),
-      slug: "AntelopeJS/dms-media",
-      directory: `packages/${name}`,
-    });
+    const inRepo = workspaceOf("dms-media");
     const sibling = inRepo("interface-dms-media", "0.4.0", [
       "feat!: rename the folders",
     ]);

@@ -13,8 +13,13 @@ import { join } from "node:path";
 import { after } from "node:test";
 import { compileFunction } from "node:vm";
 import { readText } from "./helpers/read.ts";
-import { isJsonObject, isString, readJson } from "./json.ts";
-import type { Json, JsonObject } from "./json.ts";
+import {
+  isObject,
+  isText,
+  parseJson,
+  type Json,
+  type JsonObject,
+} from "../ci-metrics/json.ts";
 
 export const workflowText = (file: string): string =>
   readText(new URL(`../../.github/workflows/${file}`, import.meta.url));
@@ -125,15 +130,7 @@ export function evaluate(expression: string, scope: Scope): Evaluated {
       String(values[Number(index)]),
     );
   const names = {
-    matrix: scope.matrix,
-    steps: scope.steps,
-    inputs: scope.inputs,
-    github: scope.github,
-    vars: scope.vars,
-    needs: scope.needs,
-    secrets: scope.secrets,
-    env: scope.env,
-    runner: scope.runner,
+    ...scope,
     contains,
     fromJSON: JSON.parse,
     toJSON: JSON.stringify,
@@ -143,13 +140,20 @@ export function evaluate(expression: string, scope: Scope): Evaluated {
     `return (${source});`,
     Object.keys(names),
   )(...Object.values(names));
-  return value === undefined ? undefined : readJson(JSON.stringify(value));
+  return value === undefined ? undefined : parseJson(JSON.stringify(value));
+}
+
+/** A JSON object parsed from text; fails on any other JSON value. */
+export function parseObject(text: string): JsonObject {
+  const value = parseJson(text);
+  assert.ok(isObject(value), "not a JSON object");
+  return value;
 }
 
 export function evaluateStrings(expression: string, scope: Scope): string[] {
   const value = evaluate(expression, scope);
   assert.ok(Array.isArray(value), `${expression} is not a list`);
-  return value.filter(isString);
+  return value.map((item) => (isText(item) ? item : JSON.stringify(item)));
 }
 
 export function evaluateRules(
@@ -159,10 +163,10 @@ export function evaluateRules(
   const value = evaluate(expression, scope);
   assert.ok(Array.isArray(value), `${expression} is not a list`);
   return value.map((rule) => {
-    assert.ok(isJsonObject(rule), `${expression} holds a non-object`);
+    assert.ok(isObject(rule), `${expression} holds a non-object`);
     return Object.fromEntries(
       Object.entries(rule).filter((entry): entry is [string, string] =>
-        isString(entry[1]),
+        isText(entry[1]),
       ),
     );
   });
@@ -171,7 +175,7 @@ export function evaluateRules(
 export function interpolate(template: string, scope: Scope): string {
   return template.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) => {
     const value = evaluate(expression, scope) ?? "";
-    return isString(value) ? value : JSON.stringify(value);
+    return isText(value) ? value : JSON.stringify(value);
   });
 }
 
@@ -181,6 +185,86 @@ export function stepOf(text: string, name: string): string {
     .find((candidate) => candidate.startsWith(`name: ${name}\n`));
   assert.notEqual(step, undefined, `no step ${name}`);
   return step ?? "";
+}
+
+export function condition(step: string, workflow = text): string {
+  const expression = /^ {8}if: (.*)$/m.exec(stepOf(workflow, step))?.[1];
+  assert.notEqual(expression, undefined, `step ${step} has no if`);
+  return expression ?? "";
+}
+
+export function attribute(
+  indent: number,
+  name: string,
+  workflow = text,
+): string {
+  return (
+    new RegExp(`^ {${indent}}${name}: (.*)$`, "m").exec(workflow)?.[1] ?? ""
+  );
+}
+
+/** Optional outputs and inputs for evaluating a `release-npm.yml` step's `if:` condition. */
+export interface RunOptions {
+  registry?: string;
+  app?: string;
+  message?: string;
+  version?: string;
+  installCore?: boolean;
+}
+
+export function runs(
+  step: string,
+  mode: string,
+  {
+    registry = "public",
+    app = "",
+    message = "",
+    version = "1.0.0",
+    installCore = false,
+  }: RunOptions = {},
+): boolean {
+  return (
+    evaluate(condition(step), {
+      steps: {
+        mode: { outputs: { mode } },
+        version: { outputs: { version } },
+        credentials: { outputs: { app } },
+        ranges: { outputs: { message } },
+      },
+      inputs: {
+        registry,
+        "install-core": installCore,
+        "rehearsal-commands": "pnpm run checks",
+      },
+    }) === true
+  );
+}
+
+export function outputsOf(outputs: string): Record<string, string> {
+  return Object.fromEntries(
+    outputs
+      .split("\n")
+      .filter(Boolean)
+      .map((entry) => {
+        const [key = "", value = ""] = entry.split(/=(.*)/s);
+        return [key, value];
+      }),
+  );
+}
+
+/** Writes executable shell stubs under a directory of `root` and returns that directory. */
+export function stubs(
+  name: string,
+  scripts: Record<string, string | string[]>,
+): string {
+  const bin = join(root, name);
+  mkdirSync(bin, { recursive: true });
+  for (const [command, script] of Object.entries(scripts)) {
+    const path = join(bin, command);
+    writeFileSync(path, isText(script) ? script : `${script.join("\n")}\n`);
+    chmodSync(path, 0o755);
+  }
+  return bin;
 }
 
 export function packageDirectory(name: string, manifest: JsonObject): string {
@@ -193,18 +277,10 @@ export function packageDirectory(name: string, manifest: JsonObject): string {
   return directory;
 }
 
-export const fakeNpm = join(root, "bin");
-mkdirSync(fakeNpm);
-writeFileSync(join(fakeNpm, "pnpm"), '#!/bin/sh\necho "pnpm $*"\n');
-writeFileSync(
-  join(fakeNpm, "gh"),
-  '#!/bin/sh\nif [ -n "$FAKE_GH_DOWN" ]; then echo "gh: down" >&2; exit 1; fi\necho "$FAKE_PULLS"\n',
-);
-chmodSync(join(fakeNpm, "gh"), 0o755);
-chmodSync(join(fakeNpm, "pnpm"), 0o755);
-writeFileSync(
-  join(fakeNpm, "npm"),
-  [
+export const fakeNpm = stubs("bin", {
+  pnpm: '#!/bin/sh\necho "pnpm $*"\n',
+  gh: '#!/bin/sh\nif [ -n "$FAKE_GH_DOWN" ]; then echo "gh: down" >&2; exit 1; fi\necho "$FAKE_PULLS"\n',
+  npm: [
     "#!/bin/sh",
     'if [ "$3" = repository.url ]; then',
     '  if [ -n "$FAKE_REPOSITORY" ]; then echo "$FAKE_REPOSITORY"; exit 0; fi',
@@ -217,10 +293,8 @@ writeFileSync(
     'if [ "$2" = "@antelopejs/x@next" ] && [ "$3" = gitHead ]; then echo "$FAKE_NEXT_HEAD"; exit 0; fi',
     'if [ "$3" = gitHead ]; then echo "$FAKE_STABLE_HEAD"; exit 0; fi',
     'if [ "$2" = "@antelopejs/x@$FAKE_PUBLISHED" ]; then echo "$FAKE_PUBLISHED"; fi',
-    "",
-  ].join("\n"),
-);
-chmodSync(join(fakeNpm, "npm"), 0o755);
+  ],
+});
 
 export const hermeticGit = {
   GIT_CONFIG_GLOBAL: "/dev/null",

@@ -4,9 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { parseObject } from "./json.ts";
-import type { JsonObject } from "./json.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
 import {
+  parseObject,
   afterBump,
   commitFiles,
   fakeNpm,
@@ -17,6 +17,22 @@ import {
   runStep,
   text,
 } from "./workflows-helpers.ts";
+
+function writeNotes(
+  cwd: string,
+  version: string,
+  env: Record<string, string> = {},
+) {
+  return runStep(text, "Write release notes", cwd, {
+    ...hermeticGit,
+    PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+    FAKE_PULLS: "[]",
+    GITHUB_REPOSITORY: "AntelopeJS/x",
+    DEFAULT_BRANCH: "main",
+    RELEASE_VERSION: version,
+    ...env,
+  });
+}
 
 describe("release-npm.yml release notes, the changelog section", () => {
   test("Write release notes puts the cycle's section on top of the changelog and points release-it at it", () => {
@@ -32,14 +48,7 @@ describe("release-npm.yml release notes, the changelog section", () => {
       const fix = commitFiles(directory, "fix: close the feed", {
         "feed.js": "x\n",
       });
-      const result = runStep(text, "Write release notes", directory, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
-        FAKE_PULLS: "[]",
-        GITHUB_REPOSITORY: "AntelopeJS/x",
-        DEFAULT_BRANCH: "main",
-        RELEASE_VERSION: "0.5.0",
-        ...hermeticGit,
-      });
+      const result = writeNotes(directory, "0.5.0");
       assert.equal(result.status, 0, result.stderr);
       const read = (path: string): string => readText(join(directory, path));
       const config: unknown = JSON.parse(
@@ -143,14 +152,7 @@ describe("release-npm.yml release notes, the previous tag", () => {
     const fix = commitFiles(directory, "fix: close the feed", {
       "feed.js": "x\n",
     });
-    const result = runStep(text, "Write release notes", directory, {
-      PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
-      FAKE_PULLS: "[]",
-      GITHUB_REPOSITORY: "AntelopeJS/x",
-      DEFAULT_BRANCH: "main",
-      RELEASE_VERSION: "1.24.2",
-      ...hermeticGit,
-    });
+    const result = writeNotes(directory, "1.24.2");
     assert.equal(result.status, 0, result.stderr);
     const notes = readText(join(root, "release-notes.md")).split("\n\n");
     assert.equal(
@@ -174,18 +176,14 @@ describe("release-npm.yml release notes, the tasks of a cycle", () => {
   test("Write release notes lists one line per task of the cycle from the promotion's head, with breaking changes and contributors", () => {
     const { repo, guard, close, pulls } = cycleRepository();
     const env = {
-      PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
       FAKE_PULLS: JSON.stringify(pulls),
       GITHUB_REPOSITORY: "AntelopeJS/interface-database",
-      DEFAULT_BRANCH: "main",
-      RELEASE_VERSION: "0.5.0",
       DEPENDENCY_RANGES: JSON.stringify({
         "@antelopejs/mongodb": ">=1.8.7 <1.9.0",
         "@antelopejs/core": ">=1.24.0 <1.25.0",
       }),
-      ...hermeticGit,
     };
-    const result = runStep(text, "Write release notes", repo, env);
+    const result = writeNotes(repo, "0.5.0", env);
     assert.deepEqual([result.status, result.stderr], [0, ""]);
     const pull = (number: number): string =>
       `[#${number}](https://github.com/AntelopeJS/interface-database/pull/${number})`;
@@ -234,7 +232,7 @@ describe("release-npm.yml release notes, the tasks of a cycle", () => {
         "- Carol",
       ].join("\n"),
     );
-    const down = runStep(text, "Write release notes", repo, {
+    const down = writeNotes(repo, "0.5.0", {
       ...env,
       FAKE_GH_DOWN: "1",
     });
@@ -255,15 +253,9 @@ describe("release-npm.yml release notes, tooling cycles", () => {
       { "tsconfig.json": "{}\n" },
     );
     const fix = commitFiles(repo, "fix: close the feed", { "index.js": "\n" });
-    const env = {
-      PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
-      FAKE_PULLS: "[]",
+    const result = writeNotes(repo, "0.4.3", {
       GITHUB_REPOSITORY: "AntelopeJS/interface-database",
-      DEFAULT_BRANCH: "main",
-      RELEASE_VERSION: "0.4.3",
-      ...hermeticGit,
-    };
-    const result = runStep(text, "Write release notes", repo, env);
+    });
     assert.equal(result.status, 0, result.stderr);
     const link = (sha: string): string =>
       `[${sha.slice(0, 7)}](https://github.com/AntelopeJS/interface-database/commit/${sha})`;
@@ -348,15 +340,10 @@ describe("release-npm.yml release notes, reverted commits", () => {
       { number: 530, mergeCommit: { oid: dropped }, headRefOid: task },
       { number: 524, mergeCommit: { oid: promotion }, headRefOid: kept },
     ];
-    const env = {
-      PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+    const result = writeNotes(repo, "1.24.3", {
       FAKE_PULLS: JSON.stringify(pulls),
       GITHUB_REPOSITORY: "AntelopeJS/antelopejs",
-      DEFAULT_BRANCH: "main",
-      RELEASE_VERSION: "1.24.3",
-      ...hermeticGit,
-    };
-    const result = runStep(text, "Write release notes", repo, env);
+    });
     assert.equal(result.status, 0, result.stderr);
     const notes = [
       "[compare changes](https://github.com/AntelopeJS/antelopejs/compare/v1.24.2...v1.24.3)",
@@ -384,16 +371,7 @@ describe("release-npm.yml release notes, npm links", () => {
         "package.json": "{}\n",
         ".release-it.json": JSON.stringify(releaseIt),
       });
-      const env = {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
-        FAKE_PULLS: "[]",
-        GITHUB_REPOSITORY: "AntelopeJS/x",
-        DEFAULT_BRANCH: "main",
-        RELEASE_VERSION: "0.4.3",
-        RESUME: resume,
-        ...hermeticGit,
-      };
-      const result = runStep(text, "Write release notes", directory, env);
+      const result = writeNotes(directory, "0.4.3", { RESUME: resume });
       assert.equal(result.status, 0, result.stderr);
       return parseObject(readText(join(root, "release-it.json")));
     };

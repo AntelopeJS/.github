@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { parseObject } from "./json.ts";
-import type { JsonObject } from "./json.ts";
+import type { JsonObject } from "../ci-metrics/json.ts";
 import {
   afterBump,
+  attribute,
   commitFiles,
   evaluate,
   git,
@@ -14,8 +13,10 @@ import {
   interpolate,
   packageDirectory,
   packagePath,
+  parseObject,
   root,
   runStep,
+  stubs,
   text,
 } from "./workflows-helpers.ts";
 import type { Evaluated } from "./workflows-helpers.ts";
@@ -80,13 +81,9 @@ describe("release-npm.yml rehearsal notes and release-it", () => {
   });
 
   test("Publish stable release runs release-it without a required branch, since a pull request checks out a detached head, and sets no git credentials, and keeps every other flag", () => {
-    const bin = join(root, "rehearsal-pnpm");
-    mkdirSync(bin);
-    writeFileSync(
-      join(bin, "pnpm"),
-      '#!/bin/sh\necho "$@"\ngit config --local --get-all http.https://github.com/.extraheader || echo no credentials\n',
-    );
-    chmodSync(join(bin, "pnpm"), 0o755);
+    const bin = stubs("rehearsal-pnpm", {
+      pnpm: '#!/bin/sh\necho "$@"\ngit config --local --get-all http.https://github.com/.extraheader || echo no credentials\n',
+    });
     const publish = (mode: string, token: string) =>
       runStep(text, "Publish stable release", packagePath, {
         PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -117,15 +114,6 @@ describe("release-npm.yml rehearsal notes and release-it", () => {
 
 describe("release-npm.yml rehearsal concurrency", () => {
   test("a rehearsal of a pull request never shares the concurrency group of its preview, and the job runs for it without the preview label", () => {
-    const attribute = (indent: number, name: string): string => {
-      const prefix = `${" ".repeat(indent)}${name}: `;
-      return (
-        text
-          .split("\n")
-          .find((line) => line.startsWith(prefix))
-          ?.slice(prefix.length) ?? ""
-      );
-    };
     const group = (rehearsal?: boolean): string =>
       interpolate(attribute(6, "group"), {
         github: {

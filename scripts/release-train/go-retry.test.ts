@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { isObject, parseJson } from "../ci-metrics/json.ts";
 import {
   dispatches,
   dms,
@@ -141,6 +142,37 @@ describe("go runs gh cannot read", () => {
         "Check that run before you run go again.",
         "",
       ].join("\n"),
+    );
+  });
+
+  test("retries malformed gh run view JSON and falls back to the constructed run URL when gh omits url", () => {
+    const { system, output } = fakeSystem();
+    let views = 0;
+    const custom: typeof system = {
+      ...system,
+      run: (command, args) => {
+        if (command === "gh" && args[0] === "run" && args[1] === "view") {
+          views += 1;
+          if (views === 1)
+            return { status: 0, stdout: "{not json", stderr: "" };
+          const result = system.run(command, args);
+          const parsed = parseJson(result.stdout);
+          assert.ok(isObject(parsed));
+          return {
+            ...result,
+            stdout: JSON.stringify({
+              status: parsed.status,
+              conclusion: parsed.conclusion,
+            }),
+          };
+        }
+        return system.run(command, args);
+      },
+    };
+    assert.equal(main(["go", interfaceDatabase], custom), 0);
+    assert.match(
+      output(),
+      /\npublished @antelopejs\/interface-database 0\.5\.0  https:\/\/github\.com\/AntelopeJS\/interface-database\/actions\/runs\/100\n/,
     );
   });
 });

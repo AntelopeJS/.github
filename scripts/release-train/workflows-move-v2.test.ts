@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
@@ -7,19 +7,18 @@ import {
   commitFiles,
   git,
   hermeticGit,
+  outputsOf,
   root,
   runStep,
+  stubs,
   workflowText,
 } from "./workflows-helpers.ts";
 import type { StepResult } from "./workflows-helpers.ts";
 
 const move = workflowText("move-v2.yml");
 
-const bin = join(root, "move-v2-bin");
-mkdirSync(bin);
-writeFileSync(
-  join(bin, "gh"),
-  [
+const bin = stubs("move-v2-bin", {
+  gh: [
     "#!/bin/sh",
     'echo "$*" >> "$GH_LOG"',
     "while [ $# -gt 0 ]; do",
@@ -27,10 +26,8 @@ writeFileSync(
     "  shift",
     "done",
     "exit 1",
-    "",
-  ].join("\n"),
-);
-chmodSync(join(bin, "gh"), 0o755);
+  ],
+});
 
 const checkRuns = (...runs: [string, string][]): string =>
   JSON.stringify({
@@ -76,12 +73,6 @@ function fixture(v2: "first" | "third" = "first"): Fixture {
 const v2Of = (repo: Fixture): string =>
   git(repo.bare, "rev-parse", "refs/tags/v2^{commit}");
 
-const output = (result: StepResult, key: string): string =>
-  result.outputs
-    .split("\n")
-    .find((line) => line.startsWith(`${key}=`))
-    ?.slice(key.length + 1) ?? "";
-
 /** The two steps of one job run: Pick always, Move v2 only when Pick chose a target. */
 interface Run {
   pick: StepResult;
@@ -101,12 +92,12 @@ function run(repo: Fixture, env: Record<string, string>): Run {
     ...common,
     ...env,
   });
-  const target = output(pick, "target");
+  const { target = "", current = "" } = outputsOf(pick.outputs);
   if (pick.status !== 0 || target === "") return { pick, moved: undefined };
   const moved = runStep(move, "Move v2", repo.runner, {
     ...common,
     TARGET: target,
-    CURRENT: output(pick, "current"),
+    CURRENT: current,
     GITHUB_TOKEN: "dummy",
   });
   return { pick, moved };

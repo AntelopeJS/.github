@@ -6,9 +6,11 @@ import {
   git,
   manifest,
   mongodb,
+  planOf,
   pulls,
   repository,
   short,
+  squashMerge,
   tip,
 } from "./fixtures.ts";
 import { main } from "./train.ts";
@@ -29,13 +31,8 @@ describe("plan nested packages and refs", () => {
         "packages/inner/index.ts": "export {};\n",
       });
     });
-    const { system, output } = fakeSystem();
     assert.equal(
-      main(["plan", workspace, `${workspace}:packages/inner`], system),
-      0,
-    );
-    assert.equal(
-      output(),
+      planOf(workspace, `${workspace}:packages/inner`),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -51,11 +48,7 @@ describe("plan nested packages and refs", () => {
     for (const action of ["plan", "go"]) {
       const { system, calls, output, errors } = fakeSystem();
       assert.equal(main([action, "--ref", "next", mongodb], system), 1, action);
-      assert.equal(
-        errors(),
-        `The release train reads only the default branch, so ${action} takes no --ref.\n`,
-        action,
-      );
+      assert.match(errors(), /Unknown option '--ref'/, action);
       assert.equal(output(), "", action);
       assert.deepEqual(calls, [], action);
     }
@@ -74,7 +67,6 @@ describe("plan the tasks of a cycle", () => {
         path,
         "feat(query): hand over rows in batches (#11)",
         { "src/batch.ts": "export {};\n" },
-        "Alice",
       );
       git(path, "checkout", "--quiet", "main");
       const earlierSquash = commit(
@@ -82,20 +74,14 @@ describe("plan the tasks of a cycle", () => {
         "feat(query): hand over rows in batches (#12)",
         { "src/batch.ts": "export {};\n" },
       );
-      commit(
-        path,
-        "chore(release): v0.3.1",
-        { "package.json": manifest("promoted", "0.3.1") },
-        "github-actions[bot]",
-      );
+      commit(path, "chore(release): v0.3.1", {
+        "package.json": manifest("promoted", "0.3.1"),
+      });
       git(path, "tag", "v0.3.1");
       git(path, "checkout", "--quiet", "query");
-      commit(
-        path,
-        "fix(cursor): close the cursor on error (#13)",
-        { "src/cursor.ts": "export {};\n" },
-        "Bob",
-      );
+      commit(path, "fix(cursor): close the cursor on error (#13)", {
+        "src/cursor.ts": "export {};\n",
+      });
       git(
         path,
         "merge",
@@ -105,27 +91,20 @@ describe("plan the tasks of a cycle", () => {
         "Merge main into query",
         "main",
       );
-      commit(
+      commit(path, "chore: tidy the scripts (#14)", {
+        "src/scripts.ts": "export {};\n",
+      });
+      const head = commit(path, "feat(api)!: rename read to fetch (#15)", {
+        "src/api.ts": "export {};\n",
+      });
+      const squash = squashMerge(
         path,
-        "chore: tidy the scripts (#14)",
-        { "src/scripts.ts": "export {};\n" },
-        "Bob",
+        "query",
+        "fix: tidy the query api (#16)",
       );
-      const head = commit(
-        path,
-        "feat(api)!: rename read to fetch (#15)",
-        { "src/api.ts": "export {};\n" },
-        "Alice",
-      );
-      git(path, "checkout", "--quiet", "main");
-      git(path, "merge", "--quiet", "--squash", "query");
-      const squash = commit(path, "fix: tidy the query api (#16)", {});
-      const hotfix = commit(
-        path,
-        "fix(io): retry the reads (#17)",
-        { "src/io.ts": "export {};\n" },
-        "Carol",
-      );
+      const hotfix = commit(path, "fix(io): retry the reads (#17)", {
+        "src/io.ts": "export {};\n",
+      });
       pulls["AntelopeJS/promoted"] = [
         {
           number: 12,
@@ -140,10 +119,8 @@ describe("plan the tasks of a cycle", () => {
         },
       ];
     });
-    const planned = fakeSystem();
-    assert.equal(main(["plan", promoted], planned.system), 0);
     assert.equal(
-      planned.output(),
+      planOf(promoted),
       [
         "Release plan from main, 1 package: 1 to release",
         "",
@@ -154,7 +131,7 @@ describe("plan the tasks of a cycle", () => {
         "",
       ].join("\n"),
     );
-    const offline = fakeSystem({}, { down: true });
+    const offline = fakeSystem({}, { pullsDown: true });
     assert.equal(main(["plan", promoted], offline.system), 1);
     assert.equal(
       offline.errors(),
@@ -190,20 +167,22 @@ describe("plan merge commits", () => {
         { number: 4, mergeCommit: { oid: tip(path) }, headRefOid: head },
       ];
     });
-    const { system, output } = fakeSystem();
-    assert.equal(main(["plan", path], system), 0);
     assert.match(
-      output(),
+      planOf(path),
       /^1\. @antelopejs\/main-merged 1\.0\.0 -> 1\.0\.1 \(patch\) /m,
     );
   });
 });
 
 describe("plan sibling manifests", () => {
-  test("a sibling whose package.json at the stable tag is no JSON or holds no semver version blocks no plan", () => {
+  test("a sibling whose package.json at the stable tag is no JSON or holds no valid semver version blocks no plan", () => {
     for (const [name, broken] of [
       ["unparsed", "{ not json\n"],
       ["unversioned", manifest("unversioned-sibling", "0.10")],
+      [
+        "versionless",
+        { name: "@antelopejs/versionless-sibling", private: true },
+      ],
     ] as const) {
       const workspace = repository(`workspace-${name}-sibling`, (path) => {
         commit(path, "feat: first", {
@@ -224,13 +203,12 @@ describe("plan sibling manifests", () => {
           "packages/b/index.ts": "export {};\n",
         });
       });
-      const { system, output, errors } = fakeSystem();
-      assert.equal(main(["plan", workspace], system), 0, errors());
+      const output = planOf(workspace);
       assert.ok(
-        output().includes(
+        output.includes(
           `1. @antelopejs/${name}-dependent 0.12.1 -> 0.12.2 (patch)`,
         ),
-        output(),
+        output,
       );
     }
   });
@@ -266,37 +244,22 @@ describe("plan sibling manifests", () => {
     assert.match(errors(), /fatal: could not fetch/);
   });
 
-  test("a sibling whose package.json at the stable tag names no version blocks no plan", () => {
-    const workspace = repository("workspace-unversioned", (path) => {
+  test("a package added after its stable tag still plans cleanly when the tag lacks its package.json", () => {
+    const workspace = repository("workspace-absent-at-tag", (path) => {
       commit(path, "feat: first", {
-        "package.json": { name: "workspace-unversioned", private: true },
-        "packages/a/package.json": {
-          name: "@antelopejs/unversioned-a",
-          private: true,
+        "package.json": { name: "workspace-absent-at-tag", private: true },
+      });
+      git(path, "tag", "late-v0.1.0");
+      commit(path, "feat(late): add package", {
+        "packages/late/package.json": manifest("late", "0.1.0"),
+        "packages/late/.release-it.json": {
+          git: { tagName: "late-v${version}" },
         },
-        "packages/a/.release-it.json": { git: { tagName: "a-v${version}" } },
-        "packages/b/package.json": manifest("unversioned-b", "0.12.1"),
-        "packages/b/.release-it.json": { git: { tagName: "b-v${version}" } },
       });
-      git(path, "tag", "b-v0.12.1");
-      commit(path, "feat(a): first release", {
-        "packages/a/package.json": manifest("unversioned-a", "0.1.0"),
-      });
-      git(path, "tag", "a-v0.1.0");
-      commit(path, "fix(b): patch", { "packages/b/index.ts": "export {};\n" });
     });
-    const { system, output, errors } = fakeSystem();
-    assert.equal(main(["plan", workspace], system), 0, errors());
-    assert.equal(
-      output(),
-      [
-        "Release plan from main, 1 package: 1 to release",
-        "",
-        `1. @antelopejs/unversioned-b 0.12.1 -> 0.12.2 (patch)  AntelopeJS/workspace-unversioned:packages/b@${short(tip(workspace))}`,
-        "     fix(b): patch",
-        "Unchanged: @antelopejs/unversioned-a",
-        "",
-      ].join("\n"),
+    assert.match(
+      planOf(workspace),
+      /1\. @antelopejs\/late 0\.1\.0 -> 0\.1\.1 \(patch\)/,
     );
   });
 });

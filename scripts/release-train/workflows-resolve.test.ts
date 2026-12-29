@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { resolveVersion } from "./helpers/release-npm.ts";
 import {
   checkout,
   commitFiles,
-  fakeNpm,
   firstCommit,
   git,
   head,
@@ -21,13 +21,9 @@ import {
 describe("release-npm.yml resolve release version, previews", () => {
   test("Resolve release version derives the preview from npm latest and skips what needs no publish", () => {
     const version = (env: Record<string, string>) =>
-      runStep(text, "Resolve release version", packagePath, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      resolveVersion(packagePath, {
         MODE: "preview",
         GITHUB_SHA: head,
-        FAKE_NEXT_HEAD: "",
-        FAKE_LATEST: "",
-        FAKE_PUBLISHED: "",
         ...env,
       });
     assert.equal(
@@ -58,14 +54,10 @@ describe("release-npm.yml resolve release version, previews", () => {
   test("Resolve release version derives a pull request preview from the head commit, and skips one npm already holds", () => {
     const mergeCommit = "f".repeat(40);
     const version = (env: Record<string, string>) =>
-      runStep(text, "Resolve release version", packagePath, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      resolveVersion(packagePath, {
         MODE: "pull-request",
         PULL_REQUEST: "12",
         GITHUB_SHA: mergeCommit,
-        FAKE_NEXT_HEAD: "",
-        FAKE_LATEST: "",
-        FAKE_PUBLISHED: "",
         ...env,
       });
     const suffix = `pr.12.3.g${head.slice(0, 7)}`;
@@ -119,13 +111,11 @@ describe("release-npm.yml resolve release version, stable versions", () => {
     });
     const resolve = (previous: string, sha: string) => {
       git(repository, "checkout", "--quiet", "--detach", sha);
-      return runStep(text, "Resolve release version", directory, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      return resolveVersion(directory, {
         MODE: "preview",
         GITHUB_SHA: sha,
         FAKE_NEXT_HEAD: previous,
         FAKE_LATEST: "0.4.3",
-        FAKE_PUBLISHED: "",
       });
     };
     const skipped = resolve(preview, release);
@@ -152,8 +142,7 @@ describe("release-npm.yml resolve release version, stable versions", () => {
 
   test("Resolve release version refuses a stable version that changes the major or does not move forward", () => {
     const stable = (release: string, latest: string, publishedFrom = "") =>
-      runStep(text, "Resolve release version", packagePath, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      resolveVersion(packagePath, {
         MODE: "stable",
         RELEASE_VERSION: release,
         FAKE_LATEST: latest,
@@ -172,8 +161,7 @@ describe("release-npm.yml resolve release version, stable versions", () => {
 describe("release-npm.yml", () => {
   test("Resolve release version resumes a stable version npm holds without its tag, and refuses one it cannot finish", () => {
     const stable = (publishedFrom: string) =>
-      runStep(text, "Resolve release version", packagePath, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      resolveVersion(packagePath, {
         MODE: "stable",
         RELEASE_VERSION: "0.4.2",
         FAKE_LATEST: "0.4.2",
@@ -221,13 +209,11 @@ describe("release-npm.yml", () => {
       "pnpm-lock.yaml": "inner: 0.1.0\n",
     });
     const decide = (from: string, to: string) =>
-      runStep(text, "Resolve release version", previews, {
-        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
+      resolveVersion(previews, {
         MODE: "preview",
         GITHUB_SHA: to,
         FAKE_NEXT_HEAD: from,
         FAKE_LATEST: "0.5.0",
-        FAKE_PUBLISHED: "",
       }).outputs;
     const nested = commitFiles(previews, "chore(release): inner v0.2.0", {
       "inner/CHANGELOG.md": "## v0.2.0\n",

@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   commitFiles,
   evaluateRules,
+  outputsOf,
   repository,
   root,
   runStep,
@@ -14,7 +15,6 @@ import {
   declaredTestShards,
   inputsOf,
   listed,
-  outputsOf,
   runs,
 } from "./workflows-ci-node-legs.ts";
 import type { Picked } from "./workflows-ci-node-legs.ts";

@@ -1,23 +1,45 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { JsonObject } from "../../ci-metrics/json.ts";
 import { readText } from "./read.ts";
-import { hermeticGit, root, runStep } from "../workflows-helpers.ts";
+import {
+  hermeticGit,
+  parseObject,
+  root,
+  runStep,
+  stubs,
+} from "../workflows-helpers.ts";
 import type { StepResult } from "../workflows-helpers.ts";
 import { recordingNpm } from "../workflows-release-it.ts";
 
-export const sleeper = join(root, "sleeper");
-mkdirSync(sleeper);
-writeFileSync(
-  join(sleeper, "sleep"),
-  `#!/bin/sh\necho "$@" >> "$FAKE_SLEEPS"\nif [ "$(wc -l < "$FAKE_SLEEPS")" -eq "\${FAKE_PUBLISHED_AFTER:-0}" ]; then printf '%s\\n' "$FAKE_PUBLISHED" >> "$FAKE_VIEWS"; fi\n`,
-);
-chmodSync(join(sleeper, "sleep"), 0o755);
+export const sleeper = stubs("sleeper", {
+  sleep:
+    '#!/bin/sh\necho "$@" >> "$FAKE_SLEEPS"\nif [ "$(wc -l < "$FAKE_SLEEPS")" -eq "${FAKE_PUBLISHED_AFTER:-0}" ]; then printf \'%s\\n\' "$FAKE_PUBLISHED" >> "$FAKE_VIEWS"; fi\n',
+});
 
 export interface Publication {
-  manifest: unknown;
+  manifest: JsonObject;
   args: string[];
+}
+
+export function publicationOf(log: string): Publication {
+  const [, ...args] = readText(log).trimEnd().split("\n");
+  const tarball = args.find((arg) => arg.endsWith(".tgz"));
+  assert.ok(
+    tarball !== undefined,
+    `expected a tarball publish, got ${args.join(" ")}`,
+  );
+  const manifest = spawnSync(
+    "tar",
+    ["-xOzf", tarball, "package/package.json"],
+    { encoding: "utf8" },
+  ).stdout;
+  return {
+    manifest: parseObject(manifest),
+    args: args.filter((arg) => arg !== tarball),
+  };
 }
 
 let previews = 0;
@@ -44,19 +66,5 @@ export function publishPreview(
   });
   const result = { ...ran, sleeps: readText(sleeps) };
   if (!existsSync(log)) return { ...result, publication: null };
-  const [directory = "", ...args] = readText(log).trimEnd().split("\n");
-  const tarball = args.find((arg) => arg.endsWith(".tgz"));
-  const manifest =
-    tarball === undefined
-      ? readText(join(directory, "package.json"))
-      : spawnSync("tar", ["-xOzf", tarball, "package/package.json"], {
-          encoding: "utf8",
-        }).stdout;
-  return {
-    ...result,
-    publication: {
-      manifest: JSON.parse(manifest),
-      args: args.filter((arg) => arg !== tarball),
-    },
-  };
+  return { ...result, publication: publicationOf(log) };
 }

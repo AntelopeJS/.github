@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
-import { ciNode, jobText, outputsOf } from "./workflows-ci-node-legs.ts";
+import { gateFails } from "./helpers/ci-node-gate.ts";
+import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
 import {
   evaluate,
   evaluateStrings,
+  fakeNpm,
+  outputsOf,
   root,
   runStep,
-  stepOf,
 } from "./workflows-helpers.ts";
 
 const ifOf = (job: string): string =>
@@ -153,13 +155,9 @@ describe("ci-node.yml e2e shards and suite", () => {
   });
 
   test("the suite runs the e2e-script with --grep @smoke, or with its shard and a blob report added to the reporters of its config, whose weighted shards need them", () => {
-    const bin = join(root, "e2e-bin");
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, "pnpm"), '#!/bin/sh\necho "pnpm $*"\n');
-    chmodSync(join(bin, "pnpm"), 0o755);
     const run = (suite: string, shard: string): string => {
       const result = runStep(ciNode, "Run the e2e suite", root, {
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PATH: `${fakeNpm}:${process.env.PATH ?? ""}`,
         SUITE: suite,
         E2E_SCRIPT: "e2e",
         SHARD: shard,
@@ -177,40 +175,18 @@ describe("ci-node.yml e2e shards and suite", () => {
 
 describe("ci-node.yml e2e checks and report", () => {
   test("checks fails when the E2E suite pick or an E2E job the suite runs did not succeed, and passes a green run of every test whose report was skipped", () => {
-    const fail =
-      /^ {8}if: (.*)$/m.exec(
-        stepOf(ciNode, "Fail when a job failed, was cancelled or did not run"),
-      )?.[1] ?? "";
     const fails = (
       suite: string,
       results: { pick?: string; e2e: string; report: string },
-    ): boolean => {
-      const all = {
-        eligibility: "skipped",
-        shards: "skipped",
-        node: "success",
-        stress: "skipped",
-        formal: "skipped",
-        "e2e-suite": results.pick ?? "success",
-        e2e: results.e2e,
-        "e2e-report": results.report,
-      };
-      const needs = Object.fromEntries(
-        Object.entries(all).map(([job, result]) => [
-          job,
-          {
-            result,
-            outputs: job === "e2e-suite" ? { suite } : { tier: "queue" },
-          },
-        ]),
-      );
-      return (
-        evaluate(
-          fail.replaceAll("needs.*.result", JSON.stringify(Object.values(all))),
-          { needs },
-        ) === true
-      );
-    };
+    ): boolean =>
+      gateFails({
+        results: {
+          "e2e-suite": results.pick ?? "success",
+          e2e: results.e2e,
+          "e2e-report": results.report,
+        },
+        e2eSuite: suite,
+      });
     assert.equal(
       fails("", { pick: "skipped", e2e: "skipped", report: "skipped" }),
       false,

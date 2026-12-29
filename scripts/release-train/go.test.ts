@@ -123,8 +123,8 @@ describe("go failed runs npm shows late", () => {
     let polls = 0;
     const late: typeof system = {
       ...system,
-      run: (command, args, options) => {
-        if (command !== "npm") return system.run(command, args, options);
+      run: (command, args) => {
+        if (command !== "npm") return system.run(command, args);
         polls += 1;
         return polls < 4
           ? { status: 1, stdout: "", stderr: "npm error code E404" }
