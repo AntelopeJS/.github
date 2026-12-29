@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import type { Json } from "../../ci-metrics/json.ts";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 
 export const scratch = mkdtempSync(join(tmpdir(), "renovate-sweep-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -65,15 +65,10 @@ export function sweep(answer: string, live = false): Sweep {
   };
 }
 
-export const page = (...nodes: Json[]): string =>
-  JSON.stringify({
-    data: {
-      search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes },
-    },
-  });
+export const page = (...nodes: Json[]): string => answer(nodes);
 
-/** A search page of `nodes` that also carries GraphQL `errors`. */
-export const answer = (nodes: Json[], errors: Json[]): string =>
+/** A search page of `nodes` that may also carry GraphQL `errors`. */
+export const answer = (nodes: Json[], errors?: Json[]): string =>
   JSON.stringify({
     data: {
       search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes },

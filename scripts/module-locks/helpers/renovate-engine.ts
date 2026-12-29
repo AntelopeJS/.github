@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 
 export const modules = process.env.RENOVATE_MODULES ?? "";
 assert.ok(
@@ -125,14 +125,19 @@ export const config: Config = massageConfig(
   mergeChildConfig(getConfig(), (await resolveConfigPresets(preset)).config),
 );
 
-export async function lookup(
-  upgrade: Upgrade & { datasource: string },
-): Promise<string | undefined> {
-  const result = await applyPackageRules(
+export function applied(
+  upgrade: Upgrade & { datasource?: string },
+): Promise<Config> {
+  return applyPackageRules(
     { ...config, ...upgrade, packageName: upgrade.depName },
     "pre-lookup",
   );
-  return result.packageName;
+}
+
+export async function lookup(
+  upgrade: Upgrade & { datasource: string },
+): Promise<string | undefined> {
+  return (await applied(upgrade)).packageName;
 }
 
 export async function rules(upgrade: Upgrade): Promise<{
@@ -141,10 +146,7 @@ export async function rules(upgrade: Upgrade): Promise<{
   automerge: boolean;
   minimumReleaseAge?: string;
 }> {
-  const result = await applyPackageRules(
-    { ...config, ...upgrade, packageName: upgrade.depName },
-    "pre-lookup",
-  );
+  const result = await applied(upgrade);
   return {
     enabled: result.enabled !== false,
     groupName: result.groupName ?? undefined,
@@ -161,10 +163,7 @@ export const testStack = {
   packageFile: "packages/dms-mailing/src/test/antelope-modules.ts",
 };
 export async function branch(upgrade: Upgrade): Promise<string | undefined> {
-  const result = await applyPackageRules(
-    { ...config, ...upgrade, packageName: upgrade.depName },
-    "pre-lookup",
-  );
+  const result = await applied(upgrade);
   generateBranchName(result);
   return result.branchName;
 }

@@ -1,15 +1,57 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
-import { root, runStep } from "./helpers/workflow.ts";
-import { BASE, BRANCH, refresh } from "./helpers/module-locks.ts";
+import { readText } from "../release-train/helpers/read.ts";
+import { root, runStep, write } from "./helpers/workflow.ts";
 import {
   AMENDED,
-  OPEN,
-  QUEUED,
-  deletes,
-  merges,
-  publish,
-} from "./helpers/module-locks-publish.ts";
+  BASE,
+  BRANCH,
+  PUBLISH,
+  refresh,
+} from "./helpers/module-locks.ts";
+
+const QUEUED = {
+  mergeQueue: { id: "MQ_1" },
+  pullRequest: { autoMergeRequest: null, isInMergeQueue: false },
+};
+const OPEN = JSON.stringify([{ number: 5, isCrossRepository: false }]);
+
+function publish(env: {
+  repository?: string;
+  base?: string;
+  state?: string;
+  open?: string;
+  repo?: object;
+  refs?: string;
+  tip?: string;
+}): string[] {
+  const temp = mkdtempSync(join(root, "publish-"));
+  write(join(temp, "module-locks"), { "body.md": "body\n" });
+  const log = join(temp, "gh.log");
+  const step = runStep(refresh, PUBLISH, root, {
+    RUNNER_TEMP: temp,
+    GH_LOG: log,
+    GITHUB_REPOSITORY: env.repository ?? "AntelopeJS/api",
+    BASE: env.base ?? "main",
+    BRANCH,
+    TITLE: "build(deps): update the AntelopeJS module locks",
+    RUN_URL: "https://example.com/run",
+    STATE: env.state ?? "changed",
+    GH_OPEN: env.open ?? "[]",
+    GH_GRAPHQL: JSON.stringify({ data: { repository: env.repo ?? QUEUED } }),
+    GH_REFS: env.refs ?? "[]",
+    GH_TIP: env.tip ?? "",
+  });
+  assert.equal(step.status, 0, step.stderr);
+  return existsSync(log) ? readText(log).trimEnd().split("\n") : [];
+}
+
+const merges = (calls: string[]): string[] =>
+  calls.filter((call) => call.startsWith("gh pr merge"));
+const deletes = (calls: string[]): string[] =>
+  calls.filter((call) => call.startsWith("gh api -X DELETE"));
 
 describe("module-locks-refresh.yml opens the pull request and turns on its auto-merge", () => {
   test("turns on squash auto-merge on a new pull request when the default branch has a merge queue", () => {

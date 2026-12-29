@@ -1,7 +1,8 @@
 import { fakes, monday, pickStep, sunday } from "./ci-node-eligibility.ts";
 import { gateFails } from "./ci-node-gate.ts";
 import assert from "node:assert/strict";
-import { evaluate, outputsOf, root, runStep } from "../workflows-helpers.ts";
+import { keyValues as outputsOf } from "../../ci-tier/helpers/workflow.ts";
+import { evaluate, root, runStep } from "../workflows-helpers.ts";
 import type { Evaluated } from "../workflows-helpers.ts";
 import { ciNode, jobText } from "../workflows-ci-node-legs.ts";
 

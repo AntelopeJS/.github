@@ -38,17 +38,8 @@ const BOT_COMMITTERS: ReadonlySet<string> = new Set([
   "noreply@github.com",
 ]);
 
-/** What Renovate writes in the body once someone else pushed to its branch. */
-const FOREIGN_COMMIT_NOTES = [
-  "does not recognize the last commit author",
-  "custom changes will be lost",
-];
-
 /** The sweep asks Renovate to rebase a pull request at most this often: Renovate builds a new head for each rebase. */
 const REBASE_INTERVAL = 24 * 60 * 60 * 1000;
-
-/** The sweep never queues a head again once the merge queue removed it this many times. */
-const REMOVAL_LIMIT = 1;
 
 /** The label the sweep keeps on a pull request whose head the merge queue removed, until a new commit lands on it. */
 export const EJECTED_LABEL = "merge-queue-ejected";
@@ -96,11 +87,11 @@ export interface RenovatePull {
   /** Renovate's body says its config automerges the update. */
   automerge: boolean;
   disarm: Disarm;
-  /** How many of the last removals by the merge queue came after the current head was committed. */
-  headRemovals: number;
+  /** Whether the merge queue removed the pull request after the current head was committed. */
+  headRemoved: boolean;
   /** It carries `EJECTED_LABEL`. */
   labelled: boolean;
-  /** Every commit is Renovate's or the Renovate sync's, and Renovate noted no one else's commit: a rebase loses nobody's change. */
+  /** Every commit is Renovate's or the Renovate sync's: a rebase loses nobody's change. */
   botOnly: boolean;
   /** Renovate's rebase checkbox: unticked, ticked and not yet handled, or absent from the body. */
   rebaseBox: "unticked" | "ticked" | "absent";
@@ -171,24 +162,24 @@ function disarmOf(timeline: Json | undefined): Disarm {
 }
 
 /**
- * How many of the last removals by the merge queue came after the head committed at `committedAt`, or `REMOVAL_LIMIT`
- * when that time is unknown, so an unknown head is never re-armed. A person who dequeued it removed nothing here.
+ * Whether the merge queue removed the pull request after the head committed at `committedAt`, or `true` when that
+ * time is unknown so an unknown head is never re-armed. A person who dequeued it removed nothing here.
  */
-function removalsSince(
+function removedSince(
   removals: Json | undefined,
   committedAt: string | null,
-): number {
+): boolean {
   if (committedAt === null || !isObject(removals) || !isList(removals.nodes))
-    return REMOVAL_LIMIT;
+    return true;
   const built = Date.parse(committedAt);
-  return removals.nodes.filter(
+  return removals.nodes.some(
     (node) =>
       isObject(node) &&
       isText(node.createdAt) &&
       Date.parse(node.createdAt) > built &&
       isObject(node.actor) &&
       node.actor.login === QUEUE_ACTOR,
-  ).length;
+  );
 }
 
 function hasLabel(labels: Json | undefined, name: string): boolean {
@@ -278,18 +269,16 @@ export function parsePull(raw: Json): RenovatePull | null {
     conflicting: raw.mergeable === "CONFLICTING",
     automerge: body.includes(AUTOMERGE_NOTE),
     disarm: disarmOf(raw.timelineItems),
-    headRemovals: removalsSince(raw.removals, head.committedAt),
+    headRemoved: removedSince(raw.removals, head.committedAt),
     labelled: hasLabel(raw.labels, EJECTED_LABEL),
-    botOnly:
-      onlyBots(raw.authors) &&
-      !FOREIGN_COMMIT_NOTES.some((note) => body.includes(note)),
+    botOnly: onlyBots(raw.authors),
     rebaseBox: rebaseBoxOf(body),
   };
 }
 
 /** The queue removed the current head: it stays out of the queue, and carries `EJECTED_LABEL`, until a new commit lands. */
 export function isEjected(pull: RenovatePull): boolean {
-  return pull.headRemovals >= REMOVAL_LIMIT && !isHeld(pull.repo, pull.baseRef);
+  return pull.headRemoved && !isHeld(pull.repo, pull.baseRef);
 }
 
 /** The move for a green pull request without conflict whose head the queue never removed: queue it. */
@@ -306,14 +295,9 @@ function greenMove(pull: RenovatePull): Move {
  * commits of its base; the sweep calls it only for a red, conflicting or ejected pull request of bot commits, not a
  * major, whose rebase checkbox is unticked and whose head is a day old.
  *
- * A green pull request gets auto-merge back when the queue removed it, when closing it turned auto-merge off, or,
- * when Renovate's body says it automerges, when nothing ever armed it, as long as the queue never removed its head.
- * A head the queue removed is never queued again: Renovate's automerge check queued dms#1374's head 24 times. A red
- * one, or a green one that conflicts with its base or whose head the queue removed, gets Renovate's rebase checkbox
- * ticked once its base moved since its head was built, so Renovate rebuilds it on the newer base, lockfile included,
- * and its checks run again. On the same base the tick rebuilt the same tree, so the queue took and removed
- * AntelopeJS/api#203 each hour. The rebase builds a new head, so the next request waits a day. A major gets no
- * rebase: its checks stay red until someone migrates it, so a rebase only spends a CI run.
+ * A green pull request without conflict whose head was never removed from the queue is re-armed when disarmed by the
+ * queue, by closing, or never armed with Renovate automerge enabled. A red, conflicting or ejected non-major pull
+ * request is rebased once a day old and behind its base.
  */
 export function moveOf(
   pull: RenovatePull,

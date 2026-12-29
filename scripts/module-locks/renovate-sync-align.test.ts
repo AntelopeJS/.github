@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import { ALIGN, renovateSync } from "./helpers/renovate-sync.ts";
 import { SYNC_PATH } from "./helpers/sync.ts";
 import {

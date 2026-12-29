@@ -10,7 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
-import { readText } from "./read.ts";
+import { keyValues, step } from "../../ci-tier/helpers/workflow.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 
 /** The text of a file of this repository. */
 export const repoFile = (path: string): string =>
@@ -58,24 +59,10 @@ jq -r "$2" <<< "$response"
 );
 chmodSync(join(stubs, "gh"), 0o755);
 
-const indent = (line: string): number => line.length - line.trimStart().length;
-
-function runBlock(text: string, step: string): string {
-  const lines = text.split("\n");
-  const start = lines.findIndex((line) => line.trim() === `- name: ${step}`);
-  assert.notEqual(start, -1, `no step ${step}`);
-  const run = lines.findIndex(
-    (line, index) => index > start && line.trim() === "run: |",
-  );
-  assert.notEqual(run, -1, `step ${step} has no run block`);
-  const own = indent(lines[run]);
-  const end = lines.findIndex(
-    (line, index) => index > run && line.trim() !== "" && indent(line) <= own,
-  );
-  return lines
-    .slice(run + 1, end === -1 ? undefined : end)
-    .map((line) => line.slice(own + 2))
-    .join("\n");
+function runBlock(text: string, name: string): string {
+  const { run } = step(text.split("\n"), name);
+  assert.notEqual(run, "", `step ${name} has no run block`);
+  return run;
 }
 
 export interface StepResult {
@@ -123,15 +110,7 @@ export function runStep(
       },
     },
   );
-  const outputs = Object.fromEntries(
-    readText(output)
-      .split("\n")
-      .filter((line) => line.includes("="))
-      .map((line) => [
-        line.slice(0, line.indexOf("=")),
-        line.slice(line.indexOf("=") + 1),
-      ]),
-  );
+  const outputs = keyValues(readText(output));
   return {
     status: result.status ?? 1,
     stdout: result.stdout,
@@ -156,6 +135,17 @@ export function write(dir: string, files: Record<string, string>): void {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
   }
+}
+
+export function stagedPatch(dir: string, change: () => void): string {
+  change();
+  git(dir, "add", "-A");
+  const patch = spawnSync("git", ["diff", "--cached", "--binary"], {
+    cwd: dir,
+    encoding: "utf8",
+  }).stdout;
+  git(dir, "reset", "-q", "--hard");
+  return patch;
 }
 
 let repos = 0;

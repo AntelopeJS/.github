@@ -87,11 +87,6 @@ describe("renovate-sweep rebase requests and what they would drop", () => {
       ),
       "none",
     );
-    const noted = `${BODY}\n🔕 Renovate will not automatically rebase this PR, because it does not recognize the last commit author.\n`;
-    assert.equal(
-      moveOf(pull({ rollup: "FAILURE", body: noted }), behind, NOW),
-      "none",
-    );
     assert.equal(
       moveOf(
         pull({

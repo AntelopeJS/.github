@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import { repository, root, runStep, runs, git } from "./helpers/workflow.ts";
 import { SYNC_PATH, syncRepository } from "./helpers/sync.ts";
 import {

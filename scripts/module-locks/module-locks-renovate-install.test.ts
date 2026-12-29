@@ -11,7 +11,7 @@ import {
   parseJson,
   type JsonObject,
 } from "../ci-metrics/json.ts";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import {
   git,
   nextRun,

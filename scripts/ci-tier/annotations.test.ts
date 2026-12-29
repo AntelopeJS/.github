@@ -12,7 +12,7 @@ import {
   runStep,
   succeeded,
 } from "./helpers/harness.ts";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import {
   type Context,
   evaluate,
@@ -89,8 +89,6 @@ function annotateLogs({ tests, extra }: Logs): Annotated {
     summary: run.summary.split("\n").filter((line) => line !== ""),
   };
 }
-
-const annotateLog = (log: string): Annotated => annotateLogs({ tests: log });
 
 const warning = (message: string): string =>
   `::warning title=Flaky test::AntelopeJS/example: ${message} passed only on its merge-queue retry.`;
@@ -363,9 +361,9 @@ describe("the flaky test annotations of the extra commands and of both logs", ()
   });
 
   test("the message of an annotation escapes percent signs, and the summary keeps them", () => {
-    const { warnings, summary } = annotateLog(
-      " FAIL  test/escape.test.js > 100% sure, %0A stays text\n",
-    );
+    const { warnings, summary } = annotateLogs({
+      tests: " FAIL  test/escape.test.js > 100% sure, %0A stays text\n",
+    });
     assert.deepEqual(warnings, [
       "::warning title=Flaky test::AntelopeJS/example: test/escape.test.js > 100%25 sure, %250A stays text passed only on its merge-queue retry.",
     ]);

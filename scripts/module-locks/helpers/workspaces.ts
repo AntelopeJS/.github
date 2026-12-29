@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 import { root, stubs } from "./workflow.ts";
 
 /** What the fake pnpm writes to a nested workspace's lockfile when it locks that workspace from its own folder. */

@@ -20,12 +20,8 @@ export function keyed(lines: string[], key: string): string[] {
 
 /** The value of `key: value` at the outermost indent of `lines`. */
 export function field(lines: string[], key: string): string | undefined {
-  const own = Math.min(
-    ...lines.filter((line) => line.trim() !== "").map(indent),
-  );
-  const line = lines.find(
-    (candidate) =>
-      indent(candidate) === own && candidate.trim().startsWith(`${key}: `),
+  const line = ownLines(lines).find((candidate) =>
+    candidate.trim().startsWith(`${key}: `),
   );
   return line?.trim().slice(key.length + 2);
 }
@@ -153,3 +149,15 @@ export function stepOutputs({ id }: Step, outputs: Context): Context {
   assert.ok(id, "the step has no id");
   return scope(`steps.${id}.outputs`, outputs);
 }
+
+/** The `key=value` lines of a `GITHUB_OUTPUT` or `GITHUB_ENV` file. */
+export const keyValues = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    text
+      .split("\n")
+      .filter((line) => line.includes("="))
+      .map((line) => [
+        line.slice(0, line.indexOf("=")),
+        line.slice(line.indexOf("=") + 1),
+      ]),
+  );

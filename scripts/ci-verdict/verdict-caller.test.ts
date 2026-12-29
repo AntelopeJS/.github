@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { jobsOf } from "./verdict.ts";
-import {
-  ciVerdict,
-  defaults,
-  legacy,
-  results,
-  runScript,
-  stepRun,
-  verdict,
-  verdictRun,
-} from "./helpers/verdict.ts";
+import { ciVerdict, defaults, verdict } from "./helpers/verdict.ts";
 
 describe("the verdict of a caller", () => {
   test("runs under !cancelled(), so a failed needed job of the caller cannot skip it into a passing required check", () => {
@@ -24,6 +15,7 @@ describe("the verdict of a caller", () => {
       status: 0,
       stdout: "",
     });
+    assert.deepEqual(verdict({ ci: "skipped" }), { status: 0, stdout: "" });
   });
 
   test("fails naming each job that failed or was cancelled", () => {
@@ -35,25 +27,6 @@ describe("the verdict of a caller", () => {
       status: 1,
       stdout: "renovate-sync: cancelled\n",
     });
-  });
-
-  test("gives the result of the inline verdict job it replaces, for every combination of results of two jobs", () => {
-    const legacyRun = stepRun(
-      legacy,
-      "verdict",
-      "Fail when a job failed or was cancelled",
-    );
-    const states = ["success", "failure", "cancelled", "skipped"];
-    for (const ci of states) {
-      for (const sync of states) {
-        const needs = results({ ci, "renovate-sync": sync });
-        assert.deepEqual(
-          runScript(verdictRun, needs, defaults()),
-          runScript(legacyRun, needs),
-          `ci ${ci}, renovate-sync ${sync}`,
-        );
-      }
-    }
   });
 
   test("requires nothing and is no draft when a caller passes neither input", () => {

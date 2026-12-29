@@ -3,8 +3,7 @@ import { test } from "node:test";
 import { checkDependencyRanges } from "@antelopejs/tooling-configs/guardrails/dependency-ranges";
 import {
   type Upgrade,
-  applyPackageRules,
-  config,
+  applied,
   getRangeStrategy,
   npm,
   rules,
@@ -152,10 +151,7 @@ const replays: Replay[] = releases.flatMap((release) =>
 
 /** What Renovate writes over `replay`'s range, `undefined` when the preset disables the update or the range stays. */
 async function written(replay: Replay): Promise<string | undefined> {
-  const result = await applyPackageRules(
-    { ...config, ...replay, packageName: replay.depName },
-    "pre-lookup",
-  );
+  const result = await applied(replay);
   if (result.enabled === false) return undefined;
   const rangeStrategy = getRangeStrategy({
     ...result,

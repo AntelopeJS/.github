@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { write } from "../ci-gates/helpers/git.ts";
 import type { Json } from "../ci-metrics/json.ts";
 import {
   artifactName,
@@ -33,13 +34,6 @@ function sh(command: string, args: readonly string[], cwd: string): void {
   );
 }
 
-function writeFiles(directory: string, files: Record<string, string>): void {
-  for (const [file, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
-    fs.writeFileSync(path.join(directory, file), text);
-  }
-}
-
 const commit = (directory: string, ...args: string[]) =>
   sh(
     "git",
@@ -58,7 +52,7 @@ const commit = (directory: string, ...args: string[]) =>
 /** A repository of the Fixture organization, one commit holding the files. */
 function repository(name: string, files: Record<string, string>): void {
   const directory = path.join(repositories, "Fixture", `${name}.git`);
-  writeFiles(directory, files);
+  write(directory, files);
   sh("git", ["init", "--quiet", "--initial-branch=main"], directory);
   sh("git", ["add", "."], directory);
   commit(directory, "-m", "init");
@@ -78,7 +72,7 @@ const INTERFACE_MANIFEST = JSON.stringify({
 /** The interface directory and its tarball, packed from an `index.js` of `source`. */
 function packInterface(name: string, source: string) {
   const directory = path.join(root, name);
-  writeFiles(directory, {
+  write(directory, {
     "package.json": INTERFACE_MANIFEST,
     "index.js": source,
   });
@@ -269,7 +263,7 @@ test("check reports a consumer already red on its default branch and passes, wha
 /** A checkout whose last commit touches `file`, as `actions/checkout` leaves a pull request with fetch-depth 2. */
 function checkoutTouching(name: string, file: string): string {
   const directory = path.join(root, name);
-  writeFiles(directory, {
+  write(directory, {
     "src/index.ts": "export {};\n",
     "README.md": "# interface\n",
   });
@@ -325,7 +319,7 @@ function packsTheSame(
   const directory = path.join(root, `package-${name}`);
   sh("git", ["init", "--quiet", "--initial-branch=main", directory], root);
   for (const files of [base, change]) {
-    writeFiles(directory, files);
+    write(directory, files);
     if (files["package.json"] !== undefined)
       sh("pnpm", ["install", "--lockfile-only"], directory);
     sh("git", ["add", "."], directory);

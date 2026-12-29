@@ -1,14 +1,4 @@
 {
-  "compilerOptions": {
-    "strict": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "target": "es2024",
-    "types": ["node"]
-  },
+  "extends": "../tsconfig.base.json",
   "include": ["*.ts", "helpers/*.ts", "renovate-preset/*.ts"]
 }

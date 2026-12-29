@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
-import { readText } from "./read.ts";
+import { git } from "../../ci-gates/helpers/git.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 import {
   type Context,
   type Step,
@@ -12,6 +13,7 @@ import {
   field,
   interpolate,
   interpolateAll,
+  keyValues,
   keyed,
   keys,
   mapping,
@@ -19,6 +21,8 @@ import {
   step,
   stepOutputs,
 } from "./workflow.ts";
+
+export { git };
 
 const repoFile = (path: string): string =>
   readText(new URL(`../../../${path}`, import.meta.url));
@@ -33,17 +37,6 @@ export const nodeJob = block(ciNode, ciNode.indexOf("  node:"));
 /** The scratch directory of this test file, removed once its tests end. */
 export const root = mkdtempSync(join(tmpdir(), "ci-tier-"));
 after(() => rmSync(root, { recursive: true, force: true }));
-
-const keyValues = (path: string): Record<string, string> =>
-  Object.fromEntries(
-    readText(path)
-      .split("\n")
-      .filter((line) => line !== "")
-      .map((line) => [
-        line.slice(0, line.indexOf("=")),
-        line.slice(line.indexOf("=") + 1),
-      ]),
-  );
 
 /** What a step run left behind. */
 export interface Run {
@@ -90,8 +83,8 @@ export function runStep(
     status: result.status,
     stdout: result.stdout,
     stderr: result.stderr,
-    outputs: keyValues(files.GITHUB_OUTPUT),
-    env: keyValues(files.GITHUB_ENV),
+    outputs: keyValues(readText(files.GITHUB_OUTPUT)),
+    env: keyValues(readText(files.GITHUB_ENV)),
     summary: readText(files.GITHUB_STEP_SUMMARY),
   };
 }
@@ -213,26 +206,7 @@ export function leg(
   };
 }
 
-/** The trimmed output of `git args` in `cwd`, once it exited 0. */
-export function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync(
-    "git",
-    [
-      "-c",
-      "user.name=ci",
-      "-c",
-      "user.email=ci@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { cwd, encoding: "utf8" },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-}
-
-function write(cwd: string, files: string[], content: string): void {
+export function write(cwd: string, files: string[], content: string): void {
   for (const file of files) {
     mkdirSync(dirname(join(cwd, file)), { recursive: true });
     writeFileSync(join(cwd, file), content);
@@ -303,8 +277,6 @@ export const event = (
     ref_name: ref,
     repository: "AntelopeJS/example",
     token: "token",
-    server_url: "https://github.com",
-    run_id: "42",
     "event.repository.default_branch": "main",
     ...fields,
   });

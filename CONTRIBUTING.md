@@ -97,54 +97,9 @@ the [release workflows](#reusable-release-workflows). Call Node CI on the trigge
 in its own job so that only that job, and only on Renovate pull requests, holds
 a write token. It pushes no change to a workflow file: when a
 `@antelopejs/tooling-configs` bump moves `ci.yml` or `release.yml`, a person
-[lands the sync output](https://github.com/AntelopeJS/.github/blob/main/README.md#renovate-sync):
-
-```yaml
-name: ci
-
-on:
-  push:
-    branches:
-      - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  merge_group:
-  schedule:
-    - cron: "17 3 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  ci:
-    permissions:
-      contents: read
-    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
-    with:
-      renovate-sync: false
-  renovate-sync:
-    if: >-
-      github.event_name == 'pull_request'
-      && startsWith(github.head_ref, 'renovate/')
-      && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: write
-      actions: write
-      statuses: write
-    uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2
-    secrets:
-      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-  verdict:
-    needs: [ci, renovate-sync]
-    if: ${{ !cancelled() }}
-    permissions: {}
-    uses: AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2
-    with:
-      needs: ${{ toJSON(needs) }}
-      required: '["ci"]'
-```
+[lands the sync output](https://github.com/AntelopeJS/.github/blob/main/README.md#renovate-sync).
+See [the verdict of a caller](https://github.com/AntelopeJS/.github/blob/main/README.md#the-verdict-of-a-caller)
+for the full caller workflow.
 
 Libraries (published npm packages) pass `node-versions` listing every major
 Node.js version their `package.json` `engines.node` range allows. For example,
@@ -216,20 +171,10 @@ Repositories call the reusable workflows of this repository,
 `release-npm-private.yml`, from their own `release.yml`. See the
 [caller workflow](https://github.com/AntelopeJS/.github/blob/main/README.md#caller-workflow).
 
-Repositories call the shared workflows at the `v2` tag. `move-v2.yml` moves it
-to each merge on `main` that changes `.github/workflows/**`,
-`.github/actions/**`, `scripts/ci-gates/**`, `scripts/interface-consumers/**` or
-`scripts/ci-metrics/json.ts`,
-once the `checks` check run of that commit succeeded. A merge through the queue
-has that run, so a change reaches every caller as soon as it merges.
-
-To roll `v2` back, dispatch the workflow with a commit of `main`:
-`gh workflow run move-v2.yml --repo AntelopeJS/.github -f commit=<sha>`. The
-rollback holds until the next merge on those paths moves `v2` again, so revert
-the bad change on `main` too. See [Moving v2](https://github.com/AntelopeJS/.github/blob/main/README.md#moving-v2).
-
-`v1` stays frozen for the repositories that
-have not synced yet, and is deleted once the rollout is done.
+Repositories call the shared workflows at the `v2` tag, which `move-v2.yml`
+advances automatically on `main`. See
+[Moving v2](https://github.com/AntelopeJS/.github/blob/main/README.md#moving-v2)
+for the watched paths and rollback command.
 
 ### Working on `main`
 
@@ -266,9 +211,3 @@ breaking change gives a minor release, never a major one. So does a change that
 raises an `@antelopejs` floor, moves a runtime dependency to a new major or
 raises `engines.node`, whatever its commit type, and the plan lists why under
 the package.
-
-### Stable fixes during a cycle
-
-1. Open the fix against `main`. The merge queue squashes it onto `main` once
-   the checks pass on the queued result, and it ships with the next release
-   train like any other change.

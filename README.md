@@ -547,37 +547,11 @@ stable release.
 
 ### What a caller declares
 
-`antelopejs-sync` of the first `@antelopejs/tooling-configs` release after
-0.9.2 writes this caller. Every caller forwards the two app secrets.
-
-- **File.** `.github/workflows/release.yml`. npm trusted publishing names this
-  file, and the release train dispatches it.
-- **Triggers.** `pull_request` with the types `labeled`, `synchronize` and
-  `reopened` for a [pull request preview](#pull-request-previews) of each pull
-  request that carries the `preview` label, and `workflow_dispatch` for
-  previews and stable releases. A `push` trigger left from an older caller
-  publishes nothing.
-- **Dispatch inputs.** `release-version`, `release-commit` and
-  `dependency-ranges` (default `"{}"`), all optional strings that the release
-  train sets, and the optional boolean `preview` (default `false`) that a
-  maintainer sets to publish a preview. A repository whose package is not at
-  its root adds `package-directory`. A repository with several packages has one job per
-  package, and a dispatch runs only the job whose `package-directory` it names.
-  The release train sends nothing else.
-- **Permissions.** `contents: write`, and `id-token: write` when a package is
-  public. The release jobs ask only `contents: read`, because they write with
-  the release app token.
-- **Optional inputs.** Every other input of the shared workflows has a default
-  that fits this caller. A caller may set `install-core`.
-- **Secrets.** `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, plus
-  `NPM_ANTELOPE_TOKEN` for the private workflow, each passed by name. A stable
-  or repin run mints its token from the two app secrets.
-- **Call.** `release-npm-public.yml@v2` or `release-npm-private.yml@v2`, with
-  each dispatch input passed through under the same name, `preview` as
-  `${{ inputs.preview == true }}` so that a pull request run passes `false`.
-  `release-npm.yml@v2` takes the same call with `registry: public` or `registry: private`.
-- **Repository setting.** The `npm-publish` environment allows the default
-  branch, and `work/*` for previews of work branches.
+`antelopejs-sync` writes `.github/workflows/release.yml` and forwards the two
+app secrets. Passing `preview: ${{ inputs.preview == true }}` makes a pull
+request run pass `false`, and in a repository with several packages a dispatch
+runs only the job whose `package-directory` it names. The `npm-publish`
+environment allows the default branch and `work/*`.
 
 ### Caller workflow
 
@@ -730,8 +704,7 @@ the nightly run and a manual run of `main`. It never starts from an older
 store, so a saved store holds one lockfile's packages and stays that size. The
 push's leg only looks the key up, so a push that leaves the lockfile alone
 downloads nothing. `Stress` and `formal` keep `setup-node`'s own cache. The key,
-`node-cache-<os>-<arch>-pnpm-<lockfile hash>`, is the one `setup-node` used, so
-the stores saved before this rule still serve.
+`node-cache-<os>-<arch>-pnpm-<lockfile hash>`, is the same one `setup-node` uses.
 
 In the `queue` tier only, which is the `merge_group` event, a failed
 `pnpm run test` runs once more, and so do failed `extra-commands`. When the
@@ -863,8 +836,8 @@ because a reusable workflow rejects a secret it does not declare, so a caller
 that passes it keeps working. No caller of the organization does.
 
 The `gate` job, named `checks`, is the one reporting job of the run, the check
-`ci / checks` that every ruleset requires and the result the merge queue waits
-for. It needs every other job, runs with `if: ${{ !cancelled() }}` whatever
+`ci / checks` (when the caller job id is `ci`) that every ruleset requires and
+the result the merge queue waits for. It needs every other job, runs with `if: ${{ !cancelled() }}` whatever
 they ended with, and fails, naming them, when any job failed or was cancelled,
 when `node` did not succeed, in a `nightly` tier that runs `Stress` when
 `Stress` did not succeed, and when the e2e suite runs and an `E2E` job did not
@@ -1212,8 +1185,6 @@ jobs:
       github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
-      actions: write
-      statuses: write
     uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2
     secrets:
       RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
@@ -1291,65 +1262,13 @@ grants: its `GITHUB_TOKEN` only checks out the head and downloads Node.js. The
 `push` job inherits the grants of the calling job, and uses its `GITHUB_TOKEN`
 only to check out the head. The caller's `actions: write` and
 `statuses: write` grants are unused; `antelopejs-sync` writes `contents: write`
-alone. Call it from
-its own job, next to `ci-node.yml` with `renovate-sync: false`, so that only
-that job holds write grants, and only on Renovate pull requests. That job
-forwards `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, as it does for
-`module-locks-renovate.yml`:
-
-```yaml
-name: ci
-
-on:
-  push:
-    branches:
-      - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  merge_group:
-  schedule:
-    - cron: "17 3 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  ci:
-    permissions:
-      contents: read
-    uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
-    with:
-      renovate-sync: false
-  renovate-sync:
-    if: >-
-      github.event_name == 'pull_request'
-      && startsWith(github.head_ref, 'renovate/')
-      && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: write
-      actions: write
-      statuses: write
-    uses: AntelopeJS/.github/.github/workflows/ci-renovate-sync.yml@v2
-    secrets:
-      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-  verdict:
-    needs: [ci, renovate-sync]
-    if: ${{ !cancelled() }}
-    permissions: {}
-    uses: AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2
-    with:
-      needs: ${{ toJSON(needs) }}
-      required: '["ci"]'
-```
+alone. Call it from its own job, next to `ci-node.yml` with `renovate-sync: false`,
+forwarding `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, as in
+[the verdict of a caller](#the-verdict-of-a-caller).
 
 The [verdict](#the-verdict-of-a-caller) needs both jobs, so the merge queue waits for the two. A sync failure then shows on `renovate-sync / Renovate sync` rather than on
 `ci / checks`. The bump stays gated: `pnpm run checks` runs `sync:check`, so a
 head whose sync output was not applied fails `ci / checks`.
-
-The status check context of `ci-node.yml`'s reporting job is `ci / checks`
-when the caller job id is `ci`.
 
 ## Interface consumers
 
@@ -1687,19 +1606,14 @@ pull requests into `develop`, whose merge queue merges them:
 - a red one, or a green one that conflicts with its base or whose head the queue
   removed, gets Renovate's rebase checkbox ticked once its head lacks commits of its base. Renovate
   rebuilds it on the current base, `pnpm-lock.yaml` included, and its checks
-  run again against it. On 2026-12-15 Renovate opened two pull requests in
-  `AntelopeJS/interface-stripe` in one run; #76 merged ahead of #75 in the
-  queue, and git merged #75's `pnpm-lock.yaml` onto it with a duplicated key,
-  so the queue removed #75 and only a rebuilt lockfile could merge it. The
-  sweep asks only while the base moved: on the same base the tick rebuilt the
-  same tree, so the queue took and removed `AntelopeJS/api#203` each hour.
+  run again against it, which fixes a lockfile a concurrent queue merge broke.
+  The sweep asks only once the base moved, so it never rebuilds the same tree.
   Each rebase builds a new head, so the sweep asks only once the head is a day
   old, and never while a request is waiting for Renovate. A
   major gets none, since its checks stay red until someone migrates it. When
   one of its commits is not Renovate's or the Renovate sync's, or someone else
-  amended one, or Renovate noted
-  someone else's commit, the sweep leaves it alone, since the rebase would
-  drop that commit.
+  amended one, the sweep leaves it alone, since the rebase would drop that
+  commit.
 
 The preset keeps `rebaseWhen: 'conflicted'`: `behind-base-branch` would rebase
 every open Renovate pull request on every merge, green ones included, and

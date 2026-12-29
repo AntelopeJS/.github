@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { repoFile, repository, runStep, write } from "./helpers/workflow.ts";
+import { refresh } from "./helpers/module-locks.ts";
+import { repository, runStep, write } from "./helpers/workflow.ts";
 import { nestedWorkspace, workspacePnpm } from "./helpers/workspaces.ts";
-
-const refresh = repoFile(".github/workflows/module-locks-refresh.yml");
 
 const MOVE =
   "Move each locked @antelopejs package to the newest release its range accepts, then dedupe so lockfile:singletons holds, in the root and in each nested workspace with its own lockfile";

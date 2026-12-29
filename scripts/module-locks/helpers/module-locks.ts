@@ -1,6 +1,6 @@
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 import { repoFile, root, runStep, runs, write } from "./workflow.ts";
 
 export const refresh = repoFile(".github/workflows/module-locks-refresh.yml");
@@ -56,6 +56,16 @@ export function installAjs(dir: string, script: string): string {
   chmodSync(join(dir, "node_modules/.bin/ajs"), 0o755);
   return log;
 }
+
+/** The last commit of a branch, as the commits endpoint answers it, once a person amended the bot's commit. */
+export const AMENDED = JSON.stringify({
+  commit: {
+    author: {
+      email: "41898282+github-actions[bot]@users.noreply.github.com",
+    },
+    committer: { email: "person@example.com" },
+  },
+});
 
 export function refreshRun(dir: string, projects: string) {
   const update = runStep(refresh, UPDATE, dir, { PROJECTS: projects });

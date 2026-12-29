@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { keyValues as outputsOf } from "../../ci-tier/helpers/workflow.ts";
 import {
   commitFiles,
   fakeNpm,
   git,
   hermeticGit,
-  outputsOf,
   root,
   runStep,
   text,

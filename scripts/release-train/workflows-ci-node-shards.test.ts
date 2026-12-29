@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { keyValues as outputsOf } from "../ci-tier/helpers/workflow.ts";
 import {
   commitFiles,
   evaluateRules,
-  outputsOf,
   repository,
   root,
   runStep,

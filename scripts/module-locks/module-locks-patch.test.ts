@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -15,6 +14,7 @@ import {
   root,
   runStep,
   git,
+  stagedPatch,
   write,
   type StepResult,
 } from "./helpers/workflow.ts";
@@ -27,16 +27,6 @@ function refreshPatchChecks(): void {
     writeFileSync(join(temp, "module-locks", "refresh.patch"), patch);
     return runStep(refresh, CHECK, dir, { RUNNER_TEMP: temp });
   };
-  const staged = (dir: string, change: () => void): string => {
-    change();
-    git(dir, "add", "-A");
-    const patch = spawnSync("git", ["diff", "--cached", "--binary"], {
-      cwd: dir,
-      encoding: "utf8",
-    }).stdout;
-    git(dir, "reset", "-q", "--hard");
-    return patch;
-  };
   const base = (): string =>
     repository({
       ...lock("antelope-lock", "@antelopejs/api@1.0.0"),
@@ -46,7 +36,7 @@ function refreshPatchChecks(): void {
 
   test("passes a refresh that moves locks, ranges and other files, and leaves the checkout alone", () => {
     const dir = base();
-    const patch = staged(dir, () => {
+    const patch = stagedPatch(dir, () => {
       rmSync(join(dir, "antelope-lock"), { recursive: true });
       write(dir, {
         ...lock("antelope-lock", "@antelopejs/api@1.1.0"),
@@ -98,7 +88,7 @@ function refreshPatchChecks(): void {
       const dir = base();
       const check = checkPatch(
         dir,
-        staged(dir, () => change(dir)),
+        stagedPatch(dir, () => change(dir)),
       );
       assert.notEqual(check.status, 0);
       assert.match(check.stdout, message);

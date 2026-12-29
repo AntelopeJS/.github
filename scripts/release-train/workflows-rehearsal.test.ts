@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { keyValues as outputsOf } from "../ci-tier/helpers/workflow.ts";
 import { readText } from "./helpers/read.ts";
 import {
   condition,
   evaluate,
   git,
-  outputsOf,
   packageDirectory,
   packagePath,
   root,

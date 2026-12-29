@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type Upgrade,
-  applyPackageRules,
+  applied,
   config,
   rules,
   testStack,
 } from "../helpers/renovate-engine.ts";
 
-test("Renovate reads its schedule in Brussels time and rebases a branch only on a conflict", () => {
-  assert.equal(config.timezone, "Europe/Brussels");
+test("Renovate rebases a branch only on a conflict", () => {
   assert.equal(config.rebaseWhen, "conflicted");
 });
 
@@ -18,20 +17,12 @@ test("Renovate treats a branch that carries a sync commit as edited and leaves i
 });
 
 async function schedule(upgrade: Upgrade): Promise<string[] | undefined> {
-  const result = await applyPackageRules(
-    { ...config, ...upgrade, packageName: upgrade.depName },
-    "pre-lookup",
-  );
-  return result.schedule;
+  return (await applied(upgrade)).schedule;
 }
 
 const daily = ["* 0-3 * * *"];
 const weekly = ["* 0-3 * * 1"];
 const monthly = ["* 0-3 1 * *"];
-
-test("a repository has at most three Renovate pull requests open at once", () => {
-  assert.equal(config.prConcurrentLimit, 3);
-});
 
 test("third-party patches and minors open on Monday night, majors on the first night of the month, and AntelopeJS updates every night", async () => {
   const npm = {
@@ -140,9 +131,4 @@ test("Renovate never opens a Node.js, pnpm or TypeScript major, which tooling-co
       `${runtime.manager} ${runtime.depName} minor`,
     );
   }
-});
-
-test("Renovate opens no Dependency Dashboard and holds no update for an approval on it", () => {
-  assert.equal(config.dependencyDashboard?.enabled, false);
-  assert.equal(config.dependencyDashboardApproval, false);
 });

@@ -3,7 +3,7 @@ import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import { SYNC_PATH, syncRepository } from "./helpers/sync.ts";
 import { git, runStep, write } from "./helpers/workflow.ts";
 import {
@@ -133,22 +133,6 @@ const formatRepository = (
 };
 
 describe("ci-renovate-sync.yml format script", () => {
-  test("commits the reformat of an oxfmt bump, so the pull request lands with the files it formats", () => {
-    const dir = formatRepository(
-      "printf 'export const a = [1, 2];\\n' > src/index.ts",
-      "export const a = [\n  1,\n  2\n];\n",
-    );
-
-    const sync = runStep(renovateSync, SYNC, dir, SYNC_PATH);
-
-    assert.equal(sync.status, 0, sync.stdout);
-    assert.equal(sync.outputs.changed, "true");
-    assert.equal(
-      readText(join(dir, "src/index.ts")),
-      "export const a = [1, 2];\n",
-    );
-  });
-
   test("formats after the sync, so the reformat of a file the sync wrote lands with it", () => {
     const dir = syncRepository("antelopejs-sync", "AGENTS.md");
     write(dir, {

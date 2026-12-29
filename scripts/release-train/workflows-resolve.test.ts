@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { write } from "../ci-gates/helpers/git.ts";
 import { resolveVersion } from "./helpers/release-npm.ts";
 import {
   checkout,
@@ -84,8 +85,7 @@ describe("release-npm.yml resolve release version, stable versions", () => {
     mkdirSync(directory, { recursive: true });
     git(repository, "init", "--quiet");
     const step = (files: Record<string, string>): string => {
-      for (const [path, content] of Object.entries(files))
-        writeFileSync(join(directory, path), content);
+      write(directory, files);
       git(repository, "add", "--all");
       git(repository, "commit", "--quiet", "-m", "x");
       return git(repository, "rev-parse", "HEAD");
@@ -263,14 +263,8 @@ describe("release-npm.yml", () => {
       },
       bare: { "packages/x/package.json": "{}\n" },
     } satisfies Record<string, Record<string, string>>;
-    for (const [name, files] of Object.entries(repositories)) {
-      for (const [file, content] of Object.entries(files)) {
-        mkdirSync(join(root, `workspace-${name}`, file, ".."), {
-          recursive: true,
-        });
-        writeFileSync(join(root, `workspace-${name}`, file), content);
-      }
-    }
+    for (const [name, files] of Object.entries(repositories))
+      write(join(root, `workspace-${name}`), files);
     const resolved = (name: string, directory: string): string => {
       const result = runStep(
         text,
