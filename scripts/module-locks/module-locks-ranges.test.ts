@@ -11,91 +11,11 @@ import {
 } from "./helpers/workspaces.ts";
 import {
   FOLLOW,
-  RAISE,
   RELOCK,
   UPDATE,
   installAjs,
   refresh,
 } from "./helpers/module-locks.ts";
-
-describe("module-locks-refresh.yml ranges", () => {
-  test("raises a range the update moved in every other package.json that declares it, as dms#1297 needed for interface-dms", () => {
-    const OLD = ">=0.4.3 <0.5.0";
-    const NEW = ">=0.4.5 <0.5.0";
-    const manifest = (
-      sections: Record<string, Record<string, string>>,
-    ): string => `${JSON.stringify({ name: "x", ...sections }, null, 2)}\n`;
-    const dir = repository({
-      "packages/dms/package.json": manifest({
-        dependencies: { "@antelopejs/interface-database": OLD, zod: "^4.5.0" },
-      }),
-      "packages/dms/playground/antelope.config.ts": "export default {};\n",
-      "packages/interface-dms/package.json": manifest({
-        peerDependencies: { "@antelopejs/interface-database": OLD },
-        devDependencies: {
-          "@antelopejs/interface-database": OLD,
-          zod: "^4.0.0",
-        },
-      }),
-      "packages/legacy/package.json": manifest({
-        dependencies: { "@antelopejs/interface-database": "^0.4.0" },
-      }),
-    });
-    installAjs(dir, `sed -i 's/${OLD}/${NEW}/' packages/dms/package.json`);
-    const pnpm = workspacePnpm();
-
-    assert.equal(
-      runStep(refresh, UPDATE, dir, { PROJECTS: "packages/dms/playground" })
-        .status,
-      0,
-    );
-    const raise = runStep(refresh, RAISE, dir, pnpm.env);
-
-    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
-    assert.equal(
-      readText(join(dir, "packages/interface-dms/package.json")),
-      manifest({
-        peerDependencies: { "@antelopejs/interface-database": NEW },
-        devDependencies: {
-          "@antelopejs/interface-database": NEW,
-          zod: "^4.0.0",
-        },
-      }),
-    );
-    assert.equal(
-      git(dir, "status", "--porcelain"),
-      "M packages/dms/package.json\n M packages/interface-dms/package.json",
-    );
-    assert.deepEqual(pnpm.calls(), [
-      ". install --lockfile-only --reporter=silent",
-    ]);
-  });
-
-  test("raises a sibling to the range the update chose, and never moves a range the update already moved", () => {
-    const manifest = (range: string): string =>
-      `${JSON.stringify({ name: "x", dependencies: { "@antelopejs/interface-core": range } }, null, 2)}\n`;
-    const dir = repository({
-      "a/package.json": manifest("1.0.0"),
-      "b/package.json": manifest("2.0.0"),
-      "c/package.json": manifest("1.0.0"),
-    });
-    installAjs(
-      dir,
-      "sed -i 's/1.0.0/2.0.0/' a/package.json\nsed -i 's/2.0.0/3.0.0/' b/package.json",
-    );
-
-    assert.equal(runStep(refresh, UPDATE, dir, { PROJECTS: "." }).status, 0);
-    const raise = runStep(refresh, RAISE, dir, workspacePnpm().env);
-
-    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
-    assert.deepEqual(
-      ["a", "b", "c"].map((folder) =>
-        readText(join(dir, folder, "package.json")),
-      ),
-      [manifest("2.0.0"), manifest("3.0.0"), manifest("2.0.0")],
-    );
-  });
-});
 
 describe("module-locks-refresh.yml test configurations", () => {
   const config = (versions: Record<string, string>): string =>
@@ -148,21 +68,6 @@ describe("module-locks-refresh.yml test configurations", () => {
 });
 
 describe("module-locks-refresh.yml nested workspaces", () => {
-  test("leaves every manifest and the lockfile alone when the update moved no range", () => {
-    const dir = repository({
-      "package.json":
-        '{"name":"app","dependencies":{"@antelopejs/interface-core":">=0.5.2 <0.6.0"}}\n',
-      "packages/a/package.json": "not json\n",
-    });
-    const pnpm = workspacePnpm();
-
-    const raise = runStep(refresh, RAISE, dir, pnpm.env);
-
-    assert.equal(raise.status, 0, raise.stdout + raise.stderr);
-    assert.equal(git(dir, "status", "--porcelain"), "");
-    assert.deepEqual(pnpm.calls(), []);
-  });
-
   test("locks again a nested workspace whose lockfile the root install rewrote, and no other, as dms-marketing#222 needed", () => {
     const dir = repository({
       ...nestedWorkspace("packages/dms-marketing", WORKSPACE_LOCK),
@@ -198,15 +103,19 @@ describe("module-locks-refresh.yml nested workspaces", () => {
       "packages/bare/package.json": '{"name":"nested"}\n',
       "packages/bare/pnpm-workspace.yaml": "packages:\n  - .\n",
       ...nestedWorkspace("packages/a[1]"),
+      "packages/a[1]/sub/package.json": '{"name":"sub"}\n',
+      ...nestedWorkspace("packages/!odd dir"),
     });
     write(dir, {
       "packages/bare/package.json": '{"name":"nested","version":"1"}\n',
-      "packages/a[1]/package.json": '{"name":"nested","version":"1"}\n',
+      "packages/a[1]/sub/package.json": '{"name":"sub","version":"1"}\n',
+      "packages/!odd dir/package.json": '{"name":"nested","version":"1"}\n',
     });
     const pnpm = workspacePnpm();
 
     assert.equal(runStep(refresh, RELOCK, dir, pnpm.env).status, 0);
-    assert.deepEqual(pnpm.calls(), [
+    assert.deepEqual(pnpm.calls().sort(), [
+      "packages/!odd dir install --lockfile-only --reporter=silent",
       "packages/a[1] install --lockfile-only --reporter=silent",
     ]);
     assert.ok(!existsSync(join(dir, "packages/bare/pnpm-lock.yaml")));

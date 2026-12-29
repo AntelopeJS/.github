@@ -94,12 +94,15 @@ describe("ci-renovate-sync.yml nested workspaces", () => {
       "packages/bare/package.json": '{"name":"nested"}\n',
       "packages/bare/pnpm-workspace.yaml": "packages:\n  - .\n",
       ...nestedWorkspace("packages/a[1]"),
+      "packages/a[1]/sub/package.json": '{"name":"sub"}\n',
+      ...nestedWorkspace("packages/!odd dir"),
     });
     git(dir, "add", "-A");
     git(dir, "commit", "-qm", "nested workspaces");
     write(dir, {
       "packages/bare/package.json": '{"name":"nested","version":"1"}\n',
-      "packages/a[1]/package.json": '{"name":"nested","version":"1"}\n',
+      "packages/a[1]/sub/package.json": '{"name":"sub","version":"1"}\n',
+      "packages/!odd dir/package.json": '{"name":"nested","version":"1"}\n',
     });
     const pnpm = workspacePnpm();
 
@@ -110,6 +113,13 @@ describe("ci-renovate-sync.yml nested workspaces", () => {
       pnpm
         .calls()
         .includes("packages/a[1] install --lockfile-only --reporter=silent"),
+    );
+    assert.ok(
+      pnpm
+        .calls()
+        .includes(
+          "packages/!odd dir install --lockfile-only --reporter=silent",
+        ),
     );
     assert.ok(!pnpm.calls().some((call) => call.startsWith("packages/bare ")));
     assert.ok(!existsSync(join(dir, "packages/bare/pnpm-lock.yaml")));

@@ -23,8 +23,6 @@ permissions: {}
 jobs:
   sync:
     name: Merge the default branch into ${{ inputs.branch }}
-    # GitHub's ubuntu-latest for a public CALLING repository, Blacksmith's 2 vCPU Ubuntu 24.04 runner for any
-    # other or when the event carries no visibility, unless the caller's variable RUNNER_CI names another label.
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
     timeout-minutes: 10
     concurrency:
@@ -42,21 +40,17 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Pick the push credentials
-        id: credentials
         env:
           RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
           RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
         run: |
-          if [ -n "$RELEASE_APP_ID" ] && [ -n "$RELEASE_APP_PRIVATE_KEY" ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$RELEASE_APP_ID" ] || [ -z "$RELEASE_APP_PRIVATE_KEY" ]; then
             echo "::error::RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY are not configured."
             exit 1
           fi
 
       - name: Create the push token
         id: token
-        if: steps.credentials.outputs.app == 'true'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
@@ -121,7 +115,6 @@ jobs:
           gh api -X POST "repos/${GH_REPO}/issues" --silent -f "title=${title}" -f "body=${body}"
 
       - name: Close the conflict issue
-        if: success()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

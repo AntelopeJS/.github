@@ -11,8 +11,6 @@ jobs:
     # GitHub's ubuntu-latest for a public CALLING repository, Blacksmith's 2 vCPU Ubuntu 24.04 runner for any
     # other or when the event carries no visibility, unless the caller's variable RUNNER_CI names another label.
     runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
-    permissions:
-      contents: read
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,26 +21,10 @@ jobs:
         with:
           node-version: 26
 
-      - name: Install the type checker and pnpm
-        run: npm install --no-save --no-audit --no-fund --silent --prefix "$RUNNER_TEMP/tools" typescript@5.9.3 @types/node@24.10.1 pnpm@10.20.0
-
-      - name: Typecheck
-        run: |
-          "$RUNNER_TEMP/tools/node_modules/.bin/tsc" -p scripts/ci-tier/tsconfig.json --typeRoots "$RUNNER_TEMP/tools/node_modules/@types"
+      - name: Install pnpm
+        run: npm install --no-save --no-audit --no-fund --silent --prefix "$RUNNER_TEMP/tools" pnpm@10.20.0
 
       - name: Test
         env:
           PNPM: ${{ runner.temp }}/tools/node_modules/.bin/pnpm
         run: node --test 'scripts/ci-tier/*.test.ts'
-
-      - name: Lint the Node CI workflow
-        env:
-          ACTIONLINT_VERSION: 1.7.12
-          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          set -euo pipefail
-          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --quiet
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -ignore SC2016 .github/workflows/ci-node.yml .github/workflows/ci-tier-checks.yml

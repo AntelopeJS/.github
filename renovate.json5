@@ -13,12 +13,8 @@
   rebaseWhen: "conflicted",
   ignorePaths: [
     "**/node_modules/**",
-    "**/bower_components/**",
-    "**/vendor/**",
-    "**/examples/**",
     "**/__tests__/**",
     "**/tests/**",
-    "**/__fixtures__/**",
     "workflow-templates/**",
   ],
   customManagers: [
@@ -82,7 +78,6 @@
     {
       description: "Callers keep AntelopeJS/.github at the moving v2 tag, so Renovate never pins it to a digest",
       matchPackageNames: ["AntelopeJS/.github"],
-      pinDigests: false,
       enabled: false,
     },
     {
@@ -118,7 +113,7 @@
       schedule: ["* 0-3 * * 1"],
     },
     {
-      description: "pnpm is pinned in the packageManager field and in the version input of the workflows, and pnpm/action-setup fails with Multiple versions of pnpm specified when they differ, so every pnpm update arrives in one pull request",
+      description: "pnpm is pinned in the packageManager field and in any workflow or package that names it, so every pnpm update arrives in one pull request",
       matchPackageNames: ["pnpm"],
       groupName: "pnpm",
     },
@@ -141,8 +136,14 @@
       enabled: false,
     },
     {
-      description: "The interface resolver couples core, every module and the interfaces they declare, and a project's test stack runs the same modules, so every AntelopeJS package moves in one pull request, majors included, and CI records their locks once",
-      matchPackageNames: ["@antelopejs/**"],
+      description: "The interface resolver couples core, every module and the interfaces they declare, and a project's test stack runs the same modules, so every AntelopeJS package moves in one pull request, majors included, and CI records their locks once. The tooling-configs npm package and docs action share a release tag and pin oxfmt and oxlint as peers alongside @oxlint/plugins, so they move with it",
+      matchPackageNames: [
+        "@antelopejs/**",
+        "AntelopeJS/tooling-configs",
+        "oxfmt",
+        "oxlint",
+        "@oxlint/plugins",
+      ],
       groupName: "AntelopeJS packages",
       separateMajorMinor: false,
       schedule: ["* 0-3 * * *"],
@@ -168,20 +169,6 @@
       enabled: false,
     },
     {
-      // The npm package and docs action share a release tag; keep them together.
-      // The pack pins oxfmt and oxlint as peers and runs on @oxlint/plugins, so they move with it.
-      matchPackageNames: [
-        "@antelopejs/tooling-configs",
-        "AntelopeJS/tooling-configs",
-        "oxfmt",
-        "oxlint",
-        "@oxlint/plugins",
-      ],
-      groupName: "AntelopeJS packages",
-      separateMajorMinor: false,
-      schedule: ["* 0-3 * * *"],
-    },
-    {
       description: "@types/node follows the Node.js major each package runs on; a lockfile-only update rewrites every workspace importer to one version, so the range is bumped in the package that declares it instead. Renovate rebuilds from the base, dropping every bot commit, any branch where one package file mixes update-lockfile with another range strategy (renovatebot/renovate#10050), so it has a group of its own",
       matchPackageNames: ["@types/node"],
       rangeStrategy: "bump",
@@ -204,8 +191,6 @@
       description: "Every update merges on green. GitHub's auto-merge puts a green pull request in the merge queue; a person merges in these repositories, and in cloud outside develop",
       matchRepositories: [
         "!AntelopeJS/cloud",
-        "!AntelopeJS/k8s-gitops-infra",
-        "!AntelopeJS/antelope-hardening",
         "!AntelopeJS/antelope-compliance",
         "!Altab-S-R-L/**",
       ],

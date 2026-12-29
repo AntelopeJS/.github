@@ -12,7 +12,6 @@ import { evaluate, workflowText } from "./workflows-helpers.ts";
 
 const blacksmith = {
   linux: "blacksmith-2vcpu-ubuntu-2404",
-  windows: "blacksmith-2vcpu-windows-2025",
 };
 const hosted = { linux: "ubuntu-latest", windows: "windows-latest" };
 /** The jobs that only read the results or inputs of a run, with no checkout: a public caller runs them on GitHub's one-CPU runner, which starts sooner. */
@@ -32,8 +31,7 @@ const owners =
   "(github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L')";
 const linux = (visibility: string, file: string, job: string): string =>
   `vars.RUNNER_CI || (${visibility} == 'public' && '${publicLinux(file, job)}' || vars.RUNNER_CI_PRIVATE || ${file === "ci-node.yml" ? `(${owners} && '${blacksmith.linux}' || '${hosted.linux}')` : `'${blacksmith.linux}'`})`;
-const windows = (visibility: string): string =>
-  `vars.RUNNER_CI_WINDOWS || (${visibility} == 'public' && '${hosted.windows}' || (${owners} && '${blacksmith.windows}' || '${hosted.windows}'))`;
+const windows = `vars.RUNNER_CI_WINDOWS || '${hosted.windows}'`;
 
 /** One job of one workflow. */
 interface Job {
@@ -47,7 +45,7 @@ interface Job {
 function pinned({ file, job, readsEligibility }: Job): string {
   const visibility = readsEligibility ? payloadOrApi : payload;
   if (file === "ci-node.yml" && job === "node")
-    return `\${{ matrix.os == '${hosted.windows}' && (${windows(visibility)}) || (${linux(visibility, file, job)}) }}`;
+    return `\${{ matrix.os == '${hosted.windows}' && (${windows}) || (${linux(visibility, file, job)}) }}`;
   if (file === "release-npm.yml" && job === "release")
     return `\${{ ${payload} != 'public' && (vars.RUNNER_CI || vars.RUNNER_CI_PRIVATE || '${blacksmith.linux}') || '${hosted.linux}' }}`;
   return `\${{ ${linux(visibility, file, job)} }}`;
@@ -147,12 +145,13 @@ describe("runners, the pinned expression and public callers", () => {
   test("with no variable set, a public caller runs on GitHub's runners and any other caller, or one whose visibility no source carries, on Blacksmith", () => {
     for (const vars of unset) {
       for (const resolution of resolve(vars)) {
-        const system = isWindowsLeg(resolution) ? "windows" : "linux";
         assert.equal(
           resolution.label,
-          visibilityRead(resolution) === "public"
-            ? publicRunner(resolution)
-            : blacksmith[system],
+          isWindowsLeg(resolution)
+            ? hosted.windows
+            : visibilityRead(resolution) === "public"
+              ? publicRunner(resolution)
+              : blacksmith.linux,
           where(resolution),
         );
       }
@@ -179,7 +178,7 @@ describe("runners, the pinned expression and public callers", () => {
     for (const resolution of altab)
       assert.equal(
         resolution.label,
-        blacksmith[isWindowsLeg(resolution) ? "windows" : "linux"],
+        isWindowsLeg(resolution) ? hosted.windows : blacksmith.linux,
         where(resolution),
       );
   });

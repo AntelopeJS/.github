@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 3 ]; then
-  echo "usage: start-template.sh <directory> <command> <ready pattern>" >&2
-  exit 2
-fi
-
 directory=$1
 command=$2
 ready=$3

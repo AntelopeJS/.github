@@ -61,6 +61,45 @@ test("core, the modules and the interfaces the resolver couples arrive in one pu
     await branch({ ...testStack, updateType: "major" }),
     "renovate/antelopejs-packages",
   );
+  for (const upgrade of [
+    {
+      repository: "AntelopeJS/tooling-configs",
+      manager: "npm",
+      depName: "oxfmt",
+      currentVersion: "0.80.0",
+      updateType: "minor",
+      packageFile: "package.json",
+    },
+    {
+      repository: "AntelopeJS/tooling-configs",
+      manager: "npm",
+      depName: "oxlint",
+      currentVersion: "1.96.0",
+      updateType: "minor",
+      packageFile: "package.json",
+    },
+    {
+      repository: "AntelopeJS/tooling-configs",
+      manager: "npm",
+      depName: "@oxlint/plugins",
+      currentVersion: "1.0.0",
+      updateType: "major",
+      packageFile: "package.json",
+    },
+    {
+      repository: "AntelopeJS/.github",
+      manager: "custom.regex",
+      depName: "AntelopeJS/tooling-configs",
+      currentVersion: "v0.13.0",
+      updateType: "minor",
+      packageFile: "scripts/ci-gates/gates.mjs",
+    },
+  ]) {
+    const res = await applied(upgrade);
+    assert.equal(res.groupName, "AntelopeJS packages", upgrade.depName);
+    assert.equal(res.separateMajorMinor, false, upgrade.depName);
+    assert.deepEqual(res.schedule, ["* 0-3 * * *"], upgrade.depName);
+  }
 });
 
 test("every third-party patch and minor of a repository arrives in one pull request, so no sibling edits its lockfile in the merge queue", async () => {

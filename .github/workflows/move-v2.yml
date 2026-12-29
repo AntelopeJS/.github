@@ -38,7 +38,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          fetch-tags: true
           persist-credentials: false
 
       - name: Pick the commit v2 moves to
@@ -107,7 +106,6 @@ jobs:
         run: |
           auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
-          trap 'git config --local --unset-all http.https://github.com/.extraheader || true' EXIT
           if ! git push --quiet --force origin "${TARGET}:refs/tags/v2"; then
             echo "::error::v2 could not move to ${TARGET}. The ruleset protect v tags (refs/tags/v*, blocks update and non-fast-forward, bypass only the admin role) must let the antelopejs-release app bypass it."
             exit 1

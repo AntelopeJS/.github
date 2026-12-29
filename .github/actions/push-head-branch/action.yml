@@ -13,12 +13,10 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
-        GH_REPO: ${{ github.repository }}
-        HEAD_REF: ${{ github.head_ref }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         for attempt in 1 2 3 4; do
-          if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/${HEAD_REF}:${HEAD_SHA}" "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/${HEAD_REF}"; then
+          if git -c core.hooksPath=/dev/null push --no-verify -q --force-with-lease="refs/heads/${GITHUB_HEAD_REF}:${HEAD_SHA}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${GITHUB_HEAD_REF}"; then
             exit 0
           fi
           if [ "$attempt" != 4 ]; then
@@ -26,5 +24,5 @@ runs:
             sleep "$((attempt * 5))"
           fi
         done
-        echo "::error::The push to ${HEAD_REF} was refused 4 times; the last error is above."
+        echo "::error::The push to ${GITHUB_HEAD_REF} was refused 4 times; the last error is above."
         exit 1

@@ -9,6 +9,22 @@ test("a leg of Checks lints every workflow, the ones no caller runs included", (
     workflowText("release-train-checks.yml"),
     /^ *"\$RUNNER_TEMP\/actionlint" \.github\/workflows\/\*\.yml$/m,
   );
+  assert.match(
+    workflowText("release-train-checks.yml"),
+    /^ *run: pnpm run checks$/m,
+  );
+});
+
+test("the legs whose scripts run on callers' Node 24 typecheck against @types/node 24", () => {
+  for (const folder of ["ci-gates", "interface-consumers", "module-locks"]) {
+    const leg = workflowText(`${folder}-checks.yml`);
+    assert.match(leg, /@types\/node@24\./, folder);
+    assert.match(
+      leg,
+      new RegExp(`tsc" -p scripts/${folder}/tsconfig\\.json`),
+      folder,
+    );
+  }
 });
 
 test("every scripts folder that holds a suite has a leg of Checks that runs it", () => {

@@ -17,7 +17,9 @@ import type { Evaluated } from "./workflows-helpers.ts";
 import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
 
 const planStep = "List the packages to rehearse";
-const frozenCaller = readText(new URL("./frozen-caller.yml", import.meta.url));
+const frozenCaller = readText(
+  new URL("../../workflow-templates/npm-release.yml", import.meta.url),
+);
 const publicWorkflow =
   "AntelopeJS/.github/.github/workflows/release-npm-public.yml@v2";
 

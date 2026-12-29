@@ -85,10 +85,7 @@ export function repinRun({
   assert.equal(applied.status, 0, applied.stderr);
   afterRanges?.({ runner, env });
   assert.equal(
-    runStep(text, "Stage stable dependencies", runner, {
-      ...env,
-      LOCKFILE: "pnpm-lock.yaml",
-    }).status,
+    runStep(text, "Stage stable dependencies", runner, env).status,
     0,
   );
   const pushed = runStep(text, "Push the stable ranges", runner, {

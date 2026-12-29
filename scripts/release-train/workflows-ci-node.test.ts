@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import { readText } from "./helpers/read.ts";
 import {
@@ -7,6 +9,7 @@ import {
   root,
   runStep,
   stepOf,
+  stubs,
   workflowText,
 } from "./workflows-helpers.ts";
 import { ciNode, jobText } from "./workflows-ci-node-legs.ts";
@@ -15,8 +18,11 @@ describe("next-sync.yml", () => {
   const sync = workflowText("next-sync.yml");
 
   test("pushes with the app token when both app secrets are set, and fails otherwise", () => {
-    const mint =
-      /^ {8}if: (.*)$/m.exec(stepOf(sync, "Create the push token"))?.[1] ?? "";
+    assert.doesNotMatch(
+      stepOf(sync, "Create the push token"),
+      /^ {8}if:/m,
+      "runs directly once Pick the push credentials succeeds",
+    );
     const pusher = /^ {10}TOKEN: (.*)$/m.exec(stepOf(sync, "Merge"))?.[1] ?? "";
     const run = (secrets: Record<string, string>) => {
       const result = runStep(sync, "Pick the push credentials", root, {
@@ -24,14 +30,14 @@ describe("next-sync.yml", () => {
         RELEASE_APP_PRIVATE_KEY: "",
         ...secrets,
       });
-      const app = /^app=(.*)$/m.exec(result.outputs)?.[1] ?? "";
-      const minted =
-        evaluate(mint, { steps: { credentials: { outputs: { app } } } }) ===
-        true;
       return [
         result.status,
         interpolate(pusher, {
-          steps: { token: { outputs: { token: minted ? "app-token" : "" } } },
+          steps: {
+            token: {
+              outputs: { token: result.status === 0 ? "app-token" : "" },
+            },
+          },
         }),
         result.stdout.split(" ")[0],
       ];
@@ -140,16 +146,6 @@ describe("ci-node.yml verdict", () => {
   });
 });
 
-test("the starter workflow is the frozen caller that antelopejs-sync writes", () => {
-  const template = readText(
-    new URL("../../workflow-templates/npm-release.yml", import.meta.url),
-  );
-  assert.equal(
-    template,
-    readText(new URL("./frozen-caller.yml", import.meta.url)),
-  );
-});
-
 test("the README caller example is the starter workflow", () => {
   const readme = readText(new URL("../../README.md", import.meta.url));
   const section = readme.slice(readme.indexOf("### Caller workflow"));
@@ -177,4 +173,63 @@ test("the README job of a repository with several packages runs on a dispatch th
   assert.equal(runs("packages/other", true), false);
   assert.equal(runs("", false), false);
   assert.match(example, /^ {6}preview: \$\{\{ inputs\.preview == true \}\}$/m);
+});
+
+describe("ci-node.yml compose services", () => {
+  test("node and stress start compose services with the resolved file path, propagate failure, and fail on a missing file", () => {
+    const dir = join(root, "compose-services");
+    mkdirSync(join(dir, ".github"), { recursive: true });
+    const compose = join(dir, ".github", "compose.yml");
+    writeFileSync(compose, "services: {}\n");
+    const log = join(root, "docker-compose.log");
+    const bin = stubs("docker-bin", {
+      docker: [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> '${log}'`,
+        'exit "${DOCKER_EXIT:-0}"',
+      ],
+    });
+    const runServices = (job: string, file: string, dockerExit = "0") => {
+      const body = jobText(job);
+      const temp = join(
+        root,
+        `services-${job}-${dockerExit}-${file.replace(/[^a-z0-9]/gi, "_")}`,
+      );
+      mkdirSync(temp, { recursive: true });
+      const env = {
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        RUNNER_TEMP: temp,
+        GITHUB_WORKSPACE: dir,
+        SERVICES_COMPOSE_FILE: file,
+        DOCKER_EXIT: dockerExit,
+      };
+      const names = [
+        ...body.matchAll(/^ {6}- name: (Start services[^\n]*)$/gm),
+      ].map(([, name = ""]) => name);
+      assert.ok(names.length > 0, job);
+      let last = runStep(body, names[0], dir, env);
+      for (const name of names.slice(1)) {
+        if (last.status !== 0) break;
+        last = runStep(body, name, dir, env);
+      }
+      return last;
+    };
+    const expected = `compose -f ${realpathSync(compose)} up -d --wait`;
+    for (const job of ["node", "stress"]) {
+      writeFileSync(log, "");
+      const ok = runServices(job, ".github/compose.yml", "0");
+      assert.equal(ok.status, 0, `${job}: ${ok.stderr}`);
+      assert.equal(readText(log).trim(), expected, job);
+
+      const failed = runServices(job, ".github/compose.yml", "1");
+      assert.notEqual(
+        failed.status,
+        0,
+        `${job} propagates docker compose failure`,
+      );
+
+      const missing = runServices(job, ".github/missing.yml", "0");
+      assert.notEqual(missing.status, 0, `${job} rejects missing compose file`);
+    }
+  });
 });

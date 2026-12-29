@@ -50,7 +50,7 @@ describe("ci-node.yml eligibility and Windows legs", () => {
       };
     };
     const read = "api repos/AntelopeJS/x --jq .visibility\n";
-    for (const visibility of ["public", "private"]) {
+    for (const visibility of ["public", "private", "internal"]) {
       const result = run(sunday, "schedule", visibility);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(
@@ -58,6 +58,15 @@ describe("ci-node.yml eligibility and Windows legs", () => {
         `visibility=${visibility}\nwindows=${visibility === "public"}\nstress=true\n`,
       );
       assert.equal(result.calls, read);
+      for (const event of ["merge_group", "workflow_dispatch"]) {
+        const direct = run(monday, event, "", visibility);
+        assert.equal(direct.status, 0, direct.stderr);
+        assert.equal(
+          direct.outputs,
+          `visibility=${visibility}\nwindows=${visibility === "public"}\nstress=true\n`,
+          `${event} ${visibility}`,
+        );
+      }
     }
     const weeknight = run(monday, "schedule", "public");
     assert.equal(

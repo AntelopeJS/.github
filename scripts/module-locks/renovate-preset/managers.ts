@@ -134,6 +134,14 @@ test("template-dms-adonis's synced copy of template-dms-demo gets no update of i
 });
 
 test("only the module managers read **/test/**", async () => {
+  for (const path of [
+    "**/node_modules/**",
+    "**/__tests__/**",
+    "**/tests/**",
+    "workflow-templates/**",
+  ])
+    assert.ok(preset.ignorePaths.includes(path), path);
+  assert.equal(preset.ignorePaths.includes("**/test/**"), false);
   assert.equal(
     (await rules({ ...testStack, updateType: "patch" })).enabled,
     true,

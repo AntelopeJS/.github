@@ -117,12 +117,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every job runs on GitHub's ubuntu-latest for a public CALLING repository (shards and gate, which check nothing out,
-  # on ubuntu-slim, which starts sooner), and on Blacksmith's 2 vCPU Ubuntu
-  # 24.04 runner for any other of an AntelopeJS or Altab-S-R-L caller (any other owner has no Blacksmith app, so
-  # its jobs would queue forever: it gets ubuntu-latest), unless the caller's variable RUNNER_CI names another label. A schedule payload
-  # carries no repository: eligibility reads the visibility through the API, and the jobs that wait for it
-  # (node, stress, formal, gate) read its output. A job that finds no visibility lands on Blacksmith.
   eligibility:
     name: Windows and Stress eligibility
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly) || (inputs.windows && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch') && (inputs.windows-merge-queue || inputs.windows-pull-requests))
@@ -209,10 +203,8 @@ jobs:
     needs: [eligibility, shards]
     if: ${{ !cancelled() && needs.eligibility.result != 'failure' && needs.shards.result != 'failure' }}
     name: ${{ format('{0} {1}{2}{3}', matrix.part == 'test' && 'Test' || matrix.part == 'extra' && 'Extra' || 'Node', matrix.node-version || '.nvmrc', matrix.shard && format(' {0}', matrix.shard) || '', matrix.os == 'windows-latest' && ' on Windows' || '') }}
-    # Linux legs as every job, Windows legs on windows-latest for a public caller and on Blacksmith's 2 vCPU
-    # Windows Server 2025 runner otherwise, unless the caller's variable RUNNER_CI_WINDOWS names another label.
     # Windows legs run only for a calling repository whose visibility eligibility reads as public.
-    runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'windows-latest' || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-windows-2025' || 'windows-latest'))) || (vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'))) }}
+    runs-on: ${{ matrix.os == 'windows-latest' && (vars.RUNNER_CI_WINDOWS || 'windows-latest') || (vars.RUNNER_CI || ((github.event.repository.visibility || needs.eligibility.outputs.visibility) == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || ((github.repository_owner == 'AntelopeJS' || github.repository_owner == 'Altab-S-R-L') && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest'))) }}
     permissions:
       contents: read
     strategy:
@@ -332,11 +324,6 @@ jobs:
           SERVICES_COMPOSE_FILE: ${{ inputs.services-compose-file }}
         run: |
           FILE=$(realpath -e -- "$SERVICES_COMPOSE_FILE")
-          WORKSPACE=$(realpath -e -- "$GITHUB_WORKSPACE")
-          if [[ "$FILE" != "$WORKSPACE/"* || ! -f "$FILE" ]]; then
-            echo "::error::services-compose-file must resolve to a regular file inside GITHUB_WORKSPACE."
-            exit 1
-          fi
           nohup bash -c 'docker compose -f "$1" up -d --wait > "$2" 2>&1; echo "$?" > "$3"' _ \
             "$FILE" "$RUNNER_TEMP/services.log" "$RUNNER_TEMP/services.status" > /dev/null 2>&1 &
 
@@ -674,20 +661,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Start services in the background
-        if: env.START_SERVICES == 'true'
-        env:
-          SERVICES_COMPOSE_FILE: ${{ inputs.services-compose-file }}
-        run: |
-          FILE=$(realpath -e -- "$SERVICES_COMPOSE_FILE")
-          WORKSPACE=$(realpath -e -- "$GITHUB_WORKSPACE")
-          if [[ "$FILE" != "$WORKSPACE/"* || ! -f "$FILE" ]]; then
-            echo "::error::services-compose-file must resolve to a regular file inside GITHUB_WORKSPACE."
-            exit 1
-          fi
-          nohup bash -c 'docker compose -f "$1" up -d --wait > "$2" 2>&1; echo "$?" > "$3"' _ \
-            "$FILE" "$RUNNER_TEMP/services.log" "$RUNNER_TEMP/services.status" > /dev/null 2>&1 &
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -722,18 +695,11 @@ jobs:
       - name: Start services
         id: services
         if: env.START_SERVICES == 'true'
+        env:
+          SERVICES_COMPOSE_FILE: ${{ inputs.services-compose-file }}
         run: |
-          deadline=$((SECONDS + 900))
-          until [ -s "$RUNNER_TEMP/services.status" ]; do
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              cat "$RUNNER_TEMP/services.log"
-              echo "::error::Services did not start within 15 minutes."
-              exit 1
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/services.log"
-          [ "$(cat "$RUNNER_TEMP/services.status")" = 0 ]
+          FILE=$(realpath -e -- "$SERVICES_COMPOSE_FILE")
+          docker compose -f "$FILE" up -d --wait
 
       - name: Run the tests ${{ env.STRESS_RUNS }} times beside ${{ env.STRESS_LOOPS_PER_CPU }} busy loops per CPU
         env:

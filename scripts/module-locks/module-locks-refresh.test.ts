@@ -44,18 +44,12 @@ describe("module-locks-refresh.yml", () => {
     );
   });
 
-  test("runs the update a second time when the first run fails, and fails when both do", () => {
+  test("fails when ajs fails", () => {
     const dir = repository(lock("antelope-lock", "@antelopejs/api@1.0.0"));
-    const log = installAjs(
-      dir,
-      `if [ ! -e "${join(dir, "node_modules", "failed")}" ]; then touch "${join(dir, "node_modules", "failed")}"; exit 1; fi`,
-    );
+    const log = installAjs(dir, "exit 1");
 
-    assert.equal(runStep(refresh, UPDATE, dir, { PROJECTS: "." }).status, 0);
-    assert.equal(readText(log).split("\n").filter(Boolean).length, 2);
-
-    installAjs(dir, "exit 1");
     assert.notEqual(runStep(refresh, UPDATE, dir, { PROJECTS: "." }).status, 0);
+    assert.equal(readText(log).split("\n").filter(Boolean).length, 1);
   });
 
   test("refreshes a project in a subfolder with the ajs of a folder above it, and lists a lock resolved again", () => {

@@ -806,7 +806,7 @@ It accepts these optional inputs:
 | `node-versions`           | `""`             | JSON array of Node.js versions; each runs in its own jobs. Empty uses `.nvmrc`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `docs-files`              | `""`             | Newline-separated files the `docs` gate of [`antelopejs-ci`](#run-the-ci-gates-before-you-push) checks; empty skips the step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `docs-typescript-project` | `""`             | TypeScript project the `docs` gate typechecks the TypeScript fences with.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `services-compose-file`   | `""`             | Compose file resolving to a regular file inside the repository; empty skips services. With it, the tests run in a job of their own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `services-compose-file`   | `""`             | Path to a docker compose file; empty skips services. With it, the tests run in a job of their own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `cache-paths`             | `""`             | Newline-separated paths cached with `actions/cache`, such as downloaded binaries; empty skips the cache step. The job that runs the tests uses the cache; a `Node <version>` job that runs only the checks does not. With `extra-commands-job`, the extra-commands job also uses it, under its own key. On Windows, the job restores the cache a second time. Tar creates a Windows symlink as a file link when its target is not extracted yet, so the second pass, with every target present, recreates pnpm's links as directory links.                                                                                                                                                                                                                                                  |
 | `cache-key-files`         | `pnpm-lock.yaml` | Newline-separated globs hashed into the cache key, next to the runner OS and the `node-versions` entry. A change of `.nvmrc` alone keeps the key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `setup-commands`          | `""`             | Multiline shell commands run with `bash -euo pipefail` right after the root `pnpm install`, in every job, before checks, tests and `extra-commands`. Use it for installs that checks need, such as `pnpm --dir frontend-vue install --frozen-lockfile`; empty skips the step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1340,8 +1340,7 @@ release its range accepts and leaves every `package.json` range as it is, and th
 `ajs project modules update --fix` in each project of its `projects` input. The
 command records the newest release each range accepts, resolves the
 dependencies of every locked module again and deletes the locks no environment
-uses. It runs a second time when the first run fails, until a core release
-carries AntelopeJS/antelopejs#535. When a module's version moved in a project's
+uses. When a module's version moved in a project's
 `antelope.config.ts` and the range that project's `src/test/antelope.test.ts`
 declares for it no longer accepts the new one, the workflow writes the new
 version there, keeping a `~` or `^`. It then runs
@@ -1359,9 +1358,7 @@ that moved, the locks resolved again at the same version, the ranges that moved
 in `antelope.config.ts`, `antelope.test.ts` and `package.json`, and the other files that changed.
 When that branch has a merge queue, it turns on squash auto-merge on
 that pull request, unless auto-merge is already on or the pull request is
-already in the queue, so the queue merges it once its checks pass. It never
-does so in `k8s-gitops-infra`, `antelope-hardening` and
-`antelope-compliance`, the repositories the Renovate preset leaves to a person.
+already in the queue, so the queue merges it once its checks pass.
 While a Renovate `AntelopeJS packages` pull request is open on that branch, the
 run opens, updates and closes nothing and says so in a notice, since both pull
 requests edit `pnpm-lock.yaml`, `README.md` and `antelope.config.ts` and would
@@ -1463,8 +1460,7 @@ A repository whose tests build the project in a clone, as template-dms-demo's
 do, records no lock in its own workspace, so its checks upload none. Its caller
 names the projects in `projects`: a `Record the module locks` job, which reads
 no secret, then installs the dependencies and runs `ajs project modules install`
-in each one on the pull request's head, with the workspace shim of the
-[refresh](#module-locks-refresh), and uploads the locks it wrote as the
+in each one on the pull request's head, and uploads the locks it wrote as the
 `module-locks-projects` artifact. The `Commit the module locks` job runs after it
 and handles them as above, with any the checks uploaded. When the recording
 fails, nothing is committed and the call fails. No check ran with those locks, so
@@ -1516,8 +1512,7 @@ The preset:
   repository, whatever its earlier commits look like;
 - enables GitHub's auto-merge on every update, majors and 0.x minors
   included, so a green one enters the merge queue. Every update in
-  `k8s-gitops-infra`, `antelope-hardening` and `antelope-compliance` stays
-  manual, and so does one in `cloud` outside `develop`, whose merge queue
+  `antelope-compliance` stays manual, and so does one in `cloud` outside `develop`, whose merge queue
   merges a green update. Renovate arms auto-merge when it opens a pull
   request and after each push to it, and never queues one on a later run:
   its own automerge check, which an `automergeSchedule` that never comes

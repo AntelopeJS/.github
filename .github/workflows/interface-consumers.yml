@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       repositories: ${{ steps.discover.outputs.repositories }}
+      artifact: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,16 +157,6 @@ jobs:
             ${{ inputs.interface-directory }}/package.json
           sparse-checkout-cone-mode: false
 
-      # Two callers in one run (an interface directory each) must not share an artifact, so the name carries the directory.
-      - name: Name the tarball artifact
-        id: artifact
-        env:
-          DIRECTORY: ${{ inputs.interface-directory }}
-        run: |
-          suffix=$(printf '%s' "$DIRECTORY" | sed -e 's|^\./||' -e 's|/*$||' -e 's|/|-|g')
-          if [ -z "$suffix" ] || [ "$suffix" = "." ]; then name=interface-tarball; else name="interface-tarball-$suffix"; fi
-          echo "name=${name}" >> "$GITHUB_OUTPUT"
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -174,7 +165,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ steps.artifact.outputs.name }}
+          name: ${{ needs.discover.outputs.artifact }}
           path: ${{ runner.temp }}/interface
 
       - id: script

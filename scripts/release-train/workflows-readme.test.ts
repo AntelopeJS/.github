@@ -142,7 +142,10 @@ describe("release-npm.yml README ranges script", () => {
         name: "@antelopejs/dms-tilde",
         version: "0.16.0",
       }),
-      "tilde/README.md": source("@antelopejs/dms-tilde", "~0.15.0"),
+      "tilde/README.md":
+        source("@antelopejs/dms-tilde", "~0.15.0") +
+        source("@antelopejs/dms-tilde", "0.16.0") +
+        source("@antelopejs/dms-tilde", "=0.16.0"),
     });
     assert.equal(
       runStep(text, "Write the README ranges script", workspace).status,
@@ -165,9 +168,9 @@ describe("release-npm.yml README ranges script", () => {
       { cwd: workspace, encoding: "utf8" },
     );
     assert.equal(lint.status, 0, lint.stderr);
-    assert.match(
+    assert.equal(
       readText(join(workspace, "tilde/README.md")),
-      /version: "~0\.16\.0"/,
+      source("@antelopejs/dms-tilde", "~0.16.0").repeat(3),
     );
   });
 
