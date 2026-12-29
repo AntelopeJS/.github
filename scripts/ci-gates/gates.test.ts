@@ -139,7 +139,7 @@ describe("a run", () => {
     );
     assert.equal(
       read(join(bin, "skips.log")),
-      "ci:gates\ntest,lint,ci:gates\n",
+      ",ci:gates\ntest, lint,ci:gates\n",
     );
   });
 
@@ -303,7 +303,11 @@ describe("the skills gate commands", () => {
       { "données/package.json": publishing["package.json"] },
       { "données/skills/query/SKILL.md": "# Query\n" },
     );
-    assert.equal((await skillsGate("non-ascii", cwd)).code, 1);
+    assert.equal((await skillsGate("non-ascii", cwd, {}, 0)).code, 0);
+    assert.match(
+      read(join(root, "non-ascii-bin", "npx.log")),
+      /--skills données\/skills\n$/,
+    );
   });
 });
 

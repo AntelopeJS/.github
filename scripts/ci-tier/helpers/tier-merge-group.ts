@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkout, root } from "./harness.ts";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 
 export const HEAD = "1111111111111111111111111111111111111111";
 export const NEWER = "2222222222222222222222222222222222222222";

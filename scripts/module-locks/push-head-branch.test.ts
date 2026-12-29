@@ -3,7 +3,7 @@ import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { renovate } from "./helpers/module-locks.ts";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import { renovateSync } from "./helpers/renovate-sync.ts";
 import {
   git,

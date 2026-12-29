@@ -1,6 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { checkout, git, leg, pullRequest } from "./harness.ts";
+import { checkout, git, leg, pullRequest, write } from "./harness.ts";
 
 export const BOT =
   "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>";
@@ -26,10 +24,7 @@ export const lockCommit = (
   headRepository = "AntelopeJS/example",
 ) => {
   const { cwd, base } = checkout(name, ["package.json"]);
-  for (const file of files) {
-    mkdirSync(dirname(join(cwd, file)), { recursive: true });
-    writeFileSync(join(cwd, file), "lockfileVersion: '9.0'\n");
-  }
+  write(cwd, files, "lockfileVersion: '9.0'\n");
   git(cwd, "add", "--all");
   git(
     cwd,

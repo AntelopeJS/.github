@@ -1,16 +1,10 @@
-import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after } from "node:test";
+import { git, write } from "./git.ts";
+
+export { git, write };
 
 /** The scratch folder every test repository, cache and fake command lives in. */
 export const root = mkdtempSync(join(tmpdir(), "ci-gates-"));
@@ -27,38 +21,6 @@ export const env = (
   ANTELOPEJS_CI_CACHE: cache,
   ...extra,
 });
-
-/** The trimmed output of `git args` in `cwd`, once it exited 0. */
-export function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync(
-    "git",
-    [
-      "-c",
-      "user.name=ci",
-      "-c",
-      "user.email=ci@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { cwd, encoding: "utf8" },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-}
-
-/** Writes each of `files` under `dir` with `mode`. */
-export function write(
-  dir: string,
-  files: Record<string, string>,
-  mode = 0o644,
-): void {
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), content);
-    chmodSync(join(dir, file), mode);
-  }
-}
 
 /** The text of `file`. */
 export const read = (file: string): string => readFileSync(file, "utf8");

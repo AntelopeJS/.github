@@ -4,6 +4,7 @@ import {
   type Json,
   type JsonObject,
 } from "../ci-metrics/json.ts";
+import { compareCore, rangeFloor } from "../release-train/version.ts";
 
 /** A dependency range the demo sync raised in a manifest of template-dms-adonis itself. */
 export interface MovedRange {
@@ -26,26 +27,8 @@ const sections = [
   "optionalDependencies",
 ] as const;
 
-/** The `major.minor.patch` a range starts at, 0 for a part it leaves out, or `null` for a range that names no version, such as `workspace:^`. */
-export function floorOf(range: string): [number, number, number] | null {
-  if (/^(workspace:|npm:|file:|link:|git|https?:|\$)/.test(range)) return null;
-  const match = /^(?:[\^~=]|>=?)?\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(
-    range,
-  );
-  return match === null
-    ? null
-    : [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)];
-}
-
-function above(
-  left: [number, number, number],
-  right: [number, number, number],
-): boolean {
-  for (let index = 0; index < 3; index++) {
-    if (left[index] !== right[index]) return left[index] > right[index];
-  }
-  return false;
-}
+const floor = (range: string): string | null =>
+  range.startsWith("npm:") ? null : rangeFloor(range);
 
 /** Every range `manifest` declares in the aligned sections, by package name. */
 export function rangesOf(manifest: Json): Map<string, string> {
@@ -79,9 +62,9 @@ export function alignRanges(
         const target = synced.get(name);
         if (!isText(range) || target === undefined || target === range)
           return [name, range];
-        const from = floorOf(range);
-        const to = floorOf(target);
-        if (from === null || to === null || !above(to, from))
+        const from = floor(range);
+        const to = floor(target);
+        if (from === null || to === null || compareCore(to, from) <= 0)
           return [name, range];
         moved.push({ file, name, from: range, to: target });
         return [name, target];

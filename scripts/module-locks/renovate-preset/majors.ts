@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyPackageRules,
+  applied,
   branch,
-  config,
   rules,
   testStack,
 } from "../helpers/renovate-engine.ts";
@@ -132,24 +131,18 @@ test("an @types/node below 24 moves to 24 and one from 24 on keeps its major, ea
     repository: "AntelopeJS/api",
     manager: "npm",
     depName: "@types/node",
-    packageName: "@types/node",
     updateType: "major",
     packageFile: "playground/package.json",
   };
   for (const currentVersion of ["20.17.30", "22.19.1", "23.11.0"]) {
-    const dep = { ...types, currentVersion };
-    const older = await applyPackageRules({ ...config, ...dep }, "pre-lookup");
+    const older = await applied({ ...types, currentVersion });
     assert.equal(older.enabled, true, currentVersion);
     assert.equal(older.allowedVersions, "<25", currentVersion);
     assert.equal(older.separateMajorMinor, false, currentVersion);
     assert.equal(older.rangeStrategy, "bump", currentVersion);
   }
   for (const currentVersion of ["24.0.0", "26.6.12"]) {
-    const dep = { ...types, currentVersion };
-    const current = await applyPackageRules(
-      { ...config, ...dep },
-      "pre-lookup",
-    );
+    const current = await applied({ ...types, currentVersion });
     assert.equal(current.enabled, false, currentVersion);
     assert.equal(current.allowedVersions, undefined, currentVersion);
   }

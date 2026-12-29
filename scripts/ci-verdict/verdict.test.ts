@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ciNode, results, runScript, stepRun } from "./helpers/verdict.ts";
+import { step } from "../ci-tier/helpers/workflow.ts";
+import { ciNode, results, runScript } from "./helpers/verdict.ts";
 
 describe("the verdict of ci-node.yml", () => {
-  const run = stepRun(
-    ciNode,
-    "gate",
+  const run = step(
+    ciNode.split("\n"),
     "Fail when a job failed, was cancelled or did not run",
-  );
+  ).run;
   test("its failing step names each job that failed or was cancelled, then the tier and the node and Stress results", () => {
     assert.deepEqual(
       runScript(

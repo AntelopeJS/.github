@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readText } from "../helpers/read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 import {
   lookup,
   preset,

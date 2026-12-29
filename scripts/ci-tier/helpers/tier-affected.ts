@@ -11,7 +11,7 @@ import {
   root,
   runStep,
 } from "./harness.ts";
-import { readText } from "./read.ts";
+import { readText } from "../../release-train/helpers/read.ts";
 import { type Context, interpolateAll, scope, step } from "./workflow.ts";
 
 export const runTests = step(nodeJob, "Run tests");

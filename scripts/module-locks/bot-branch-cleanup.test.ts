@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import { repoFile, root, runStep, runs } from "./helpers/workflow.ts";
 
 const cleanup = repoFile(".github/workflows/bot-branch-cleanup.yml");

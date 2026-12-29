@@ -7,7 +7,6 @@ export type LockfileScope = "root" | "nested";
 
 /** One `pnpm` command of a workflow step that rewrites a `pnpm-lock.yaml`. */
 export interface LockfileWrite {
-  step: string;
   scope: LockfileScope;
   command: string;
   /** Whether the step's script reads `pnpm-workspace.yaml` or `pnpm-lock.yaml` paths, so the folders it locks come from the repository and not from one literal. */
@@ -68,19 +67,12 @@ function commandsOf(script: string): string[][] {
     );
 }
 
-function stepsOf(workflow: Json): { name: string; run: string }[] {
+function stepsOf(workflow: Json): string[] {
   if (!isObject(workflow) || !isObject(workflow.jobs)) return [];
   return Object.values(workflow.jobs).flatMap((job) => {
     if (!isObject(job) || !isList(job.steps)) return [];
     return job.steps.flatMap((step) =>
-      isObject(step) && isText(step.run)
-        ? [
-            {
-              name: isText(step.name) ? step.name : step.run.split("\n")[0],
-              run: step.run,
-            },
-          ]
-        : [],
+      isObject(step) && isText(step.run) ? [step.run] : [],
     );
   });
 }
@@ -97,21 +89,19 @@ export function isReusable(text: string): boolean {
 
 /** Each pnpm command of the workflow `text` that writes a lockfile. */
 export function lockfileWrites(text: string): LockfileWrite[] {
-  return stepsOf(parseJson(JSON.stringify(parse(text)))).flatMap(
-    ({ name, run }) =>
-      commandsOf(run).flatMap((words) => {
-        const scope = writeScope(words);
-        return scope === undefined
-          ? []
-          : [
-              {
-                step: name,
-                scope,
-                command: `pnpm ${words.join(" ")}`,
-                findsWorkspaces: WORKSPACE_FILES.test(run),
-              },
-            ];
-      }),
+  return stepsOf(parseJson(JSON.stringify(parse(text)))).flatMap((run) =>
+    commandsOf(run).flatMap((words) => {
+      const scope = writeScope(words);
+      return scope === undefined
+        ? []
+        : [
+            {
+              scope,
+              command: `pnpm ${words.join(" ")}`,
+              findsWorkspaces: WORKSPACE_FILES.test(run),
+            },
+          ];
+    }),
   );
 }
 

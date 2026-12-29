@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
-import { repository, root, runStep, runs, write } from "./helpers/workflow.ts";
+import { readText } from "../release-train/helpers/read.ts";
+import { repository, runStep, write } from "./helpers/workflow.ts";
 import { FAIL, FIND, ciNode, committed, lock } from "./helpers/module-locks.ts";
 
 describe("module-locks-committed action", () => {
@@ -29,9 +29,7 @@ describe("module-locks-committed action", () => {
     );
 
     const find = runStep(committed, FIND, dir);
-    const fail = runStep(committed, FAIL, dir, {
-      RUNNER_TEMP: join(root, `runner-${runs}`),
-    });
+    const fail = runStep(committed, FAIL, dir, { RUNNER_TEMP: find.temp });
 
     assert.equal(find.status, 0, find.stderr);
     assert.equal(find.outputs.recorded, "true");

@@ -265,13 +265,7 @@ export async function collect(
   ).flat();
 
   const completed = runs.filter((run) => run.status === "completed");
-  const groups = new Map<string, Run[]>();
-  for (const run of completed) {
-    const key = `${run.repo}\n${run.path}`;
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [run]);
-    else group.push(run);
-  }
+  const groups = Map.groupBy(completed, (run) => `${run.repo}\n${run.path}`);
   const sample = [...groups.values()].flatMap((group) =>
     pickSample(group, isCi(group[0]) ? options.ciSample : options.otherSample),
   );

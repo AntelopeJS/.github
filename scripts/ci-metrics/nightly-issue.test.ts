@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dataset, job, nightly, repo } from "./helpers/nightly.ts";
 import { isObject, parseJson } from "./json.ts";
 import {
   findNightlyIssue,
@@ -11,79 +12,29 @@ import {
   syncNightlyIssue,
   type OpenIssue,
 } from "./nightly-issue.ts";
-import {
-  nightlyReport,
-  type Nightly,
-  type NightlyDataset,
-  type NightlyJob,
-  type RepoNightlies,
-} from "./nightly.ts";
+import { nightlyReport } from "./nightly.ts";
 
-const day = (n: number): string =>
-  new Date(Date.UTC(2026, 10, n, 2, 25)).toISOString();
 const runUrl = "https://github.com/AntelopeJS/.github/actions/runs/7";
-
-let nextId = 1;
-function job(name: string, conclusion: string): NightlyJob {
-  return {
-    id: nextId++,
-    name,
-    attempt: 1,
-    conclusion,
-    started: true,
-    failedStep: conclusion === "failure" ? "Run tests" : null,
-  };
-}
-
-function nightly(n: number, jobs?: NightlyJob[]): Nightly {
-  const conclusion =
-    jobs?.some((one) => one.conclusion === "failure") === true
-      ? "failure"
-      : "success";
-  const built: Nightly = {
-    id: 1000 + n,
-    sha: `s${n}`,
-    startedAt: day(n),
-    conclusion,
-    url: `https://github.com/AntelopeJS/dms/actions/runs/${1000 + n}`,
-  };
-  if (jobs !== undefined) built.jobs = jobs;
-  return built;
-}
-
-const repo = (name: string, nightlies: Nightly[]): RepoNightlies => ({
-  repo: name,
-  nightlies,
-  queue: {},
-  commits: {},
-  annotations: {},
-});
-const dataset = (...repos: RepoNightlies[]): NightlyDataset => ({
-  org: "AntelopeJS",
-  to: day(20),
-  days: 30,
-  repos,
-});
 
 const redReport = () =>
   nightlyReport(
     dataset(
-      repo("dms", [
-        nightly(16),
-        nightly(17, [job("ci / Test 24", "failure")]),
-        nightly(18, [
+      repo([
+        nightly(16, "a"),
+        nightly(17, "b", [job("ci / Test 24", "failure")]),
+        nightly(18, "c", [
           job("ci / Test 24", "failure"),
           job("e2e (2)", "failure"),
         ]),
       ]),
-      repo("redis", [nightly(18)]),
+      repo([nightly(18, "d")], { repo: "redis" }),
     ),
   );
 const greenReport = () =>
   nightlyReport(
     dataset(
-      repo("dms", [nightly(17), nightly(18)]),
-      repo("redis", [nightly(18)]),
+      repo([nightly(17, "a"), nightly(18, "b")]),
+      repo([nightly(18, "c")], { repo: "redis" }),
     ),
   );
 
@@ -120,7 +71,7 @@ test("a red night lists each red latest nightly with its run and failed jobs, an
 test("a job name comes out as a code span, so the issue mentions nobody and keeps its columns", () => {
   const report = nightlyReport(
     dataset(
-      repo("dms", [nightly(18, [job("e2e @smoke | `shard` 1", "failure")])]),
+      repo([nightly(18, "a", [job("e2e @smoke | `shard` 1", "failure")])]),
     ),
   );
   const { body } = formatNightlyIssue(report, runUrl);

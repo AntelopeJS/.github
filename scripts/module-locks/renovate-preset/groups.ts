@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyPackageRules,
+  applied,
   branch,
-  config,
   generateBranchName,
   getRangeStrategy,
   rules,
@@ -123,10 +122,7 @@ test("no branch mixes update-lockfile with another range strategy in one package
   const strategies = new Map<string, Set<string>>();
   for (const bump of bumps) {
     const upgrade = { ...npm, ...bump };
-    const result = await applyPackageRules(
-      { ...config, ...upgrade, packageName: upgrade.depName },
-      "pre-lookup",
-    );
+    const result = await applied(upgrade);
     generateBranchName(result);
     const branchName = result.branchName ?? "";
     strategies.set(

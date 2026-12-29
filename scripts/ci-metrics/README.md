@@ -157,12 +157,3 @@ failed jobs, each marked when the same job failed the nightly 12 to 36 hours
 before. Job names come out as code spans, so the issue mentions or links no one.
 `--dry-run` prints the issue and makes no call. `GH_TOKEN` needs `issues: write`
 on `--repo`.
-
-## Checks
-
-```sh
-tools=$(mktemp -d)
-npm install --no-save --no-audit --no-fund --silent --prefix "$tools" typescript@5.9.3 @types/node@24.10.1
-"$tools/node_modules/.bin/tsc" -p scripts/ci-metrics/tsconfig.json --typeRoots "$tools/node_modules/@types"
-node --test 'scripts/ci-metrics/*.test.ts'
-```

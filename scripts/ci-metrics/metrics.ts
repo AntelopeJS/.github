@@ -1,7 +1,6 @@
 import {
   isTier,
   tiers,
-  defaultReportOptions,
   type Dataset,
   type DatasetWindow,
   type Inputs,
@@ -127,20 +126,6 @@ export function windowOf(dataset: Dataset): DatasetWindow {
 const sampled = (runs: readonly Run[]): SampledRun[] =>
   runs.filter((run): run is SampledRun => run.jobs !== undefined);
 
-function groupBy<T>(
-  items: readonly T[],
-  key: (item: T) => string,
-): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const name = key(item);
-    const group = groups.get(name);
-    if (group === undefined) groups.set(name, [item]);
-    else group.push(item);
-  }
-  return groups;
-}
-
 function conclusions(
   runs: readonly Run[],
 ): Pick<RepoReport, "runs" | "completed" | "cancelledShare" | "failedShare"> {
@@ -183,7 +168,7 @@ function tierStat(runs: readonly SampledRun[]): TierStat {
 }
 
 function byTier(runs: readonly SampledRun[]): Partial<Record<Tier, TierStat>> {
-  const groups = groupBy(runs, (run) => run.tier ?? "unknown");
+  const groups = Map.groupBy(runs, (run) => run.tier ?? "unknown");
   return Object.fromEntries(
     tiers.flatMap((tier) => {
       const group = groups.get(tier);
@@ -210,7 +195,7 @@ export function estimateMinutes(dataset: Dataset): MinutesEstimate {
   const weeks = dataset.days / 7;
   const completed = dataset.runs.filter((run) => run.status === "completed");
   const groups = [
-    ...groupBy(
+    ...Map.groupBy(
       completed,
       (run) => `${run.repo}\n${run.path}\n${run.workflow}`,
     ).values(),
@@ -247,7 +232,7 @@ function shardMinutes(runs: readonly SampledRun[]): Record<string, Stat> {
         shardPattern.test(job.name) &&
         (job.conclusion === "success" || job.conclusion === "failure"),
     );
-  const groups = groupBy(jobs, (job) => job.name);
+  const groups = Map.groupBy(jobs, (job) => job.name);
   return Object.fromEntries(
     [...groups.keys()]
       .sort()
@@ -282,7 +267,7 @@ function repoReports(
   ciRuns: readonly Run[],
   ciEstimates: MinutesEstimate["groups"],
 ): RepoReport[] {
-  return [...groupBy(ciRuns, (run) => run.repo).entries()]
+  return [...Map.groupBy(ciRuns, (run) => run.repo).entries()]
     .map(([repo, runs]): RepoReport => {
       const runSample = sampled(runs);
       const estimate = ciEstimates.filter((group) => group.repo === repo);
@@ -329,10 +314,10 @@ function ciReport(ciRuns: readonly Run[], repoCount: number): Report["ci"] {
 function orgReport(dataset: Dataset, org: MinutesEstimate): Report["org"] {
   const orgWeeks = dataset.days / 7;
   const orgTotal = sum(org.groups.map((group) => group.jobMinutesPerWeek));
-  const workflows = groupBy(org.groups, (group) =>
+  const workflows = Map.groupBy(org.groups, (group) =>
     group.workflow.toLowerCase() === "ci" ? "ci" : group.workflow,
   );
-  const repoMinutes = groupBy(org.groups, (group) => group.repo);
+  const repoMinutes = Map.groupBy(org.groups, (group) => group.repo);
   const byRepo = [...repoMinutes.entries()]
     .map(([repo, groups]) => {
       const minutes = sum(groups.map((group) => group.jobMinutesPerWeek));
@@ -421,10 +406,7 @@ function smallModulesReport(
 }
 
 /** The report of a pair of datasets. */
-export function report(
-  inputs: Inputs,
-  options: ReportOptions = defaultReportOptions,
-): Report {
+export function report(inputs: Inputs, options: ReportOptions): Report {
   const ciRuns = inputs.ci.runs.filter(isCi);
   const ciEstimates = estimateMinutes({ ...inputs.ci, runs: ciRuns }).groups;
   const repos = repoReports(ciRuns, ciEstimates);

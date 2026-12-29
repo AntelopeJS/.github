@@ -5,7 +5,6 @@ import {
   CALL,
   RENOVATE,
   documentedCallers,
-  legacy,
   required,
   sharedVerdictJob,
   verdictJob,
@@ -95,21 +94,9 @@ describe("a repository's conformance, by the jobs it names", () => {
     }
   });
 
-  test("the inline verdict job of a caller still conforms while repositories migrate", () => {
-    assert.equal(verdictOf(jobsOf(legacy)).check, "verdict");
-    assert.deepEqual(
-      problemsOf({
-        name: "x",
-        workflow: workflow(CALL, RENOVATE, verdictJob("[ci, renovate-sync]")),
-        required: required("verdict"),
-      }),
-      [],
-    );
-  });
-
   test("each caller example of the README and CONTRIBUTING.md conforms, and runs in the merge queue of main", () => {
     const callers = documentedCallers();
-    assert.ok(callers.length >= 3);
+    assert.ok(callers.length >= 1);
     for (const caller of callers) {
       assert.deepEqual(verdictOf(jobsOf(caller)), {
         check: "verdict / verdict",

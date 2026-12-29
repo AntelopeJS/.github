@@ -1,7 +1,6 @@
 import {
-  applyPackageRules,
+  applied,
   checkAutoMerge,
-  config,
   generateBranchName,
   platformScmImpls,
   platforms,
@@ -44,10 +43,7 @@ export async function branchOf(repository: string): Promise<Config> {
     updateType: "minor",
     packageFile: "package.json",
   };
-  const result = await applyPackageRules(
-    { ...config, ...upgrade, packageName: upgrade.depName },
-    "pre-lookup",
-  );
+  const result = await applied(upgrade);
   generateBranchName(result);
   return { ...result, isConflicted: false };
 }

@@ -128,8 +128,8 @@ describe("renovate-sweep ejected heads", () => {
       true,
     );
     assert.equal(
-      pull({ removals: [QUEUE_REMOVAL], removedBy: "antony" }).headRemovals,
-      0,
+      pull({ removals: [QUEUE_REMOVAL], removedBy: "antony" }).headRemoved,
+      false,
       "a person dequeued it",
     );
   });

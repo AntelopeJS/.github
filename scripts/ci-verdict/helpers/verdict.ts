@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { isList, isObject, isText } from "../../ci-metrics/json.ts";
+import { isObject, isText } from "../../ci-metrics/json.ts";
+import { step } from "../../ci-tier/helpers/workflow.ts";
 import { read } from "./read.ts";
 import { parseYaml, type RequiredCheck } from "../verdict.ts";
 
@@ -28,20 +29,6 @@ export const sharedVerdictJob = (
 export const required = (...contexts: string[]): RequiredCheck[] =>
   contexts.map((context) => ({ context, ruleset: `the ruleset "R" (1)` }));
 
-/** The script of the step named `name` of the job `id` of `workflow`. */
-export function stepRun(workflow: string, id: string, name: string): string {
-  const parsed = parseYaml(workflow);
-  const jobs = isObject(parsed) ? parsed.jobs : undefined;
-  const job = isObject(jobs) && Object.hasOwn(jobs, id) ? jobs[id] : undefined;
-  const steps = isObject(job) && isList(job.steps) ? job.steps : [];
-  const step = steps.find(
-    (candidate) => isObject(candidate) && candidate.name === name,
-  );
-  const run = isObject(step) ? step.run : undefined;
-  assert.ok(isText(run), `the ${id} job has a step ${name} that runs a script`);
-  return run;
-}
-
 export const runScript = (
   run: string,
   needs: Record<string, { result: string; outputs: Record<string, string> }>,
@@ -67,26 +54,6 @@ export const results = (
       return [job, { result, outputs }];
     }),
   );
-
-/** The inline `verdict` job that tooling-configs wrote into each caller's ci.yml before ci-verdict.yml. */
-export const legacy = `jobs:
-  verdict:
-    needs: [ci, renovate-sync]
-    if: \${{ !cancelled() }}
-    runs-on: \${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'blacksmith-2vcpu-ubuntu-2404') }}
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Fail when a job failed or was cancelled
-        env:
-          NEEDS: \${{ toJSON(needs) }}
-        run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\\(.key): \\(.value.result)"' <<< "$NEEDS")
-          if [ -n "$failed" ]; then
-            echo "$failed"
-            exit 1
-          fi
-`;
 
 /** Each workflow the README and CONTRIBUTING.md show that calls ci-node.yml. */
 export function documentedCallers(): string[] {
@@ -118,11 +85,10 @@ export const defaults = () => ({
   DRAFT: defaultOf("draft"),
 });
 
-export const verdictRun = stepRun(
-  ciVerdict,
-  "verdict",
+const verdictRun = step(
+  ciVerdict.split("\n"),
   "Fail when a job failed or was cancelled",
-);
+).run;
 export const verdict = (
   entries: Record<string, string>,
   inputs: Record<string, string> = {},

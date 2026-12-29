@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { parseJson } from "../ci-metrics/json.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import {
   alignRanges,
-  floorOf,
   formatMovedRanges,
   rangesOf,
 } from "./demo-sync-ranges.ts";
-import { AMENDED } from "./helpers/module-locks-publish.ts";
-import { readText } from "./helpers/read.ts";
+import { AMENDED } from "./helpers/module-locks.ts";
 import {
   git,
   repoFile,
   repository,
   root,
   runStep,
+  stagedPatch,
   write,
 } from "./helpers/workflow.ts";
 
@@ -56,19 +55,6 @@ const template = (): string =>
   });
 
 describe("the ranges the sync raises in the template's own manifests", () => {
-  test("a range starts at its first version, and a range that names none has no floor", () => {
-    assert.deepEqual(floorOf("^0.10.7"), [0, 10, 7]);
-    assert.deepEqual(floorOf(">=0.17.1 <0.18.0"), [0, 17, 1]);
-    assert.deepEqual(floorOf("^17"), [17, 0, 0]);
-    assert.deepEqual(floorOf("~6.1"), [6, 1, 0]);
-    assert.deepEqual(floorOf(">= 4"), [4, 0, 0]);
-    assert.equal(floorOf("*"), null);
-    assert.equal(floorOf("next-7"), null);
-    assert.equal(floorOf("workspace:^"), null);
-    assert.equal(floorOf("$@antelopejs/interface-dms"), null);
-    assert.equal(floorOf("latest"), null);
-  });
-
   test("a range the synced demo declares at a higher version is raised, and one the template holds higher or equal stays", () => {
     const synced = rangesOf(
       parseJson(
@@ -113,15 +99,43 @@ describe("the ranges the sync raises in the template's own manifests", () => {
     assert.equal(formatMovedRanges([]), "");
   });
 
-  test("a short range is raised too", () => {
+  test("a short or wildcard range is raised too", () => {
     assert.deepEqual(
       alignRanges(
-        rangesOf(parseJson(manifest({ dotenv: "^18" }))),
-        parseJson(manifest({ dotenv: "^17" })),
+        rangesOf(parseJson(manifest({ dotenv: "^18", vue: "^3.0.0" }))),
+        parseJson(manifest({ dotenv: "^17", vue: "*" })),
         "package.json",
       ).moved,
-      [{ file: "package.json", name: "dotenv", from: "^17", to: "^18" }],
+      [
+        { file: "package.json", name: "dotenv", from: "^17", to: "^18" },
+        { file: "package.json", name: "vue", from: "*", to: "^3.0.0" },
+      ],
     );
+  });
+
+  test("an npm alias or non-registry spec stays as it is", () => {
+    const synced = rangesOf(
+      parseJson(
+        manifest({
+          alias: "^2.0.0",
+          ws: "^2.0.0",
+          cat: "^2.0.0",
+          tag: "^2.0.0",
+        }),
+      ),
+    );
+    const owned = parseJson(
+      manifest({
+        alias: "npm:other@^1.0.0",
+        ws: "workspace:^",
+        cat: "$@antelopejs/interface-dms",
+        tag: "latest",
+      }),
+    );
+    assert.deepEqual(alignRanges(synced, owned, "package.json"), {
+      manifest: owned,
+      moved: [],
+    });
   });
 
   test("peer ranges and every other field of the manifest stay as they are", () => {
@@ -212,15 +226,8 @@ describe("the sync job", () => {
 
 describe("the sync patch check", () => {
   const checkPatch = (dir: string, change: () => void) => {
-    change();
-    git(dir, "add", "-A");
-    const patch = spawnSync("git", ["diff", "--cached", "--binary"], {
-      cwd: dir,
-      encoding: "utf8",
-    }).stdout;
-    git(dir, "reset", "-q", "--hard");
     const temp = mkdtempSync(join(root, "demo-check-"));
-    write(join(temp, "demo-sync"), { "sync.patch": patch });
+    write(join(temp, "demo-sync"), { "sync.patch": stagedPatch(dir, change) });
     return runStep(workflow, CHECK, dir, { RUNNER_TEMP: temp });
   };
 

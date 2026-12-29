@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { step } from "../../ci-tier/helpers/workflow.ts";
 
 const WORKFLOW = fs
   .readFileSync(
@@ -12,20 +13,6 @@ const WORKFLOW = fs
     "utf8",
   )
   .split("\n");
-
-/** The shell of the step of the job that `line` names, with the indentation of the workflow removed. */
-function stepShell(job: string, line: string): string {
-  const lines = workflowJob(job);
-  const start = lines.indexOf(line);
-  const body = lines.slice(lines.indexOf("        run: |", start) + 1);
-  const end = body.findIndex(
-    (text) => text.trim() !== "" && !text.startsWith("          "),
-  );
-  return body
-    .slice(0, end === -1 ? undefined : end)
-    .map((text) => text.slice(10))
-    .join("\n");
-}
 
 /** Runs the `changed` step for the event in the checkout, as a runner does, and returns what it writes to `GITHUB_OUTPUT`. */
 export function changedOutput(
@@ -43,7 +30,10 @@ export function changedOutput(
       "-eo",
       "pipefail",
       "-c",
-      stepShell("discover", "        id: changed"),
+      step(
+        workflowJob("discover"),
+        "Tell whether the change touches the public files",
+      ).run,
     ],
     {
       cwd: checkout,
@@ -69,9 +59,9 @@ export function packageOutput(
 ): string {
   const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "package-"));
   const output = path.join(runnerTemp, "github-output");
-  for (const line of [
-    "      - name: Pack the interface",
-    "        id: package",
+  for (const name of [
+    "Pack the interface",
+    "Compare the package with the one the base packs",
   ]) {
     const result = spawnSync(
       "bash",
@@ -81,7 +71,7 @@ export function packageOutput(
         "-eo",
         "pipefail",
         "-c",
-        stepShell("discover", line),
+        step(workflowJob("discover"), name).run,
       ],
       {
         cwd: checkout,
@@ -97,9 +87,7 @@ export function packageOutput(
       },
     );
     if (result.status !== 0)
-      throw new Error(
-        `${line.trim()} failed: ${result.stdout}${result.stderr}`,
-      );
+      throw new Error(`${name} failed: ${result.stdout}${result.stderr}`);
   }
   const written = fs.readFileSync(output, "utf8");
   fs.rmSync(runnerTemp, { recursive: true, force: true });
@@ -126,7 +114,7 @@ export function artifactName(job: string, directory: string): string {
       "-eo",
       "pipefail",
       "-c",
-      `${stepShell(job, "        id: artifact")}\ncat "$GITHUB_OUTPUT"`,
+      `${step(workflowJob(job), "Name the tarball artifact").run}\ncat "$GITHUB_OUTPUT"`,
     ],
     {
       env: {

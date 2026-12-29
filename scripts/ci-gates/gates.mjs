@@ -92,13 +92,6 @@ const isRecord = (value) =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Whether `value` is a string.
- * @param {unknown} value
- * @returns {value is string}
- */
-const isText = (value) => typeof value === "string";
-
-/**
  * The inputs of ci-node.yml from `values`, keyed by their ci-node.yml names as `toJSON(inputs)` or a caller's `with:` holds them.
  * @param {Record<string, unknown>} values
  * @returns {Inputs}
@@ -143,7 +136,7 @@ export async function callerInputs(root) {
         ? Object.values(workflow.jobs)
         : [];
     for (const job of jobs) {
-      if (isRecord(job) && isText(job.uses) && CI_NODE.test(job.uses))
+      if (isRecord(job) && CI_NODE.test(String(job.uses)))
         return isRecord(job.with) ? job.with : {};
     }
   }
@@ -485,20 +478,6 @@ function secrets({ root, base, cache, env }) {
   );
 }
 
-/**
- * `skip`, the comma-separated steps of `ANTELOPEJS_CHECKS_SKIP`, with `ci:gates` added: `pnpm run checks` runs
- * that step, and this run already runs the other gates of its own.
- * @param {string | undefined} skip
- * @returns {string}
- */
-function skipCiGates(skip) {
-  const steps = (skip ?? "")
-    .split(",")
-    .map((step) => step.trim())
-    .filter((step) => step !== "");
-  return [...new Set([...steps, "ci:gates"])].join(",");
-}
-
 /** The tier a pull request gets, which the gates run in when CI sets none, so they run alike on a developer's machine. */
 const DEFAULT_TIER = "fast";
 
@@ -520,7 +499,7 @@ const RUNS = new Map([
     ({ root, env }) =>
       bash("pnpm run checks", root, {
         ...env,
-        ANTELOPEJS_CHECKS_SKIP: skipCiGates(env.ANTELOPEJS_CHECKS_SKIP),
+        ANTELOPEJS_CHECKS_SKIP: `${env.ANTELOPEJS_CHECKS_SKIP ?? ""},ci:gates`,
       }),
   ],
   ["skills", skills],

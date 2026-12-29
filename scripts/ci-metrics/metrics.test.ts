@@ -217,7 +217,10 @@ test("the report counts shares, splits wall-clock by event and tier, and details
     days: 7,
     runs: [...dmsRuns, ...smallRuns, other],
   };
-  const result = report({ ci: dataset, org: dataset });
+  const result = report(
+    { ci: dataset, org: dataset },
+    { focus: "dms", smallJobMinutes: 5 },
+  );
 
   assert.equal(result.ci.runs, 8);
   assert.equal(result.ci.cancelledShare, 0.25);
@@ -270,7 +273,10 @@ test("a repository's share is 0 when no sampled job of the window ran", () => {
     days: 14,
     runs: [run({ jobs: [job("a", 0, 10, "skipped")] })],
   };
-  const { org } = report({ ci: idle, org: idle });
+  const { org } = report(
+    { ci: idle, org: idle },
+    { focus: "dms", smallJobMinutes: 5 },
+  );
   assert.deepEqual(
     org.byRepo.map(({ share }) => share),
     [0],

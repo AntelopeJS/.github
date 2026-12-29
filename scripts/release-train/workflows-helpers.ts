@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { compileFunction } from "node:vm";
+import { write } from "../ci-gates/helpers/git.ts";
+import { keyValues, step } from "../ci-tier/helpers/workflow.ts";
 import { readText } from "./helpers/read.ts";
 import {
   isObject,
@@ -27,24 +29,10 @@ export const text = workflowText("release-npm.yml");
 export const root = mkdtempSync(join(tmpdir(), "release-workflows-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-function runBlock(text: string, step: string): string {
-  const lines = text.split("\n");
-  const start = lines.indexOf(`      - name: ${step}`);
-  assert.notEqual(start, -1, `no step ${step}`);
-  const end = lines.findIndex(
-    (line, index) => index > start && line.startsWith("      - "),
-  );
-  const runLine = lines.indexOf("        run: |", start);
-  assert.ok(
-    runLine !== -1 && (end === -1 || runLine < end),
-    `step ${step} has no run block`,
-  );
-  const body: string[] = [];
-  for (const line of lines.slice(runLine + 1)) {
-    if (line !== "" && !line.startsWith("          ")) break;
-    body.push(line.slice(10));
-  }
-  return body.join("\n");
+function runBlock(text: string, name: string): string {
+  const { run } = step(text.split("\n"), name);
+  assert.notEqual(run, "", `step ${name} has no run block`);
+  return run;
 }
 
 /** The outcome of one workflow run step executed in bash. */
@@ -240,17 +228,7 @@ export function runs(
   );
 }
 
-export function outputsOf(outputs: string): Record<string, string> {
-  return Object.fromEntries(
-    outputs
-      .split("\n")
-      .filter(Boolean)
-      .map((entry) => {
-        const [key = "", value = ""] = entry.split(/=(.*)/s);
-        return [key, value];
-      }),
-  );
-}
+export { keyValues as outputsOf };
 
 /** Writes executable shell stubs under a directory of `root` and returns that directory. */
 export function stubs(
@@ -353,10 +331,7 @@ export function commitFiles(
   message: string,
   files: Record<string, string>,
 ): string {
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(join(cwd, path, ".."), { recursive: true });
-    writeFileSync(join(cwd, path), content);
-  }
+  write(cwd, files);
   git(cwd, "add", "--all");
   git(cwd, "commit", "--quiet", "-m", message);
   return git(cwd, "rev-parse", "HEAD");

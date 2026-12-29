@@ -151,10 +151,5 @@ export interface ReportOptions {
   smallJobMinutes: number;
 }
 
-export const defaultReportOptions: ReportOptions = {
-  focus: "dms",
-  smallJobMinutes: 5,
-};
-
 export const isTier = (value: string): value is Tier =>
   tiers.some((tier) => tier === value);

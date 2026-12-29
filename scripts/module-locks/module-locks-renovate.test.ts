@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
+import { readText } from "../release-train/helpers/read.ts";
 import {
   nextRun,
   repository,
@@ -23,12 +23,25 @@ import {
   COMMIT,
   COPY,
   LOCK_COMMIT,
+  PRUNE,
   RUN,
   WAIT,
   lock,
   renovate,
 } from "./helpers/module-locks.ts";
-import { bump } from "./helpers/module-locks-renovate.ts";
+
+function bump(
+  files: Record<string, string>,
+  bumped: Record<string, string>,
+  recorded: Record<string, string>,
+) {
+  const dir = repository(files);
+  git(dir, "checkout", "-qb", "renovate/antelopejs-modules");
+  write(dir, bumped);
+  git(dir, "commit", "-qam", "bump");
+  write(dir, recorded);
+  return { dir, prune: runStep(renovate, PRUNE, dir, { BASE_REF: "main" }) };
+}
 
 describe("module-locks-renovate.yml replaced versions", () => {
   test("deletes the lock of a replaced version that starts its line", () => {

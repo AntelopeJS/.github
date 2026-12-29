@@ -1,22 +1,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { readText } from "./helpers/read.ts";
-import {
-  repoFile,
-  root,
-  runStep,
-  type StepResult,
-} from "./helpers/workflow.ts";
+import { readText } from "../release-train/helpers/read.ts";
+import { CHECK, PUBLISH, refresh } from "./helpers/module-locks.ts";
+import { root, runStep, type StepResult } from "./helpers/workflow.ts";
 
-const refresh = repoFile(".github/workflows/module-locks-refresh.yml");
 const SKIP =
   "Skip the run while a Renovate AntelopeJS packages pull request is open";
-const GUARDED = [
-  "Check the refresh patch",
-  "Push the refreshed locks",
-  "Open, update or close the pull request, and turn on its auto-merge",
-];
+const GUARDED = [CHECK, "Push the refreshed locks", PUBLISH];
 
 const skip = (open: object[]): StepResult =>
   runStep(refresh, SKIP, root, {
