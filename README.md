@@ -1868,7 +1868,9 @@ request in the template.
 name in the AntelopeJS/interfaces manifest, `project` or `module` init, the
 start command and the log line that means it is ready. The `Templates` job
 fails when the rows and the manifest's templates differ. Each template then
-runs in its own job beside a MongoDB on port 27017. The Docker templates
+runs in its own job beside a MongoDB on port 27017. The rows of the templates
+that use PostgreSQL start the one of the template's own `compose.yaml` first,
+with `docker compose up -d --wait`. The Docker templates
 run their container as uid 1000, which differs from the runner's user, so
 their rows make the project writable for every user before `docker compose up`. It fails when the command
 exits or prints an error line of `ajs` (one that starts with `✖ `, or
