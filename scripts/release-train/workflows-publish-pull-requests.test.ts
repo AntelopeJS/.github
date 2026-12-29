@@ -56,20 +56,6 @@ describe("release-npm.yml pull request previews", () => {
     const installer = stubs("pkg-pr-new-installer", {
       npm: `#!/bin/sh\nprintf '%s\\n' "$@" > '${installed}'\n`,
     });
-    const install = runStep(text, "Install pkg.pr.new", root, {
-      PATH: `${installer}:${process.env.PATH ?? ""}`,
-    });
-    assert.equal(install.status, 0, install.stderr);
-    assert.deepEqual(readText(installed).trimEnd().split("\n"), [
-      "install",
-      "--no-save",
-      "--no-audit",
-      "--no-fund",
-      "--prefix",
-      join(root, "pkg-pr-new"),
-      "pkg-pr-new@0.0.94",
-    ]);
-
     const manifest = {
       name: "@antelopejs/x",
       version: "0.4.2",
@@ -84,10 +70,20 @@ describe("release-npm.yml pull request previews", () => {
     const log = join(root, "pkg-pr-new-publish.log");
     const version = "0.0.0-pr.12.3.gabc1234";
     const published = runStep(text, "Publish to pkg.pr.new", directory, {
+      PATH: `${installer}:${process.env.PATH ?? ""}`,
       VERSION: version,
       PKG_PR_NEW_LOG: log,
     });
     assert.equal(published.status, 0, published.stderr);
+    assert.deepEqual(readText(installed).trimEnd().split("\n"), [
+      "install",
+      "--no-save",
+      "--no-audit",
+      "--no-fund",
+      "--prefix",
+      join(root, "pkg-pr-new"),
+      "pkg-pr-new@0.0.94",
+    ]);
     const [cwd = "", ...args] = readText(log).trimEnd().split("\n");
     assert.equal(realpathSync(cwd), realpathSync(directory));
     assert.deepEqual(args, ["publish", "--pnpm", "--comment=update", "."]);
@@ -127,24 +123,40 @@ describe("release-npm.yml pull request previews of a workspace", () => {
       ),
       "packages/interface-dms-builder/.release-it.json": "{}\n",
     });
+    const installer = stubs("pkg-pr-new-workspace-installer", {
+      npm: '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$NPM_INSTALL_LOG"\n',
+    });
     const version = "0.0.0-pr.12.3.gabc1234";
     const publish = (member: string) => {
       const log = join(root, `pkg-pr-new-${member.replaceAll("/", "-")}.log`);
+      const npmLog = join(
+        root,
+        `pkg-pr-new-npm-${member.replaceAll("/", "-")}.log`,
+      );
       const result = runStep(
         text,
         "Publish to pkg.pr.new",
         join(directory, member),
-        { VERSION: version, PKG_PR_NEW_LOG: log, WORKSPACE_DIRECTORY: "." },
+        {
+          PATH: `${installer}:${process.env.PATH ?? ""}`,
+          VERSION: version,
+          PKG_PR_NEW_LOG: log,
+          NPM_INSTALL_LOG: npmLog,
+          WORKSPACE_DIRECTORY: ".",
+        },
       );
       assert.equal(result.status, 0, result.stderr);
       return {
         ...result,
+        installed: existsSync(npmLog),
         call: existsSync(log) ? readText(log).trimEnd().split("\n") : null,
       };
     };
     const sibling = publish("packages/interface-dms");
     assert.equal(sibling.call, null);
+    assert.equal(sibling.installed, false);
     const first = publish("packages/dms");
+    assert.equal(first.installed, true);
     assert.deepEqual(first.call?.slice(1), [
       "publish",
       "--pnpm",

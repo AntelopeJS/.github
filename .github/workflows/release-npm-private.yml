@@ -49,9 +49,6 @@ on:
         description: Token allowed to install and publish private packages
         required: false
 
-permissions:
-  contents: read
-
 jobs:
   release:
     permissions:

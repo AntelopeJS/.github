@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
   checkout,
   firstCommit,
   head,
+  root,
   runStep,
   text,
 } from "./workflows-helpers.ts";
@@ -134,5 +137,40 @@ describe("release-npm.yml planned commit", () => {
       moved.stderr,
       `main moved since the plan: HEAD is ${head}, the plan released ${firstCommit}. Run the release train again.\n`,
     );
+  });
+
+  test("Validate package directory accepts directories inside GITHUB_WORKSPACE and refuses paths outside or missing package.json", () => {
+    const base = join(root, "validate-pkg-dir");
+    const workspace = join(base, "repo");
+    const outside = join(base, "outside");
+    mkdirSync(join(workspace, "packages", "x"), { recursive: true });
+    mkdirSync(join(workspace, "empty"), { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(workspace, "package.json"), "{}\n");
+    writeFileSync(join(workspace, "packages", "x", "package.json"), "{}\n");
+    writeFileSync(join(outside, "package.json"), "{}\n");
+    writeFileSync(join(workspace, "file.txt"), "x\n");
+    symlinkSync(join(workspace, "packages", "x"), join(workspace, "link-in"));
+    symlinkSync(outside, join(workspace, "link-out"));
+
+    const check = (directory: string) =>
+      runStep(text, "Validate package directory", workspace, {
+        GITHUB_WORKSPACE: workspace,
+        PACKAGE_DIRECTORY: directory,
+      });
+
+    for (const ok of [".", "packages/x", "./packages/x", "link-in"])
+      assert.equal(check(ok).status, 0, ok);
+    for (const bad of [
+      "",
+      workspace,
+      "..",
+      "../outside",
+      "link-out",
+      "missing",
+      "file.txt",
+      "empty",
+    ])
+      assert.equal(check(bad).status, 1, bad);
   });
 });

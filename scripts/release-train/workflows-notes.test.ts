@@ -132,6 +132,7 @@ describe("release-npm.yml release notes, the changelog section", () => {
     assert.deepEqual(custom.config, {
       git: { requireCleanWorkingDir: false },
       github: { releaseNotes: `cat '${join(root, "release-notes.md")}'` },
+      plugins: {},
       npm: { publish: false },
       hooks: {
         "after:bump": afterBump(custom.directory),

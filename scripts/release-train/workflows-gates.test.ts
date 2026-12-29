@@ -189,10 +189,9 @@ describe("release-npm.yml gates of the stable and repin modes", () => {
           NPM_ANTELOPE_TOKEN: "",
           ...secrets,
         });
-        const app = /^app=(.*)$/m.exec(result.outputs)?.[1] ?? "";
         const minted =
-          evaluate(mint, { steps: { credentials: { outputs: { app } } } }) ===
-          true;
+          result.status === 0 &&
+          evaluate(mint, { steps: { mode: { outputs: { mode } } } }) === true;
         const steps = {
           token: { outputs: { token: minted ? "app-token" : "" } },
         };
@@ -235,7 +234,6 @@ describe("release-npm.yml job steps and runners", () => {
   test("each publishing step runs for the modes and registries it serves, and no other", () => {
     const publishers = [
       "Publish preview",
-      "Install pkg.pr.new",
       "Publish to pkg.pr.new",
       "Publish stable release",
     ];
@@ -262,7 +260,6 @@ describe("release-npm.yml job steps and runners", () => {
     }
     assert.deepEqual(published("pull-request", "private"), ["Publish preview"]);
     assert.deepEqual(published("pull-request", "public"), [
-      "Install pkg.pr.new",
       "Publish to pkg.pr.new",
     ]);
   });
@@ -417,8 +414,15 @@ describe("release-npm.yml", () => {
       "the job inherits the grant of the entry that calls it, and a private caller grants no id-token",
     );
     for (const entry of ["release-npm-public.yml", "release-npm-private.yml"]) {
+      const content = workflowText(entry);
+      const jobs = [
+        ...content
+          .slice(content.indexOf("\njobs:\n"))
+          .matchAll(/^ {2}([\w-]+):$/gm),
+      ].map(([, id]) => id);
+      assert.deepEqual(jobs, ["release"], entry);
       assert.match(grant(entry), /^ {6}contents: read$/m, entry);
-      assert.doesNotMatch(workflowText(entry), /contents: write/, entry);
+      assert.doesNotMatch(content, /contents: write/, entry);
     }
   });
 

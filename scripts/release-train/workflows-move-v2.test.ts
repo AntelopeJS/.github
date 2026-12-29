@@ -257,4 +257,11 @@ describe("move-v2.yml", () => {
     );
     assert.equal(v2Of(repo), repo.first);
   });
+
+  test("checks out with full history (which fetches tags), mints a revocable app token, and runs no step after Move v2", () => {
+    assert.match(move, /^ {10}fetch-depth: 0$/m);
+    assert.match(move, /uses: actions\/create-github-app-token@/);
+    const steps = move.split("\n      - ").slice(1);
+    assert.ok(steps.at(-1)?.startsWith("name: Move v2\n"));
+  });
 });

@@ -36,6 +36,7 @@ export interface CustomManager {
   matchStrings: string[];
 }
 export interface Preset extends Config {
+  ignorePaths: string[];
   customManagers: CustomManager[];
 }
 export interface Upgrade {

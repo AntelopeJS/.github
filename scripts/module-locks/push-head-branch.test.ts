@@ -46,8 +46,8 @@ fi
 
   const result = runStep(push, "Push HEAD to the head branch", dir, {
     GH_TOKEN: "secret",
-    GH_REPO: "AntelopeJS/demo",
-    HEAD_REF: BRANCH,
+    GITHUB_REPOSITORY: "AntelopeJS/demo",
+    GITHUB_HEAD_REF: BRANCH,
     HEAD_SHA: headSha,
     PATH: `${bin}:${process.env.PATH}`,
     GIT_CONFIG_COUNT: "1",

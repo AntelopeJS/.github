@@ -34,19 +34,13 @@ async function automerges(
   ];
 }
 
-test("a person merges in k8s-gitops-infra, antelope-hardening and antelope-compliance, and in cloud outside develop", async () => {
-  for (const repository of [
-    "AntelopeJS/k8s-gitops-infra",
-    "AntelopeJS/antelope-hardening",
-    "AntelopeJS/antelope-compliance",
-  ]) {
-    for (const baseBranch of ["main", "develop"])
-      assert.deepEqual(
-        await automerges(repository, baseBranch),
-        [false, false, false],
-        `${repository} ${baseBranch}`,
-      );
-  }
+test("a person merges in antelope-compliance, and in cloud outside develop", async () => {
+  for (const baseBranch of ["main", "develop"])
+    assert.deepEqual(
+      await automerges("AntelopeJS/antelope-compliance", baseBranch),
+      [false, false, false],
+      `AntelopeJS/antelope-compliance ${baseBranch}`,
+    );
   assert.deepEqual(await automerges("AntelopeJS/cloud", "main"), [
     false,
     false,

@@ -21,7 +21,9 @@ import {
   workflowText,
 } from "./workflows-helpers.ts";
 
-const caller = readText(new URL("./frozen-caller.yml", import.meta.url));
+const caller = readText(
+  new URL("../../workflow-templates/npm-release.yml", import.meta.url),
+);
 
 function section(text: string, path: readonly string[]): JsonObject {
   let node: Json | undefined = parseJson(JSON.stringify(parse(text)));

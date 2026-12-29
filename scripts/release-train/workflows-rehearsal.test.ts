@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { keyValues as outputsOf } from "../ci-tier/helpers/workflow.ts";
 import { readText } from "./helpers/read.ts";
 import {
   condition,
@@ -10,10 +9,7 @@ import {
   git,
   packageDirectory,
   packagePath,
-  root,
   runs,
-  runStep,
-  text,
 } from "./workflows-helpers.ts";
 import type { Evaluated } from "./workflows-helpers.ts";
 import { releaseIt } from "./workflows-release-it.ts";
@@ -189,27 +185,16 @@ describe("release-npm.yml rehearsal steps", () => {
       "Stage stable dependencies",
       "Push the stable ranges",
       "Publish preview",
-      "Install pkg.pr.new",
       "Publish to pkg.pr.new",
     ];
-    const credentials = (mode: string): string =>
-      outputsOf(
-        runStep(text, "Validate release credentials", root, {
-          MODE: mode,
-          REGISTRY: "public",
-          RELEASE_APP_ID: "1",
-          RELEASE_APP_PRIVATE_KEY: "key",
-          NPM_ANTELOPE_TOKEN: "",
-        }).outputs,
-      ).app ?? "";
     assert.equal(
-      credentials("rehearsal"),
-      "",
+      runs("Create the release token", "rehearsal"),
+      false,
       "a rehearsal asks for no app token",
     );
-    assert.equal(credentials("stable"), "true");
+    assert.equal(runs("Create the release token", "stable"), true);
     const ran = (mode: string, steps: string[]) =>
-      steps.filter((step) => runs(step, mode, { app: credentials(mode) }));
+      steps.filter((step) => runs(step, mode));
     assert.deepEqual(ran("rehearsal", [...stable, ...others]), stable);
     assert.deepEqual(ran("stable", stable), stable);
     const command = (mode: string, given: string): Evaluated =>

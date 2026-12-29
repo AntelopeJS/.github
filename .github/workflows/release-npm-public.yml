@@ -46,9 +46,6 @@ on:
         description: Private key of that GitHub App
         required: false
 
-permissions:
-  contents: read
-
 jobs:
   release:
     permissions:

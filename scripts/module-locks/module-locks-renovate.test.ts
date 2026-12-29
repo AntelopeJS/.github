@@ -81,6 +81,31 @@ describe("module-locks-renovate.yml replaced versions", () => {
       "?? antelope-lock/@antelopejs/api@11.1.0/pnpm-lock.yaml",
     );
   });
+
+  test("matches prerelease and build versions on word boundaries, and ignores partial matches with trailing suffixes", () => {
+    const { dir, prune } = bump(
+      {
+        "antelope.test.ts":
+          'a: "1.0.0-next.1+b2",\nb: "1.0.0-alpha",\nc: "v1.0.0",\nd: "1.0.0.1",\n',
+        ...lock("antelope-lock", "@antelopejs/api@1.0.0-next.1+b2"),
+        ...lock("antelope-lock", "@antelopejs/api@1.0.0"),
+      },
+      {
+        "antelope.test.ts":
+          'a: "1.0.0-next.2+b3",\nb: "2.0.0-alpha",\nc: "v2.0.0",\nd: "2.0.0.1",\n',
+      },
+      lock("antelope-lock", "@antelopejs/api@1.0.0-next.2+b3"),
+    );
+
+    assert.equal(prune.status, 0, prune.stderr);
+    assert.equal(
+      git(dir, "status", "--porcelain", "--untracked-files=all"),
+      [
+        "D  antelope-lock/@antelopejs/api@1.0.0-next.1+b2/pnpm-lock.yaml",
+        "?? antelope-lock/@antelopejs/api@1.0.0-next.2+b3/pnpm-lock.yaml",
+      ].join("\n"),
+    );
+  });
 });
 
 describe("module-locks-renovate.yml locks", () => {

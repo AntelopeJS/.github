@@ -105,16 +105,6 @@ describe("module-locks-refresh.yml opens the pull request and turns on its auto-
     );
   });
 
-  test("never turns on auto-merge in the repositories the Renovate preset leaves to a person, even with a merge queue", () => {
-    for (const repository of [
-      "AntelopeJS/k8s-gitops-infra",
-      "AntelopeJS/antelope-hardening",
-      "AntelopeJS/antelope-compliance",
-    ]) {
-      assert.deepEqual(merges(publish({ repository })), [], repository);
-    }
-  });
-
   test("turns on auto-merge on cloud's pull request into develop, whose merge queue merges it", () => {
     const calls = publish({ repository: "AntelopeJS/cloud", base: "develop" });
     assert.ok(

@@ -100,7 +100,6 @@ jobs:
           fi
 
       - name: Validate release credentials
-        id: credentials
         env:
           MODE: ${{ steps.mode.outputs.mode }}
           REGISTRY: ${{ inputs.registry }}
@@ -121,18 +120,14 @@ jobs:
               exit 1
               ;;
           esac
-          if [ "$MODE" = stable ] || [ "$MODE" = repin ]; then
-            if [ -n "$RELEASE_APP_ID" ] && [ -n "$RELEASE_APP_PRIVATE_KEY" ]; then
-              echo "app=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY are not configured." >&2
-              exit 1
-            fi
+          if { [ "$MODE" = stable ] || [ "$MODE" = repin ]; } && { [ -z "$RELEASE_APP_ID" ] || [ -z "$RELEASE_APP_PRIVATE_KEY" ]; }; then
+            echo "RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY are not configured." >&2
+            exit 1
           fi
 
       - name: Create the release token
         id: token
-        if: steps.credentials.outputs.app == 'true'
+        if: steps.mode.outputs.mode == 'stable' || steps.mode.outputs.mode == 'repin'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
@@ -160,7 +155,6 @@ jobs:
       - name: Validate package directory
         env:
           PACKAGE_DIRECTORY: ${{ inputs.package-directory }}
-          GITHUB_WORKSPACE: ${{ github.workspace }}
         run: |
           node <<'NODE'
           const fs = require('node:fs')
@@ -174,12 +168,6 @@ jobs:
           }
 
           const directory = path.resolve(workspace, input)
-          const relativeDirectory = path.relative(workspace, directory)
-          if (relativeDirectory === '..' || relativeDirectory.startsWith(`..${path.sep}`) || path.isAbsolute(relativeDirectory)) {
-            console.error('package-directory must stay inside the repository')
-            process.exit(1)
-          }
-
           let realDirectory
           try {
             realDirectory = fs.realpathSync(directory)
@@ -204,42 +192,10 @@ jobs:
           }
           NODE
 
-      - name: Resolve pnpm lockfile
-        id: lockfile
-        env:
-          PACKAGE_DIRECTORY: ${{ inputs.package-directory }}
-        run: |
-          set -euo pipefail
-          root=$(pwd -P)
-          directory=$(cd "$PACKAGE_DIRECTORY" && pwd -P)
-          lockfile=""
-          current="$directory"
-          while [ "$current" = "$root" ] || [ "${current#"$root"/}" != "$current" ]; do
-            if [ -f "$current/pnpm-lock.yaml" ]; then
-              if [ "$current" = "$root" ]; then
-                lockfile=pnpm-lock.yaml
-              else
-                lockfile="${current#"$root"/}/pnpm-lock.yaml"
-              fi
-              break
-            fi
-            if [ "$current" = "$root" ]; then
-              break
-            fi
-            current=$(dirname "$current")
-          done
-          if [ -z "$lockfile" ]; then
-            echo "No pnpm-lock.yaml found in $PACKAGE_DIRECTORY or any parent directory up to the repository root." >&2
-            exit 1
-          fi
-          echo "Using lockfile $lockfile"
-          echo "path=$lockfile" >> "$GITHUB_OUTPUT"
-
       - name: Resolve pnpm workspace root
         id: workspace
         env:
           PACKAGE_DIRECTORY: ${{ inputs.package-directory }}
-          LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
           node <<'NODE'
           const fs = require('node:fs')
@@ -279,8 +235,18 @@ jobs:
             if (current === root) break
           }
           const install = workspaces.findLast(includes) ?? workspaces[0] ?? directory
-          const installed = path.join(install, 'pnpm-lock.yaml')
-          const lockfile = fs.existsSync(installed) ? path.relative(root, installed) : process.env.LOCKFILE
+          const findLockfile = (from) => {
+            for (let current = from; ; current = path.dirname(current)) {
+              const candidate = path.join(current, 'pnpm-lock.yaml')
+              if (fs.existsSync(candidate)) return path.relative(root, candidate)
+              if (current === root) return ''
+            }
+          }
+          const lockfile = findLockfile(install) || findLockfile(directory)
+          if (!lockfile) {
+            console.error(`No pnpm-lock.yaml found in ${process.env.PACKAGE_DIRECTORY} or any parent directory up to the repository root.`)
+            process.exit(1)
+          }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `install-directory=${path.relative(root, install) || '.'}\nlockfile=${lockfile}\n`)
           NODE
 
@@ -350,8 +316,11 @@ jobs:
             fi
             [[ "$latest" == *-* ]] || echo "$latest"
           }
-          held() {
-            [ -n "$(npm view "$1@$2" version 2>/dev/null || true)" ]
+          stop_if_published() {
+            if [ -n "$(npm view "$1@$2" version 2>/dev/null || true)" ]; then
+              echo "::notice::$1@$2 is already published."
+              exit 0
+            fi
           }
           next_patch_of() {
             local latest major minor patch
@@ -393,20 +362,14 @@ jobs:
             version=$(next_patch_of "$name")
           elif [ "$MODE" = pull-request ]; then
             version="0.0.0-pr.$PULL_REQUEST.$(git rev-list --count HEAD).g$(git rev-parse --short=7 HEAD)"
-            if held "$name" "$version"; then
-              echo "::notice::$name@$version is already published."
-              exit 0
-            fi
+            stop_if_published "$name" "$version"
           elif [ "$MODE" = preview ]; then
             version=$(preview_of)
             if [ -z "$version" ]; then
               echo "::notice::$name ships nothing new since its last preview, so it gets no new one."
               exit 0
             fi
-            if held "$name" "$version"; then
-              echo "::notice::$name@$version is already published."
-              exit 0
-            fi
+            stop_if_published "$name" "$version"
             node > "$RUNNER_TEMP/siblings.tsv" <<'NODE'
           const { execFileSync } = require('node:child_process')
           const fs = require('node:fs')
@@ -518,10 +481,7 @@ jobs:
           }
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
           const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-          let top = null
-          try {
-            top = git(['rev-parse', '--show-toplevel']).trim()
-          } catch {}
+          const top = git(['rev-parse', '--show-toplevel']).trim()
           const nameOf = (file) => {
             try {
               return [JSON.parse(fs.readFileSync(path.join(top, path.dirname(file), 'package.json'), 'utf8')).name]
@@ -529,7 +489,7 @@ jobs:
               return []
             }
           }
-          const siblings = new Set(top === null || process.env.MODE === 'repin' ? [] : git(['ls-files', '-z', '--', ':(glob)**/.release-it.json'], top).split('\0').filter(Boolean).flatMap(nameOf))
+          const siblings = new Set(process.env.MODE === 'repin' ? [] : git(['ls-files', '-z', '--', ':(glob)**/.release-it.json'], top).split('\0').filter(Boolean).flatMap(nameOf))
           siblings.delete(pkg.name)
           const literal = fields.slice(0, 3).flatMap((field) =>
             Object.entries(pkg[field] ?? {}).filter(([name, spec]) => siblings.has(name) && !spec.startsWith('workspace:')).map(([name, spec]) => `${field} ${name} ${spec}`),
@@ -539,7 +499,7 @@ jobs:
             process.exit(1)
           }
           const previewFields = (name) => fields.filter((field) => Object.hasOwn(pkg[field] ?? {}, name) && isPreview(pkg[field][name]))
-          const tracked = (name) => top === null ? [] : git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
+          const tracked = (name) => git(['ls-files', '-z', '--', `:(glob)**/${name}`], top).split('\0').filter(Boolean).map((file) => path.join(top, file))
           const sourcePackage = /["']?\bpackage["']?\s*:\s*(["'`])([^"'`]+)\1/
           const sourceVersion = /(["']?\bversion["']?\s*:\s*(["'`]))([^"'`]+)(?=\2)/
           const configs = [...tracked('antelope.config.ts'), ...tracked('antelope.test.ts')].map((file) => [file, fs.readFileSync(file, 'utf8')])
@@ -604,7 +564,7 @@ jobs:
               recordMove(name, spec)
               fs.rmSync(path.join(lockFolder(file), 'antelope-lock', `${name}@${spec}`), { recursive: true, force: true })
             }
-            const leftovers = top === null ? [] : [...movedPins.values()].flatMap(({ name, version }) => {
+            const leftovers = [...movedPins.values()].flatMap(({ name, version }) => {
               const lockDirs = [...new Set(git(['ls-files', '-z', '--', `:(glob)**/*@${version}/**`], top).split('\0').filter((file) => file !== '' && fs.existsSync(path.join(top, file))).map((file) => file.slice(0, file.indexOf(`@${version}/`) + version.length + 1)))]
               let found = ''
               try {
@@ -701,12 +661,7 @@ jobs:
           git ls-files -z -- ':(glob)**/pnpm-lock.yaml' | while IFS= read -r -d '' lockfile; do
             folder=$(dirname "$lockfile")
             [ "$(cd "$folder" && pwd -P)" != "$install" ] || continue
-            escaped=$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')
-            if [ "$folder" = . ]; then
-              moved=$(git diff --name-only -- ':(glob)**/package.json')
-            else
-              moved=$(git diff --name-only -- ":(glob)${escaped}/**/package.json")
-            fi
+            moved=$(git -C "$folder" diff --name-only -- ':(glob)**/package.json')
             [ -z "$moved" ] || pnpm --dir "$root/$folder" install --lockfile-only --reporter=append-only
           done
 
@@ -766,13 +721,10 @@ jobs:
 
       - name: Stage stable dependencies
         if: steps.ranges.outputs.message != ''
-        env:
-          LOCKFILE: ${{ steps.lockfile.outputs.path }}
         run: |
           git add --update -- ':(glob)**/package.json'
           git ls-files -z -- ':(glob)**/antelope.config.ts' ':(glob)**/antelope.test.ts' | xargs -0 -r git add --update --
           git ls-files -z --modified --deleted --others --exclude-standard -- ':(glob)**/antelope-lock/**' | xargs -0 -r git add --all --
-          git add -- "$LOCKFILE"
           git add --update -- ':(glob)**/pnpm-lock.yaml'
 
       - name: Push the stable ranges
@@ -816,7 +768,6 @@ jobs:
             [new RegExp(String.raw`^>=\s*${VERSION}\s+<\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$`), (floor, match) => [Number(match[4]), Number(match[5] ?? 0), Number(match[6] ?? 0)]],
             [new RegExp(String.raw`^~${VERSION}$`), ([major, minor]) => [major, minor + 1, 0]],
             [new RegExp(String.raw`^\^${VERSION}$`), ([major, minor, patch]) => (major > 0 ? [major + 1, 0, 0] : minor > 0 ? [0, minor + 1, 0] : [0, 0, patch + 1])],
-            [new RegExp(String.raw`^=?${VERSION}$`), ([major, minor, patch]) => [major, minor, patch + 1]],
           ]
           const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
           const capped = (range, release) => syntaxes.some(([pattern, ceiling]) => {
@@ -999,7 +950,6 @@ jobs:
           fs.writeFileSync(changelog, entry ? text.slice(0, entry.index) + section + text.slice(entry.index) : `${text.trimEnd()}\n\n${section}`)
           git('add', '--', changelog)
           delete config.plugins?.['release-it-changelogen']
-          if (config.plugins && Object.keys(config.plugins).length === 0) delete config.plugins
           config.github = { ...config.github, releaseNotes: `cat '${notes}'` }
           config.git = { ...config.git, requireCleanWorkingDir: false }
           if (rehearsal) {
@@ -1018,8 +968,7 @@ jobs:
           }
           if (config.npm !== false) {
             if (config.npm?.publish !== false && RESUME !== 'true' && !rehearsal) {
-              const hooks = config.hooks ?? {}
-              config.hooks = { ...hooks, 'before:npm:release': [hooks['before:npm:release'] ?? []].flat().concat(`bash '${RUNNER_TEMP}/publish.sh' latest`) }
+              config.hooks['before:npm:release'] = [config.hooks['before:npm:release'] ?? []].flat().concat(`bash '${RUNNER_TEMP}/publish.sh' latest`)
             }
             config.npm = { ...config.npm, publish: false }
           }
@@ -1140,11 +1089,6 @@ jobs:
           NODE
           bash "$RUNNER_TEMP/publish.sh" "$TAG"
 
-      - name: Install pkg.pr.new
-        if: steps.mode.outputs.mode == 'pull-request' && inputs.registry == 'public' && steps.version.outputs.version != ''
-        run: |
-          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pkg-pr-new" pkg-pr-new@0.0.94
-
       - name: Publish to pkg.pr.new
         if: steps.mode.outputs.mode == 'pull-request' && inputs.registry == 'public' && steps.version.outputs.version != ''
         working-directory: ${{ inputs.package-directory }}
@@ -1182,6 +1126,7 @@ jobs:
           }
           NODE
           if [ -s "$RUNNER_TEMP/pkg-pr-new-directories" ]; then
+            npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pkg-pr-new" pkg-pr-new@0.0.94
             mapfile -t directories < "$RUNNER_TEMP/pkg-pr-new-directories"
             "$RUNNER_TEMP/pkg-pr-new/node_modules/.bin/pkg-pr-new" publish --pnpm --comment=update "${directories[@]}"
           fi

@@ -246,6 +246,7 @@ describe("release-npm.yml", () => {
         "e2e/playground-deps/pnpm-workspace.yaml": standalone,
       },
       automation: {
+        "pnpm-lock.yaml": "",
         "pnpm-workspace.yaml":
           "packages:\n  - 'packages/*'\n  - \"!packages/legacy\"\n  - ./packages/*/frontend-vue/\n",
         "packages/dms-automation/package.json": "{}\n",
@@ -257,11 +258,18 @@ describe("release-npm.yml", () => {
       },
       single: {
         "package.json": "{}\n",
+        "pnpm-lock.yaml": "",
         "pnpm-workspace.yaml": standalone,
         "frontend-vue/package.json": "{}\n",
         "frontend-vue/pnpm-workspace.yaml": standalone,
       },
-      bare: { "packages/x/package.json": "{}\n" },
+      unshared: {
+        "pnpm-workspace.yaml": members,
+        "packages/x/package.json": "{}\n",
+        "packages/x/pnpm-lock.yaml": "",
+      },
+      bare: { "packages/x/package.json": "{}\n", "pnpm-lock.yaml": "" },
+      nolock: { "packages/x/package.json": "{}\n" },
     } satisfies Record<string, Record<string, string>>;
     for (const [name, files] of Object.entries(repositories))
       write(join(root, `workspace-${name}`), files);
@@ -270,7 +278,7 @@ describe("release-npm.yml", () => {
         text,
         "Resolve pnpm workspace root",
         join(root, `workspace-${name}`),
-        { PACKAGE_DIRECTORY: directory, LOCKFILE: "governing" },
+        { PACKAGE_DIRECTORY: directory },
       );
       assert.equal(result.status, 0, result.stderr);
       return result.outputs;
@@ -278,12 +286,23 @@ describe("release-npm.yml", () => {
     const cases: [string, string, string, string?][] = [
       ["mailing", "packages/dms-mailing", ".", "pnpm-lock.yaml"],
       ["mailing", "./packages/dms-mailing/", ".", "pnpm-lock.yaml"],
-      ["mailing", "e2e/playground-deps", "e2e/playground-deps"],
-      ["automation", "packages/dms-automation", "."],
-      ["automation", "packages/dms-automation/frontend-vue", "."],
-      ["automation", "packages/legacy", "packages/legacy"],
-      ["single", ".", "."],
-      ["bare", "packages/x", "packages/x"],
+      [
+        "mailing",
+        "e2e/playground-deps",
+        "e2e/playground-deps",
+        "pnpm-lock.yaml",
+      ],
+      ["automation", "packages/dms-automation", ".", "pnpm-lock.yaml"],
+      [
+        "automation",
+        "packages/dms-automation/frontend-vue",
+        ".",
+        "pnpm-lock.yaml",
+      ],
+      ["automation", "packages/legacy", "packages/legacy", "pnpm-lock.yaml"],
+      ["single", ".", ".", "pnpm-lock.yaml"],
+      ["unshared", "packages/x", ".", "packages/x/pnpm-lock.yaml"],
+      ["bare", "packages/x", "packages/x", "pnpm-lock.yaml"],
     ];
     assert.deepEqual(
       cases.map(([name, directory]) => [
@@ -291,12 +310,20 @@ describe("release-npm.yml", () => {
         directory,
         resolved(name, directory),
       ]),
-      cases.map(([name, directory, expected, lockfile = "governing"]) => [
+      cases.map(([name, directory, expected, lockfile = "pnpm-lock.yaml"]) => [
         name,
         directory,
         `install-directory=${expected}\nlockfile=${lockfile}\n`,
       ]),
     );
+    const missing = runStep(
+      text,
+      "Resolve pnpm workspace root",
+      join(root, "workspace-nolock"),
+      { PACKAGE_DIRECTORY: "packages/x" },
+    );
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /No pnpm-lock\.yaml found/);
     assert.match(
       stepOf(text, "Restore the pnpm store"),
       /^ {10}cache-dependency-path: \$\{\{ steps\.workspace\.outputs\.lockfile \}\}$/m,

@@ -398,19 +398,28 @@ test("a base commit that does not pack checks the consumers", () => {
 test("two callers in one run, one per interface directory, upload and download their own tarball", () => {
   const dms = "packages/interface-dms";
   const builder = "packages/interface-dms-builder";
-  for (const job of ["discover", "consumer"]) {
-    assert.equal(artifactName(job, "."), "interface-tarball", job);
-    assert.equal(
-      artifactName(job, dms),
-      "interface-tarball-packages-interface-dms",
-      job,
-    );
-    assert.notEqual(artifactName(job, dms), artifactName(job, builder), job);
-    assert.ok(
-      workflowJob(job).includes(
-        "          name: ${{ steps.artifact.outputs.name }}",
-      ),
-      job,
-    );
-  }
+  assert.equal(artifactName("discover", "."), "interface-tarball");
+  assert.equal(
+    artifactName("discover", dms),
+    "interface-tarball-packages-interface-dms",
+  );
+  assert.notEqual(
+    artifactName("discover", dms),
+    artifactName("discover", builder),
+  );
+  assert.ok(
+    workflowJob("discover").includes(
+      "      artifact: ${{ steps.artifact.outputs.name }}",
+    ),
+  );
+  assert.ok(
+    workflowJob("discover").includes(
+      "          name: ${{ steps.artifact.outputs.name }}",
+    ),
+  );
+  assert.ok(
+    workflowJob("consumer").includes(
+      "          name: ${{ needs.discover.outputs.artifact }}",
+    ),
+  );
 });

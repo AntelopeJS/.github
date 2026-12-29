@@ -94,27 +94,10 @@ jobs:
             pnpm --dir "$folder" dedupe --lockfile-only --reporter=silent >&2
           done
 
-      - name: Run ajs project modules update --fix in each project, a second time when the first run fails, until a core release carries AntelopeJS/antelopejs#535
+      - name: Run ajs project modules update --fix in each project
         env:
           PROJECTS: ${{ inputs.projects }}
         run: |
-          # ajs installs each module with --ignore-workspace, which cannot resolve a workspace: range, so install in the workspace and dedupe it, so that every package builds against one copy of each interface
-          shim="$RUNNER_TEMP/workspace-shim"
-          mkdir -p "$shim"
-          cat > "$shim/corepack" <<'SHIM'
-          #!/usr/bin/env bash
-          args=()
-          for arg in "$@"; do
-            [ "$arg" = --ignore-workspace ] || args+=("$arg")
-          done
-          "$REAL_COREPACK" "${args[@]}" || exit
-          if [ "${args[1]:-}" = install ]; then
-            exec "$REAL_COREPACK" "${args[0]}" dedupe
-          fi
-          SHIM
-          chmod +x "$shim/corepack"
-          export REAL_COREPACK
-          REAL_COREPACK=$(command -v corepack)
           while IFS= read -r project; do
             if [ -z "$project" ]; then
               continue
@@ -127,8 +110,7 @@ jobs:
               fi
               folder=$(dirname "$folder")
             done
-            ajs="$folder/node_modules/.bin/ajs"
-            PATH="$shim:$PATH" "$ajs" project modules update --fix -p "$project" < /dev/null >&2 || PATH="$shim:$PATH" "$ajs" project modules update --fix -p "$project" < /dev/null >&2
+            "$folder/node_modules/.bin/ajs" project modules update --fix -p "$project" < /dev/null >&2
           done <<< "$PROJECTS"
           pnpm install --no-frozen-lockfile --reporter=silent >&2
 
@@ -164,70 +146,6 @@ jobs:
           }
           JS
 
-      - name: Raise each range the refresh moved in every other package.json that declares it, so the repository keeps one range per package
-        run: |
-          node --input-type=module - <<'JS' > "$RUNNER_TEMP/raised"
-          import { execFileSync } from "node:child_process";
-          import { existsSync, readFileSync, writeFileSync } from "node:fs";
-
-          const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-          const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-          const parse = (text) => {
-            try {
-              return JSON.parse(text);
-            } catch {
-              return undefined;
-            }
-          };
-          const committed = (path) => {
-            try {
-              return parse(git("show", `HEAD:${path}`));
-            } catch {
-              return undefined;
-            }
-          };
-          const ranges = (manifest, section) => {
-            const declared = manifest?.[section];
-            return declared !== null && typeof declared === "object" ? Object.entries(declared).filter(([, spec]) => typeof spec === "string") : [];
-          };
-          const paths = git("ls-files", "-z", "--", ":(glob)**/package.json").split("\0").filter((path) => path !== "" && !path.split("/").includes("antelope-lock") && existsSync(path));
-
-          const raised = new Map();
-          for (const path of paths) {
-            const before = committed(path);
-            const after = parse(readFileSync(path, "utf8"));
-            for (const section of SECTIONS) {
-              for (const [name, to] of ranges(after, section)) {
-                const from = before?.[section]?.[name];
-                const key = `${name}\0${from}`;
-                if (typeof from !== "string" || from === to) continue;
-                raised.set(key, raised.has(key) && raised.get(key) !== to ? null : to);
-              }
-            }
-          }
-
-          for (const path of paths) {
-            const text = readFileSync(path, "utf8");
-            const manifest = parse(text);
-            const before = committed(path);
-            let moved = false;
-            for (const section of SECTIONS) {
-              for (const [name, spec] of ranges(manifest, section)) {
-                const to = raised.get(`${name}\0${spec}`);
-                if (to === undefined || to === null || before?.[section]?.[name] !== spec) continue;
-                manifest[section][name] = to;
-                moved = true;
-              }
-            }
-            if (!moved) continue;
-            writeFileSync(path, `${JSON.stringify(manifest, null, /^[ \t]+/m.exec(text)?.[0] ?? 2)}\n`);
-            console.log(path);
-          }
-          JS
-          if [ -s "$RUNNER_TEMP/raised" ]; then
-            pnpm install --lockfile-only --reporter=silent >&2
-          fi
-
       - name: Run the commands after the refresh
         if: inputs.commands != ''
         env:
@@ -245,8 +163,7 @@ jobs:
         run: |
           git ls-files -z -- ':(glob)**/pnpm-workspace.yaml' | while IFS= read -r -d '' workspace; do
             folder=$(dirname "$workspace")
-            escaped=$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')
-            if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ] && ! git diff --quiet -- ":(literal)$folder/pnpm-lock.yaml" ":(glob)${escaped}/**/package.json"; then
+            if [ "$folder" != . ] && [ -f "$folder/pnpm-lock.yaml" ] && ! git -C "$folder" diff --quiet -- pnpm-lock.yaml ':(glob)**/package.json'; then
               pnpm --dir "$folder" install --lockfile-only --reporter=silent >&2
             fi
           done
@@ -486,9 +403,6 @@ jobs:
             url=$(gh pr create -R "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/module-locks/body.md")
             number=${url##*/}
           fi
-          case "$GITHUB_REPOSITORY" in
-            AntelopeJS/k8s-gitops-infra | AntelopeJS/antelope-hardening | AntelopeJS/antelope-compliance) exit 0 ;;
-          esac
           # shellcheck disable=SC2016
           enable=$(gh api graphql \
             -f query='query($owner: String!, $name: String!, $branch: String!, $number: Int!) { repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { id } pullRequest(number: $number) { autoMergeRequest { enabledAt } isInMergeQueue } } }' \

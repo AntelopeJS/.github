@@ -10,8 +10,7 @@ export const committed = repoFile(
 );
 export const ciNode = repoFile(".github/workflows/ci-node.yml");
 
-export const UPDATE =
-  "Run ajs project modules update --fix in each project, a second time when the first run fails, until a core release carries AntelopeJS/antelopejs#535";
+export const UPDATE = "Run ajs project modules update --fix in each project";
 export const DESCRIBE = "Describe the refresh";
 export const FIND = "Find the module locks the job wrote";
 export const FAIL = "Fail on the module locks the job wrote";
@@ -35,8 +34,6 @@ export const REFRESH_SYNC =
   "Run the repository's sync script, so the files antelopejs-sync writes follow the refreshed ranges";
 export const FOLLOW =
   "Move each version the refresh moved in antelope.config.ts into the project's src/test/antelope.test.ts too, when its range no longer accepts it";
-export const RAISE =
-  "Raise each range the refresh moved in every other package.json that declares it, so the repository keeps one range per package";
 export const RELOCK =
   "Lock each nested workspace whose lockfile the root install moved again, so the importers its pnpm-workspace.yaml lists stay";
 

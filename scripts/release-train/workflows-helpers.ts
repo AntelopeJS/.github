@@ -194,7 +194,6 @@ export function attribute(
 /** Optional outputs and inputs for evaluating a `release-npm.yml` step's `if:` condition. */
 export interface RunOptions {
   registry?: string;
-  app?: string;
   message?: string;
   version?: string;
   installCore?: boolean;
@@ -205,7 +204,6 @@ export function runs(
   mode: string,
   {
     registry = "public",
-    app = "",
     message = "",
     version = "1.0.0",
     installCore = false,
@@ -216,7 +214,6 @@ export function runs(
       steps: {
         mode: { outputs: { mode } },
         version: { outputs: { version } },
-        credentials: { outputs: { app } },
         ranges: { outputs: { message } },
       },
       inputs: {
@@ -246,6 +243,7 @@ export function stubs(
 export function packageDirectory(name: string, manifest: JsonObject): string {
   const directory = join(root, name);
   mkdirSync(directory, { recursive: true });
+  git(directory, "init", "--quiet");
   writeFileSync(
     join(directory, "package.json"),
     `${JSON.stringify(manifest, null, 2)}\n`,
