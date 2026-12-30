@@ -38,6 +38,12 @@ export function parseManifest(text: string, where: string): Manifest {
   const manifest: Manifest = { name: value.name, version: value.version };
   if (isObject(value.engines) && isText(value.engines.node))
     manifest.engines = { node: value.engines.node };
+  const { packedFrom } = value;
+  if (packedFrom !== undefined) {
+    if (!Array.isArray(packedFrom) || !packedFrom.every(isText))
+      throw new Error(`${where} has an invalid packedFrom field.`);
+    manifest.packedFrom = packedFrom;
+  }
   for (const field of dependencyFields) {
     const specs = value[field];
     if (specs === undefined) continue;

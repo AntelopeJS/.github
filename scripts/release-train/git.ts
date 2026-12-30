@@ -59,11 +59,12 @@ function readStableTag(
 
 /**
  * Reads one package at the default branch: its manifest, its last stable tag, the commits since that tag and the
- * commits of the tasks the pull requests merged since that tag carried. Both leave out the `nested`
- * directories, which hold other listed packages, and each commit that reverts another of the range, with the one it
- * reverts and the tasks of their pull requests. The squash commit of a pull request whose own tasks hold a reverted
- * commit that asks for at least the level of its title, such as a squash titled from every commit of its branch, counts
- * through its remaining tasks, not its title. With no merged pull request known, the notes are the commits.
+ * commits of the tasks the pull requests merged since that tag carried. Both hold the commits to the outside files the
+ * manifest's `packedFrom` names. Both leave out the `nested` directories, which hold other listed packages, and each
+ * commit that reverts another of the range, with the one it reverts and the tasks of their pull requests. The squash
+ * commit of a pull request whose own tasks hold a reverted commit that asks for at least the level of its title, such
+ * as a squash titled from every commit of its branch, counts through its remaining tasks, not its title. With no merged
+ * pull request known, the notes are the commits.
  */
 export function readSource(
   system: System,
@@ -102,7 +103,11 @@ export function readSource(
     "--verify",
     `${revision}^{commit}`,
   ]).trim();
-  const paths = [directory, ...nested.map((inner) => `:(exclude)${inner}`)];
+  const paths = [
+    directory,
+    ...(manifest.packedFrom ?? []).map((path) => posix.join(directory, path)),
+    ...nested.map((inner) => `:(exclude)${inner}`),
+  ];
   const shipped = merged
     .filter(
       (pull) =>
