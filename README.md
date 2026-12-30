@@ -1822,12 +1822,15 @@ request open on template-dms-adonis while they differ:
    [`scripts/module-locks/demo-sync-ranges-main.ts`](scripts/module-locks/demo-sync-ranges-main.ts)
    raises those ranges to the synced ones, and never lowers one. When a
    manifest moved, `pnpm install --lockfile-only` updates the root
-   `pnpm-lock.yaml`. The job holds no write token.
+   `pnpm-lock.yaml`. When `package.json` moved and defines a `sync` script, it
+   installs dependencies with `--frozen-lockfile --ignore-scripts` and runs
+   `pnpm run sync` so managed template files such as `.agents/setup` stay in
+   step with `sync:check`. The job holds no write token.
 2. The `publish` job pushes the result to the `antelopejs/demo-sync` branch of
    template-dms-adonis with the release app's token, limited to that
    repository, so the pull request's checks start. It refuses a patch that
-   changes a path outside `demo/`, `package.json` and `pnpm-lock.yaml`, or
-   makes a symlink or a submodule. It opens the
+   changes a path outside `demo/`, `package.json`, `pnpm-lock.yaml` and the
+   managed template files, or makes a disallowed symlink or a submodule. It opens the
    `chore(demo): sync demo/ with template-dms-demo` pull request, whose body
    lists the raised ranges, or updates its body, and turns on its auto-merge,
    so it enters the merge queue once green. When the last commit of the branch is
