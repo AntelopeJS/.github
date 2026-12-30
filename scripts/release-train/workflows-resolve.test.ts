@@ -226,6 +226,30 @@ describe("release-npm.yml", () => {
     });
     assert.match(decide(previous, frontend), /^version=0\.5\.1-next\./);
   });
+
+  test("Resolve release version publishes a preview for a change to an outside file packedFrom names, and none for a file beside it", () => {
+    const repo = join(root, `release-previews-packed-from`);
+    mkdirSync(repo);
+    git(repo, "init", "--quiet");
+    const previous = commitFiles(repo, "feat: x", {
+      "packages/x/package.json": `${JSON.stringify({ name: "@antelopejs/x", version: "0.5.0", packedFrom: ["../../scripts/sync.mjs"] })}\n`,
+    });
+    const decide = (to: string) =>
+      resolveVersion(join(repo, "packages/x"), {
+        MODE: "preview",
+        GITHUB_SHA: to,
+        FAKE_NEXT_HEAD: previous,
+        FAKE_LATEST: "0.5.0",
+      }).outputs;
+    const beside = commitFiles(repo, "fix(resolve): x", {
+      "scripts/resolve.mjs": "\n",
+    });
+    assert.equal(decide(beside), "");
+    const packed = commitFiles(repo, "fix(sync): x", {
+      "scripts/sync.mjs": "\n",
+    });
+    assert.match(decide(packed), /^version=0\.5\.1-next\./);
+  });
 });
 
 describe("release-npm.yml", () => {

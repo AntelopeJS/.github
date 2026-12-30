@@ -44,6 +44,40 @@ describe("plan nested packages and refs", () => {
     );
   });
 
+  test("a package's commits hold those to the outside files its packedFrom names, and none to a file beside them", () => {
+    const plugin = repository("plugin", (path) => {
+      commit(path, "feat: first", {
+        "packages/skills/package.json": {
+          ...manifest("skills", "0.13.3"),
+          packedFrom: ["../../scripts/sync.mjs", "../../skills"],
+        },
+        "scripts/sync.mjs": "export {};\n",
+        "scripts/resolve.mjs": "export {};\n",
+      });
+      git(path, "tag", "v0.13.3");
+      commit(path, "fix(sync): copy the skills", {
+        "scripts/sync.mjs": "export const copied = true;\n",
+      });
+      commit(path, "fix(skills): name the command", {
+        "skills/sync/SKILL.md": "# Sync\n",
+      });
+      commit(path, "fix(resolve): read every export", {
+        "scripts/resolve.mjs": "export const read = true;\n",
+      });
+    });
+    assert.equal(
+      planOf(`${plugin}:packages/skills`),
+      [
+        "Release plan from main, 1 package: 1 to release",
+        "",
+        `1. @antelopejs/skills 0.13.3 -> 0.13.4 (patch)  AntelopeJS/plugin:packages/skills@${short(tip(plugin))}`,
+        "     fix(skills): name the command",
+        "     fix(sync): copy the skills",
+        "",
+      ].join("\n"),
+    );
+  });
+
   test("plan and go refuse --ref, read nothing and dispatch nothing", () => {
     for (const action of ["plan", "go"]) {
       const { system, calls, output, errors } = fakeSystem();

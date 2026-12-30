@@ -41,7 +41,8 @@ environment allows no pull request ref. A private pull request preview reads
 ### Preview versions
 
 A dispatch with `preview: true` publishes a preview of the package when its
-directory changed since the commit of the current `next` preview, read from npm
+directory, or a path its [`packedFrom`](#files-from-outside-the-package-directory)
+names, changed since the commit of the current `next` preview, read from npm
 as its `gitHead`. A change to the changelog, or to the `version` field of
 `package.json`, does not count. The changelog is the `output` of
 `changelogen.config.json`, or `CHANGELOG.md`. So a preview of the release
@@ -136,6 +137,22 @@ sibling, because `pnpm pack` writes each `workspace:` spec as the range in the
 sibling does not get it. A pull request from a fork gets no secrets, so the
 credentials check fails a private preview of it.
 
+### Files from outside the package directory
+
+A package whose `prepack` copies files from outside its directory into the
+tarball names them in the `packedFrom` field of its `package.json`. Each entry
+is a file or a directory, as a path from the package directory:
+
+```json
+{ "packedFrom": ["../../skills", "../../scripts/sync-skills.mjs"] }
+```
+
+A change to one of these paths counts as a change to the package in the plan of
+the release train, in the release notes and for a preview. A change to a file
+beside them does not. Make the `prepack` script read `packedFrom` and copy only
+what it names, as `@antelopejs/agent-skills` does, so the list always matches
+the tarball.
+
 ### Release train
 
 The release train publishes the stable versions of several packages once, in
@@ -164,7 +181,8 @@ the head of its default branch, `main`, which holds every stable tag. Neither
 `plan` nor `go` takes a `--ref`. For each package the plan reads
 `package.json`, the last stable tag the default branch holds (the
 `git.tagName` of `.release-it.json`, `v${version}` by default), and the
-commits since that tag that touched the package directory. A tag above the
+commits since that tag that touched the package directory, or a path its
+[`packedFrom`](#files-from-outside-the-package-directory) names. A tag above the
 version of `package.json`, such as an accidental major release, is never the
 stable tag. When every tag is above that version, the plan stops and names
 them. The plan does not read npm, so it cannot see a stable version that npm

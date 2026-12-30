@@ -349,7 +349,9 @@ jobs:
           const released = git('ls-files', '-z', '--', '*/.release-it.json').split('\0').filter(Boolean).map((file) => file.slice(0, -'.release-it.json'.length))
           const own = (file) => !released.some((directory) => file.startsWith(directory)) && !/(^|\/)pnpm-lock\.yaml$/.test(file)
           const changed = git('diff', '--name-only', '--no-renames', '--relative', '-z', PREVIOUS, GITHUB_SHA, '--', '.').split('\0').filter(Boolean)
-          process.exit(changed.filter(own).some(ships) ? 1 : 0)
+          const { packedFrom = [] } = require('./package.json')
+          const packed = packedFrom.length > 0 && git('diff', '--name-only', '--no-renames', PREVIOUS, GITHUB_SHA, '--', ...packedFrom) !== ''
+          process.exit(packed || changed.filter(own).some(ships) ? 1 : 0)
           NODE
             then
               return 0
@@ -854,7 +856,7 @@ jobs:
           const squashes = new Set(current.map((pull) => pull.mergeCommit.oid))
           const machinery = /^(?:(?:chore\(release\)|release): |fix\(deps\): depend on the stable )/
           const header = /^([a-z]+)(?:\(([^()]*)\))?(!)?: (\S.*)$/
-          const log = (...revisions) => git('log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1f%an%x1e', ...revisions, '--not', ...exclude, '--', '.', ...nested)
+          const log = (...revisions) => git('log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1f%an%x1e', ...revisions, '--not', ...exclude, '--', '.', ...(readJson('package.json').packedFrom ?? []), ...nested)
             .split('\x1e')
             .map((record) => record.replace(/^\n/, ''))
             .filter(Boolean)

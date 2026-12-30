@@ -32,6 +32,8 @@ export type Manifest = {
   name: string;
   version: string;
   engines?: { node?: string };
+  /** The files and directories outside the package directory that its `prepack` copies into the tarball, as paths from that directory. */
+  packedFrom?: string[];
 } & Partial<Record<DependencyField, Record<string, string>>>;
 
 /** A module source of an `antelope.config.ts` or `antelope.test.ts` that loads a preview, such as a playground's. */
