@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -307,6 +308,26 @@ describe("the skills gate commands", () => {
     assert.match(
       read(join(root, "non-ascii-bin", "npx.log")),
       /--skills données\/skills\n$/,
+    );
+  });
+
+  test("skip a tracked package.json that was deleted in the working tree", async () => {
+    const { cwd } = repo(
+      "deleted-manifest",
+      {
+        ...publishing,
+        "removed/package.json": JSON.stringify({ name: "removed" }),
+      },
+      skill,
+    );
+    rmSync(join(cwd, "removed/package.json"));
+    assert.deepEqual(await skillsGate("deleted-manifest", cwd, {}, 0), {
+      code: 0,
+      output: "",
+    });
+    assert.match(
+      read(join(root, "deleted-manifest-bin", "npx.log")),
+      /--skills skills\n$/,
     );
   });
 });

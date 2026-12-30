@@ -84,6 +84,19 @@ jobs:
             pnpm install --lockfile-only --ignore-scripts --reporter=silent >&2
           fi
 
+      - name: Run the sync script when package.json moved
+        working-directory: target
+        run: |
+          if ! git diff --quiet -- package.json &&
+            node -e 'const s = JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).scripts?.sync; process.exit(typeof s === "string" && s.trim() !== "" ? 0 : 1)'; then
+            before=$(git hash-object package.json)
+            pnpm install --frozen-lockfile --ignore-scripts --reporter=silent >&2
+            pnpm run sync >&2
+            if [ "$(git hash-object package.json)" != "$before" ]; then
+              pnpm install --lockfile-only --ignore-scripts --reporter=silent >&2
+            fi
+          fi
+
       - name: Describe the sync
         id: describe
         working-directory: target
@@ -92,7 +105,34 @@ jobs:
         run: |
           out="$RUNNER_TEMP/demo-sync"
           mkdir -p "$out"
-          git add -A -- demo package.json pnpm-lock.yaml
+          paths=(
+            demo
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            .agents
+            .claude/skills
+            .gitattributes
+            .gitignore
+            .nvmrc
+            AGENTS.md
+            CLAUDE.md
+            guardrails.suppressions.json
+            knip.config.ts
+            lefthook.yml
+            oxfmt.config.ts
+            oxlint.config.ts
+            renovate.json
+          )
+          existing=()
+          for path in "${paths[@]}"; do
+            if [ -e "$path" ] || [ -L "$path" ] || [ -n "$(git ls-files -- "$path")" ]; then
+              existing+=("$path")
+            fi
+          done
+          if [ "${#existing[@]}" -gt 0 ]; then
+            git add -A -- "${existing[@]}"
+          fi
           git diff --cached --binary > "$out/sync.patch"
 
           if git diff --cached --quiet; then
@@ -112,6 +152,10 @@ jobs:
             if ! git diff --cached --quiet -- pnpm-lock.yaml; then
               echo
               echo "A manifest moved, so \`pnpm install --lockfile-only\` updated \`pnpm-lock.yaml\` too."
+            fi
+            if ! git diff --cached --quiet -- . ':(exclude)demo' ':(exclude)package.json' ':(exclude)pnpm-lock.yaml'; then
+              echo
+              echo "\`package.json\` moved, so \`pnpm run sync\` updated the managed template files too."
             fi
             echo
             echo "\`\`\`"
@@ -194,15 +238,22 @@ jobs:
           while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
             read -r _ mode _ <<< "$meta"
             case "$path" in
-              demo/* | package.json | pnpm-lock.yaml) ;;
+              demo/* | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .agents/* | .claude/skills/* | .gitattributes | .gitignore | .nvmrc | AGENTS.md | CLAUDE.md | guardrails.suppressions.json | knip.config.ts | lefthook.yml | oxfmt.config.ts | oxlint.config.ts | renovate.json) ;;
               *)
-                printf '::error::The sync patch changes %q, outside demo/, package.json and pnpm-lock.yaml. Nothing was pushed.\n' "$path"
+                printf '::error::The sync patch changes %q, outside demo/, package.json, pnpm-lock.yaml and the managed template files. Nothing was pushed.\n' "$path"
                 refused=1
                 continue
                 ;;
             esac
             case "$mode" in
-              120000 | 160000)
+              120000)
+                link_name=${path#.claude/skills/}
+                if [[ "$path" != .claude/skills/* ]] || [ -z "$link_name" ] || [ "$link_name" = . ] || [ "$link_name" = .. ] || [[ "$link_name" == */* ]] || [ "$(git show ":$path"; printf x)" != "../../.agents/skills/${link_name}x" ]; then
+                  printf '::error::The sync patch makes %q a symlink or a submodule. Nothing was pushed.\n' "$path"
+                  refused=1
+                fi
+                ;;
+              160000)
                 printf '::error::The sync patch makes %q a symlink or a submodule. Nothing was pushed.\n' "$path"
                 refused=1
                 ;;

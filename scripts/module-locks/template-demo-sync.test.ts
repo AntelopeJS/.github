@@ -21,6 +21,7 @@ import {
 } from "./helpers/workflow.ts";
 
 const workflow = repoFile(".github/workflows/template-demo-sync.yml");
+const SYNC_SCRIPT = "Run the sync script when package.json moved";
 const DESCRIBE = "Describe the sync";
 const CHECK = "Check the sync patch";
 const PUBLISH =
@@ -32,8 +33,9 @@ const SOURCE_SHA = "26f16f3a49051e870fbf6a25df0d68211b08c11d";
 const manifest = (
   dependencies: Record<string, string>,
   devDependencies: Record<string, string> = {},
+  scripts?: Record<string, string>,
 ): string =>
-  `${JSON.stringify({ name: "app", dependencies, devDependencies }, null, 2)}\n`;
+  `${JSON.stringify({ name: "app", scripts, dependencies, devDependencies }, null, 2)}\n`;
 
 /** A template-dms-adonis-shaped checkout: its own manifests and a synced demo frontend. */
 const template = (): string =>
@@ -185,7 +187,7 @@ describe("the sync job", () => {
     assert.equal(describeSync(template()).state, "current");
   });
 
-  test("a synced change becomes a patch of demo/, package.json and pnpm-lock.yaml with the source commit in its body", () => {
+  test("a synced change becomes a patch of demo/, package.json, pnpm-lock.yaml and managed template files with the source commit in its body", () => {
     const dir = template();
     write(dir, {
       "demo/src/index.ts": "export const synced = true;\n",
@@ -194,6 +196,8 @@ describe("the sync job", () => {
         { "@antelopejs/tooling-configs": "^0.10.7" },
       ),
       "pnpm-lock.yaml": "lockfileVersion: '9.0'\n# moved\n",
+      ".agents/setup": "#!/usr/bin/env bash\necho updated\n",
+      ".github/workflows/ci.yml": "on: push\n",
       "notes.txt": "not synced\n",
     });
     const result = describeSync(
@@ -207,9 +211,15 @@ describe("the sync job", () => {
     );
     assert.match(result.body, /raised them there too/);
     assert.match(result.body, /updated `pnpm-lock\.yaml` too/);
+    assert.match(
+      result.body,
+      /`pnpm run sync` updated the managed template files/,
+    );
     assert.match(result.patch, /^diff --git a\/demo\/src\/index\.ts/m);
     assert.match(result.patch, /^diff --git a\/package\.json/m);
+    assert.match(result.patch, /^diff --git a\/\.agents\/setup/m);
     assert.doesNotMatch(result.patch, /notes\.txt/);
+    assert.doesNotMatch(result.patch, /\.github\/workflows\/ci\.yml/);
   });
 
   test("a branch that already holds the same tree is proposed", () => {
@@ -224,6 +234,71 @@ describe("the sync job", () => {
   });
 });
 
+describe("the sync script step", () => {
+  test("runs pnpm install and pnpm run sync when package.json moved and defines a sync script", () => {
+    const dir = repository({
+      "package.json": manifest(
+        {},
+        { "@antelopejs/tooling-configs": "~0.13.0" },
+        { sync: "antelopejs-sync --profile template" },
+      ),
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+    });
+    write(dir, {
+      "package.json": manifest(
+        {},
+        { "@antelopejs/tooling-configs": "~0.14.0" },
+        { sync: "antelopejs-sync --profile template" },
+      ),
+    });
+    const log = join(mkdtempSync(join(root, "sync-run-")), "pnpm.log");
+    const step = runStep(workflow, SYNC_SCRIPT, dir, { PNPM_LOG: log });
+    assert.equal(step.status, 0, step.stderr);
+    assert.deepEqual(readText(log).trimEnd().split("\n"), [
+      "pnpm install --frozen-lockfile --ignore-scripts --reporter=silent",
+      "pnpm run sync",
+    ]);
+  });
+
+  test("skips pnpm install and pnpm run sync when package.json is unchanged or has no sync script", () => {
+    const unchanged = repository({
+      "package.json": manifest(
+        {},
+        { "@antelopejs/tooling-configs": "~0.13.0" },
+        { sync: "antelopejs-sync --profile template" },
+      ),
+    });
+    const unchangedLog = join(
+      mkdtempSync(join(root, "sync-skip-")),
+      "pnpm.log",
+    );
+    assert.equal(
+      runStep(workflow, SYNC_SCRIPT, unchanged, { PNPM_LOG: unchangedLog })
+        .status,
+      0,
+    );
+    assert.equal(existsSync(unchangedLog), false);
+
+    const noScript = template();
+    write(noScript, {
+      "package.json": manifest(
+        { vue: "^3.5.46" },
+        { "@antelopejs/tooling-configs": "^0.10.7" },
+      ),
+    });
+    const noScriptLog = join(
+      mkdtempSync(join(root, "sync-noscript-")),
+      "pnpm.log",
+    );
+    assert.equal(
+      runStep(workflow, SYNC_SCRIPT, noScript, { PNPM_LOG: noScriptLog })
+        .status,
+      0,
+    );
+    assert.equal(existsSync(noScriptLog), false);
+  });
+});
+
 describe("the sync patch check", () => {
   const checkPatch = (dir: string, change: () => void) => {
     const temp = mkdtempSync(join(root, "demo-check-"));
@@ -231,19 +306,26 @@ describe("the sync patch check", () => {
     return runStep(workflow, CHECK, dir, { RUNNER_TEMP: temp });
   };
 
-  test("accepts demo/, package.json and pnpm-lock.yaml", () => {
+  test("accepts demo/, package.json, pnpm-lock.yaml and managed template files", () => {
     const dir = template();
-    const check = checkPatch(dir, () =>
+    const check = checkPatch(dir, () => {
       write(dir, {
         "demo/content/home.md": "# Helio\n",
         "package.json": manifest({ vue: "^3.6.0" }),
         "pnpm-lock.yaml": "lockfileVersion: '9.0'\n# moved\n",
-      }),
-    );
+        ".agents/setup": "#!/usr/bin/env bash\n",
+        "AGENTS.md": "# Agents\n",
+      });
+      mkdirSync(join(dir, ".claude", "skills"), { recursive: true });
+      symlinkSync(
+        "../../.agents/skills/technical-writing",
+        join(dir, ".claude", "skills", "technical-writing"),
+      );
+    });
     assert.equal(check.status, 0, check.stdout);
   });
 
-  test("refuses a path outside them, and a symlink inside demo/", () => {
+  test("refuses a path outside them, and a disallowed symlink", () => {
     const outside = template();
     const workflowChange = checkPatch(outside, () =>
       write(outside, { ".github/workflows/ci.yml": "on: push\n" }),
@@ -251,7 +333,7 @@ describe("the sync patch check", () => {
     assert.notEqual(workflowChange.status, 0);
     assert.match(
       workflowChange.stdout,
-      /::error::The sync patch changes \.github\/workflows\/ci\.yml, outside demo\/, package\.json and pnpm-lock\.yaml/,
+      /::error::The sync patch changes \.github\/workflows\/ci\.yml, outside demo\/, package\.json, pnpm-lock\.yaml and the managed template files/,
     );
     const linked = template();
     const link = checkPatch(linked, () => {
@@ -262,6 +344,19 @@ describe("the sync patch check", () => {
     assert.match(
       link.stdout,
       /::error::The sync patch makes demo\/content\/link a symlink or a submodule/,
+    );
+    const badSkillLink = template();
+    const skillLink = checkPatch(badSkillLink, () => {
+      mkdirSync(join(badSkillLink, ".claude", "skills"), { recursive: true });
+      symlinkSync(
+        "/etc/passwd",
+        join(badSkillLink, ".claude", "skills", "evil"),
+      );
+    });
+    assert.notEqual(skillLink.status, 0);
+    assert.match(
+      skillLink.stdout,
+      /::error::The sync patch makes \.claude\/skills\/evil a symlink or a submodule/,
     );
   });
 });
