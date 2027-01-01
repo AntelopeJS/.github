@@ -5,7 +5,7 @@
   "devDependencies": {
     "json5": "2.2.3",
     "pnpm": "10.20.0",
-    "release-it": "19.2.4",
+    "release-it": "21.3.0",
     "renovate": "44.247.1"
   }
 }
