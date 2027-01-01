@@ -190,8 +190,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@antelopejs/tooling-configs':
-        specifier: ~0.13.0
-        version: 0.13.0(knip@6.55.0)(oxfmt@0.81.0)(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))
+        specifier: ~0.14.0
+        version: 0.14.0(knip@6.55.0)(oxfmt@0.81.0)(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -231,8 +231,8 @@ importers:
 
 packages:
 
-  '@antelopejs/tooling-configs@0.13.0':
-    resolution: {integrity: sha512-K9ThuxTjBmtHkpw16v6wvmdJD72lM2LhpjkWdYX9zaO9mhxFsaRpRzbgCF3mm6Ok/SzY5JO0gwyqPPlsKbuQzQ==}
+  '@antelopejs/tooling-configs@0.14.0':
+    resolution: {integrity: sha512-bl7gSws/rJCefIb9wD/gjULYQgJ1zxvLhgYqYDgukncIzv4glOtAz7lyZAP8fPCr2KqPM/nvekWLjF66wqB+Sg==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -2846,6 +2846,11 @@ packages:
   markdown-table@3.1.0:
     resolution: {integrity: sha512-xpeSCdM+B+6P3ncfgaB7FoDbtJ30xAe6Z18TGT7AgXJsHqCElCICZovQqdRMm7kHgpTyYv36EupqewoFFSB8vw==}
 
+  marked@18.4.5:
+    resolution: {integrity: sha512-iabnNqolmUQPpe52I8bWvcPRrqf7Ytl5pxF1Yq3X0A1/+qiCQG0Oj4Pj63WwLuryY0E/Uc6hr852m0VfmKfjlA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   matcher@3.0.0:
     resolution: {integrity: sha512-OkeDaAZ/bQCxeFAozM55PKcKU0yJMPGifLwV4Qgjitu+5MoAfSQN4lsLJeXZ1b8w0x+/Emda6MZgXS1jvsapng==}
     engines: {node: '>=10'}
@@ -3948,12 +3953,13 @@ packages:
 
 snapshots:
 
-  '@antelopejs/tooling-configs@0.13.0(knip@6.55.0)(oxfmt@0.81.0)(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))':
+  '@antelopejs/tooling-configs@0.14.0(knip@6.55.0)(oxfmt@0.81.0)(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))':
     dependencies:
       '@intlify/message-compiler': 11.7.1
       '@oxlint/plugins': 1.99.0
       dts-bundle-generator: 9.5.1
-      minimatch: 10.2.6
+      marked: 18.4.5
+      minimatch: 11.0.20
       semver: 7.8.6
       typescript: 6.0.3
       yaml: 2.9.1
@@ -6441,6 +6447,8 @@ snapshots:
       uc.micro: 3.0.0
 
   markdown-table@3.1.0: {}
+
+  marked@18.4.5: {}
 
   matcher@3.0.0:
     dependencies:

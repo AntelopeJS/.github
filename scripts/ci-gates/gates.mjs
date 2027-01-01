@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 /** The docs action of tooling-configs that the docs gate runs, at the commit CI pins. Renovate updates this line. */
 export const DOCS_ACTION = {
   repository: "AntelopeJS/tooling-configs",
-  tag: "v0.13.0",
-  commit: "ddc6c8a50fc35ef2614c869f8cb28e39bac895f5",
+  tag: "v0.14.0",
+  commit: "f96ed085e49d71b6d51ccc09daf36abb3eb488db",
 };
 
 /** The agent-skills CLI that the skills gate runs, at the commit CI pins. Renovate updates this line. */
